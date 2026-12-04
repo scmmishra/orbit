@@ -6,7 +6,7 @@ import { Session } from "../src/core/sessions/session";
 import { testCore } from "./core";
 
 const [cwd, prompt, mode] = Bun.argv.slice(2);
-const session = Session.create(testCore, cwd!);
+const session = Session.create(testCore, cwd!, "anthropic");
 const controller = new AbortController();
 const rows: unknown[] = [];
 const agent = new Agent({

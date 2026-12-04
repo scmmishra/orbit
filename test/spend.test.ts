@@ -106,7 +106,7 @@ test("/usage shows what was spent after a rewind to the first prompt", () => {
 });
 
 test("spending outside a turn counts toward the session and /usage", () => {
-  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-spend-"))));
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-spend-"))), "anthropic");
   session.append({ t: "spend", usage: turn(0).usage, cost: 0.75, model: "claude-opus-5-5", at: 1 });
   expect(session.spent).toBe(0.75);
   const text = usageReport(session.turns, session.compactions, session.rewound, session.spends).join("\n");
@@ -119,7 +119,7 @@ test("token prices add up, and each web search costs a cent", () => {
 });
 
 test("the session's total counts turns, rewound turns and compactions", () => {
-  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-spent-"))));
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-spent-"))), "anthropic");
   expect(session.spent).toBe(0);
   session.turns.push({ cost: 0.25 } as TurnRecord, { cost: null } as TurnRecord);
   session.rewound.push({ cost: 0.5 } as TurnRecord);

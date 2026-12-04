@@ -1,5 +1,5 @@
 import type { Effort } from "../settings";
-import type { Credential, Message, Spend, StreamEvent, ToolDefinition } from "./types";
+import type { Credential, Message, ServerTool, Spend, StreamEvent, ToolDefinition } from "./types";
 
 // What a model provider implements. A provider owns everything about its API: how a request is
 // built and sent, how its replies, usage and errors map to clue's types, its models and prices,
@@ -72,14 +72,20 @@ export interface Provider {
 
 // What the core knows of a provider before its code loads.
 export type ProviderInfo = {
+  // What the user calls the model in notices, such as "Claude declined this request".
+  name: string;
   // Its models by id, in the order /model lists them.
   models: Record<string, ModelInfo>;
+  // The model a session on this provider uses when it knows no other.
+  defaultModel: string;
   // Short names for some of its models, such as "sonnet+opus".
   aliases: Record<string, string>;
   // What its model ids start with. A short name may leave it out.
   prefix: string;
   // The fast model that quick requests use.
   quickModel: string;
+  // The web tools it runs itself on every model, in the order the system prompt names them.
+  webTools: Exclude<ServerTool, "advisor">[];
   // Loads its code. The provider asks `credential` before each request, and makes a new client
   // when the answer changes.
   load(credential: () => Promise<Credential>): Promise<Provider>;

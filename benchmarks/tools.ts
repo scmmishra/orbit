@@ -91,7 +91,7 @@ async function generate() {
 }
 
 const context = (): ToolContext => {
-  const session = Session.create(core, repo);
+  const session = Session.create(core, repo, "anthropic");
   session.ephemeral = true;
   return {
     core,

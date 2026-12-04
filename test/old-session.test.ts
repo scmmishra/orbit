@@ -32,7 +32,7 @@ afterAll(() => server.stop(true));
 
 // The fixture, copied to where a session in `cwd` lives, so new records append to it.
 function copy(cwd: string) {
-  const file = new Session(testCore, "old-session", cwd).file;
+  const file = new Session(testCore, "old-session", cwd, "anthropic").file;
   mkdirSync(dirname(file), { recursive: true });
   const text = readFileSync(FIXTURE, "utf8").replaceAll("/tmp/clue-old-session", cwd);
   writeFileSync(file, text);
@@ -99,7 +99,7 @@ test("a resumed old session sends its messages as they were stored, and appends 
 
 test("a new session names its provider, and a file with a provider clue lacks doesn't load", () => {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-new-")));
-  const session = Session.create(testCore, cwd);
+  const session = Session.create(testCore, cwd, "anthropic");
   session.appendMessage({ role: "user", content: "hi" });
   const [header, message] = parse(readFileSync(session.file, "utf8"));
   expect(header.provider).toBe("anthropic");

@@ -19,6 +19,7 @@ import { buildContext, prefetchGitStatus, type PrefetchedStatus } from "./contex
 import { msSince, now } from "../clock";
 import { advisorOf, apiModel, compactAt, emptyUsage, modelLabel } from "../providers/models";
 import type { Conversation, ModelRequest } from "../providers/provider";
+import { PROVIDERS } from "../providers/registry";
 import {
   ModelError,
   type ImageBlock,
@@ -28,7 +29,7 @@ import {
   type ToolResultBlock,
   type Usage,
 } from "../providers/types";
-import { COMPACT_PROMPT, SYSTEM_PROMPT } from "./prompt";
+import { COMPACT_PROMPT, systemPrompt } from "./prompt";
 import { UndoStack, type UndoResult } from "./undo";
 
 // A call that ran, before it is recorded.
@@ -189,8 +190,9 @@ export class Agent {
   // A request for this agent's conversation. Every request of a session sends the same system
   // prompt and tools, so a summary or a cache warm-up reads the cache the turns wrote.
   private modelRequest(model: string, effort: Effort, messages: ModelRequest["messages"]): ModelRequest {
-    const subagent = this.options.subagent;
-    return { model, effort, system: SYSTEM_PROMPT, tools: toolDefinitions({ subagent }), messages, subagent };
+    const { subagent, session } = this.options;
+    const tools = toolDefinitions(session.provider, { subagent });
+    return { model, effort, system: systemPrompt(session.provider), tools, messages, subagent };
   }
 
   // Compacts once the last request reached the point where this model compacts. During a turn it
@@ -324,7 +326,7 @@ export class Agent {
       }
       if (stop === "refusal") {
         await this.dropEarly();
-        events.notice("Claude declined this request.", "warn");
+        events.notice(`${PROVIDERS[session.provider].name} declined this request.`, "warn");
         break;
       }
       const toolUses = reply.message.content.filter((block) => block.type === "tool_call");

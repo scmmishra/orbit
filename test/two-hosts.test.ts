@@ -31,7 +31,7 @@ function host() {
 }
 
 function agent(core: Core, cwd: string) {
-  const session = Session.create(core, cwd);
+  const session = Session.create(core, cwd, "anthropic");
   return new Agent({
     core,
     cwd,

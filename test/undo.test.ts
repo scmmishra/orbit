@@ -28,7 +28,7 @@ function setup() {
   const context: ToolContext = {
     core: testCore,
     cwd: dir,
-    session: Session.create(testCore, dir),
+    session: Session.create(testCore, dir, "anthropic"),
     signal: new AbortController().signal,
     mcp: {} as never,
     skills: () => [],

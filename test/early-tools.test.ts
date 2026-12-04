@@ -91,7 +91,7 @@ async function runScripted(cwd: string, scripts: (Event | number)[][], abortAfte
     process.env.ANTHROPIC_BASE_URL = base;
     process.env.ANTHROPIC_API_KEY = key;
   };
-  const session = Session.create(testCore, cwd);
+  const session = Session.create(testCore, cwd, "anthropic");
   session.ephemeral = true;
   const ends: ToolRecord[] = [];
   const controller = new AbortController();

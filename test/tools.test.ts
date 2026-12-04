@@ -15,7 +15,7 @@ const dir = mkdtempSync(join(tmpdir(), "clue-tools-"));
 const context = (): ToolContext => ({
   core: testCore,
   cwd: dir,
-  session: Session.create(testCore, dir),
+  session: Session.create(testCore, dir, "anthropic"),
   signal: new AbortController().signal,
   mcp: {} as never,
   skills: () => [],
@@ -293,15 +293,20 @@ test("an image's type comes from its bytes, not its extension", async () => {
   expect(block.mediaType).toBe("image/png");
 });
 
-test("a subagent takes a single model by short name, and an effort clue knows", () => {
+test("a subagent takes an effort clue knows", () => {
   const base = { task: "t", description: "d" };
   expect(subagent.validate(base)).toBeNull();
   expect(subagent.validate({ ...base, model: "haiku", effort: "low" })).toBeNull();
-  expect(subagent.validate({ ...base, model: "claude-sonnet-5" })).toBeNull();
-  expect(subagent.validate({ ...base, model: "gpt-5" })).toContain("Unknown model");
-  // A pair needs the advisor, and a subagent works without it.
-  expect(subagent.validate({ ...base, model: "sonnet+opus" })).toContain("Unknown model");
   expect(subagent.validate({ ...base, effort: "huge" })).toContain("Unknown effort");
+});
+
+test("a subagent takes a single model of its session's provider", async () => {
+  const run = (model: string) =>
+    subagent.run({ task: "t", description: "d", model }, { ...context(), subagent: async () => ({ content: "ran" }) });
+  expect((await run("claude-sonnet-5")).content).toBe("ran");
+  expect((await run("gpt-5")).content).toContain("Unknown model");
+  // A pair needs the advisor, and a subagent works without it.
+  expect((await run("sonnet+opus")).content).toContain("Unknown model");
 });
 
 test("a subagent's model reaches the loop as a full id", async () => {
@@ -325,7 +330,7 @@ const STRICT_UNSUPPORTED = ["minimum", "maximum", "multipleOf", "minLength", "ma
 
 test("strict tool schemas fit what the API can compile", async () => {
   const { toolDefinitions } = await import("../src/core/tools");
-  const strict = toolDefinitions().filter((tool) => tool.strict);
+  const strict = toolDefinitions("anthropic").filter((tool) => tool.strict);
   expect(strict.length).toBeGreaterThan(0);
   expect(strict.map((tool) => tool.name)).not.toContain("mcp_call");
   let optional = 0;

@@ -23,7 +23,7 @@ const turn = (prompt: string): TurnRecord => ({
 });
 
 function chat(prompts: string[]) {
-  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-rewind-"))));
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-rewind-"))), "anthropic");
   prompts.forEach((prompt, index) => {
     session.appendMessage({
       role: "user",

@@ -1,4 +1,5 @@
 import type { UndoStack } from "../agent/undo";
+import type { ProviderId } from "../providers/registry";
 import type { ImageBlock, TextBlock, ToolSchema } from "../providers/types";
 import type { Session, SubagentInfo } from "../sessions/session";
 import type { Core } from "../host";
@@ -51,9 +52,11 @@ export type ToolKind =
 // lets a method in that list take a narrower input.
 export type Tool<Input = unknown> = {
   name: string;
-  description: string;
+  // A tool that differs between providers, such as subagent with its models, describes itself
+  // for the session's provider.
+  description: string | ((provider: ProviderId) => string);
   // Every object in it sets `additionalProperties: false`, which strict sampling requires.
-  schema: ToolSchema;
+  schema: ToolSchema | ((provider: ProviderId) => ToolSchema);
   // Strict sampling keeps the input valid against `schema`, so the model can't write broken JSON.
   // Default true. A tool sets it to false when its schema can't be strict.
   strict?: boolean;

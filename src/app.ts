@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import {
   advisorOf,
   Agent,
+  KNOWN_MODELS,
   apiModel,
   compactAt,
   discoverSkills,
@@ -11,7 +12,6 @@ import {
   EFFORTS,
   encodeImage,
   gitBranch,
-  KNOWN_MODELS,
   McpManager,
   modelLabel,
   msSince,
@@ -22,6 +22,9 @@ import {
   pairEffort,
   PERMISSION_MODES,
   Permissions,
+  providerModels,
+  providerName,
+  providerOf,
   resolveModel,
   Session,
   sessionFile,
@@ -171,6 +174,8 @@ export class App {
     this.warmOnKey = false;
     this.warming?.abort();
     this.session = session;
+    // A session keeps its provider, so a resumed one may run on another model than the one chosen.
+    this.settings.model = session.modelFor(this.settings.model);
     if (process.cwd() !== session.cwd) process.chdir(session.cwd);
     this.branch = gitBranch(session.cwd);
     this.skillCache = null;
@@ -570,6 +575,18 @@ export class App {
   }
 
   private setModel(model: string, effort?: Effort) {
+    const provider = providerOf(model);
+    if (provider !== this.session.provider) {
+      // A session keeps the provider its file names. A session with no file yet starts again on the new one.
+      if (this.session.started)
+        return this.print([
+          `  ${style.muted(`This session runs on ${providerName(this.session.provider)}. /new starts one that can use ${modelLabel(model)}.`)}`,
+          "",
+        ]);
+      const next = Session.create(this.core, this.cwd, provider);
+      if (this.session.name) next.rename(this.session.name);
+      this.load(next);
+    }
     this.settings.model = model;
     this.print([
       `  Model is now ${style.bold(modelLabel(model))} ${style.faint(`(${modelDetail(model)}). The next request starts a fresh cache.`)}`,
@@ -847,7 +864,9 @@ export class App {
         return;
       case "model": {
         if (args[0]) return this.setModel(resolveModel(args.join(" ")));
-        const options = KNOWN_MODELS.map((id) => {
+        // Once its file exists, a session can switch only between its provider's models.
+        const models = this.session.started ? providerModels(this.session.provider) : KNOWN_MODELS;
+        const options = models.map((id) => {
           const advisor = advisorOf(id);
           return {
             value: id,
@@ -912,7 +931,7 @@ export class App {
         return say(`Session is now ${style.bold(name)}.`);
       }
       case "new":
-        if (this.load(Session.create(this.core, this.cwd))) this.mcp.startAll();
+        if (this.load(Session.create(this.core, this.cwd, providerOf(this.settings.model)))) this.mcp.startAll();
         this.agent.prefetchGitStatus();
         return say(style.muted("New session. Earlier sessions stay in /resume."));
       case "mcp":

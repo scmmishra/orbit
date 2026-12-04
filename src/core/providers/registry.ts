@@ -8,3 +8,6 @@ export type ProviderId = keyof typeof PROVIDERS;
 
 // The provider a new session uses.
 export const DEFAULT_PROVIDER: ProviderId = "anthropic";
+
+// What the user calls a provider's model, such as "Claude".
+export const providerName = (id: ProviderId) => PROVIDERS[id].name;

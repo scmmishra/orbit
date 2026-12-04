@@ -97,7 +97,7 @@ test("restoring in front of a draft keeps both, and new ids don't clash", () => 
 });
 
 test("a prompt with an image still shows when a session is replayed", () => {
-  const session = new Session(testCore, "replay", "/tmp/project");
+  const session = new Session(testCore, "replay", "/tmp/project", "anthropic");
   session.ephemeral = true;
   session.appendMessage({
     role: "user",
@@ -110,7 +110,7 @@ test("a prompt with an image still shows when a session is replayed", () => {
 });
 
 test("tool results are still not prompts", () => {
-  const session = new Session(testCore, "replay-tools", "/tmp/project");
+  const session = new Session(testCore, "replay-tools", "/tmp/project", "anthropic");
   session.ephemeral = true;
   session.appendMessage({ role: "user", content: [{ type: "tool_result", callId: "t", content: [image("a")] }] });
   expect(sessionEntries(session).filter((entry) => entry.type === "prompt")).toEqual([]);
