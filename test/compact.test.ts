@@ -146,7 +146,10 @@ test("a reply the API compacted during a turn goes on after its summary", () => 
     { t: "message", message: { role: "user", content: "first" } },
     {
       t: "message",
-      message: { role: "assistant", content: [oldThinking, { type: "tool_use", id: "t1", name: "read_file", input: {} }] },
+      message: {
+        role: "assistant",
+        content: [oldThinking, { type: "tool_use", id: "t1", name: "read_file", input: {} }],
+      },
     },
     { t: "message", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "x" }] } },
     {

@@ -9,7 +9,9 @@ export function lastReply(messages: readonly Message[]) {
   return messages
     .slice(start + 1)
     .flatMap((message) =>
-      message.role !== "assistant" ? [] : message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])),
+      message.role !== "assistant"
+        ? []
+        : message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])),
     )
     .join("\n\n")
     .trim();

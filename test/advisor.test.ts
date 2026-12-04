@@ -72,7 +72,9 @@ test("a pair's request sends the executor, the advisor tool, its guidance and it
 });
 
 test("a single model's request has no advisor", () => {
-  const request = provider.buildRequest(modelRequest({ model: "claude-opus-5-5", effort: "medium", messages: [] })) as any;
+  const request = provider.buildRequest(
+    modelRequest({ model: "claude-opus-5-5", effort: "medium", messages: [] }),
+  ) as any;
   expect(advisorTool(request)).toBeUndefined();
   expect(request.system).toHaveLength(1);
   expect(request.betas).not.toContain("advisor-tool-2026-03-01");
@@ -111,7 +113,9 @@ test("the guidance names each pair's advisor, and the cache breakpoint sits afte
 });
 
 test("after switching away from the pair, its answers in the history still get the beta", () => {
-  const request = provider.buildRequest(modelRequest({ model: "claude-opus-5-5", effort: "medium", messages: advice })) as any;
+  const request = provider.buildRequest(
+    modelRequest({ model: "claude-opus-5-5", effort: "medium", messages: advice }),
+  ) as any;
   expect(advisorTool(request)).toBeUndefined();
   expect(request.betas).toContain("advisor-tool-2026-03-01");
 });

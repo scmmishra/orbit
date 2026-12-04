@@ -16,4 +16,3 @@ export const SYSTEM_PROMPT = systemPrompt.trimEnd();
 // Asks for a summary that replaces the conversation. It goes after the last message, so the
 // request reads the cache the turns wrote.
 export const COMPACT_PROMPT = compactPrompt.trimEnd();
-

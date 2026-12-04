@@ -19,7 +19,8 @@ const parse = (text: string) =>
     .map((line) => JSON.parse(line));
 const messages = (records: any[]) => records.filter((record) => record.t === "message").map((record) => record.message);
 // The messages after the compaction, which a resumed session sends after the summary.
-const afterSummary = (records: any[]) => messages(records.slice(records.findIndex((record) => record.t === "compacted") + 1));
+const afterSummary = (records: any[]) =>
+  messages(records.slice(records.findIndex((record) => record.t === "compacted") + 1));
 const records = parse(readFileSync(FIXTURE, "utf8"));
 const stored = messages(records);
 
@@ -79,10 +80,16 @@ test("a resumed old session sends its messages as they were stored, and appends 
   expect(await proc.exited).toBe(0);
   // The request carries the summary, the stored messages and the new prompt. Only the cache
   // breakpoints the provider adds differ.
-  const sent = JSON.parse(JSON.stringify(requests[0]!.messages).replaceAll(',"cache_control":{"type":"ephemeral"}', ""));
+  const sent = JSON.parse(
+    JSON.stringify(requests[0]!.messages).replaceAll(',"cache_control":{"type":"ephemeral"}', ""),
+  );
   expect(sent.slice(1, -1)).toEqual(afterSummary(copied));
   expect(sent.at(-1)).toEqual({ role: "user", content: "one more" });
-  const added = readFileSync(file, "utf8").trim().split("\n").slice(records.length).map((line) => JSON.parse(line));
+  const added = readFileSync(file, "utf8")
+    .trim()
+    .split("\n")
+    .slice(records.length)
+    .map((line) => JSON.parse(line));
   expect(added.some((record) => record.t === "msg")).toBe(true);
   expect(added.some((record) => record.t === "message")).toBe(false);
   const reloaded = Session.load(testCore, file)!;

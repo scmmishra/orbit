@@ -111,7 +111,9 @@ test("a torn line followed by one record keeps that record", () => {
 
 test("a 400 turns off only a feature it names", () => {
   expect(provider.dropRejectedFeature(new Error("messages.0: image exceeds the size limit"))).toBe(false);
-  const request = provider.buildRequest(modelRequest({ model: "claude-opus-5-5", effort: "medium", messages: [] })) as any;
+  const request = provider.buildRequest(
+    modelRequest({ model: "claude-opus-5-5", effort: "medium", messages: [] }),
+  ) as any;
   expect(request.fallbacks).toBe("default");
   expect(request.thinking.display).toBe("updates");
 });

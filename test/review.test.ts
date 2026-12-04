@@ -126,7 +126,15 @@ test("the review context keeps only the latest calls and requests", () => {
 
 test("the reviewer sees the earlier requests and the tool output", async () => {
   const context = reviewContext(conversation, "Is the rebuttal agent worth it?");
-  await reviewAction(testCore, "anthropic", "shell", { command: "deploy" }, "ship it", new AbortController().signal, context);
+  await reviewAction(
+    testCore,
+    "anthropic",
+    "shell",
+    { command: "deploy" },
+    "ship it",
+    new AbortController().signal,
+    context,
+  );
   const [state] = reviewers.states;
   expect(state.earlier_user_requests).toEqual(["Do labels show overstated findings?"]);
   expect(state.recent_tool_calls).toEqual(context.recentCalls);

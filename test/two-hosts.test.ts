@@ -146,7 +146,7 @@ test("a host's missing credential stops only its own turns, with the host's own 
 test("a new credential from the host reaches the next request", async () => {
   const two = [startMockApi(), startMockApi()];
   servers.push(...two);
-  
+
   let current = 0;
   const core = new Core({
     home: realpathSync(mkdtempSync(join(tmpdir(), "clue-host-"))),

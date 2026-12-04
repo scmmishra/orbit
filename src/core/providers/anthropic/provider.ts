@@ -107,7 +107,8 @@ export function awaitsServerTool(content: Anthropic.Beta.Messages.BetaContentBlo
 // The API's stop reasons in clue's terms. clue sets no stop sequences. A reply cut off by the
 // context window is cut off like one at the output limit.
 function stopOf(reason: string | null): Stop {
-  if (reason === "tool_use" || reason === "max_tokens" || reason === "refusal" || reason === "pause_turn") return reason;
+  if (reason === "tool_use" || reason === "max_tokens" || reason === "refusal" || reason === "pause_turn")
+    return reason;
   if (reason === "model_context_window_exceeded") return "max_tokens";
   return "end_turn";
 }
@@ -346,7 +347,12 @@ export class AnthropicProvider implements Provider {
     if (options.messages.length === 0) return null;
     const client = await this.client();
     const request = this.buildRequest(options);
-    const { stream: _stream, cache_control: _cache, fallbacks: _fallbacks, ...rest } = request as ApiRequest & {
+    const {
+      stream: _stream,
+      cache_control: _cache,
+      fallbacks: _fallbacks,
+      ...rest
+    } = request as ApiRequest & {
       fallbacks?: unknown;
     };
     const messages = request.messages;
@@ -356,7 +362,8 @@ export class AnthropicProvider implements Provider {
     const content = last.content ?? [];
     const breakpoint = { cache_control: { type: "ephemeral" as const } };
     if (typeof content === "string") last.content = [{ type: "text", text: content, ...breakpoint }];
-    else if (content.length) last.content = [...content.slice(0, -1), { ...content[content.length - 1], ...breakpoint }];
+    else if (content.length)
+      last.content = [...content.slice(0, -1), { ...content[content.length - 1], ...breakpoint }];
     messages.push({ role: "user", content: "warmup" });
     try {
       const response = await client.beta.messages.create(

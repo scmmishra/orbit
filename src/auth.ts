@@ -62,7 +62,10 @@ export function credential(_provider: ProviderId): Promise<Credential> {
     const auth = await resolveAuth();
     if (auth.source === "none") throw new MissingCredentials();
     const baseUrl = process.env.ANTHROPIC_BASE_URL;
-    return { ...(auth.apiKey ? { type: "api_key", key: auth.apiKey } : { type: "default" }), ...(baseUrl && { baseUrl }) };
+    return {
+      ...(auth.apiKey ? { type: "api_key", key: auth.apiKey } : { type: "default" }),
+      ...(baseUrl && { baseUrl }),
+    };
   })();
   found.catch(() => (found = null));
   return found;
