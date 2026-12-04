@@ -37,7 +37,7 @@ import {
   type TurnRecord,
 } from "./core";
 import { describeError } from "./errors";
-import { getClient, MissingCredentials, preconnect } from "./client";
+import { MissingCredentials } from "./auth";
 import { mcpCommand } from "./commands/mcp";
 import { lastReply } from "./copy";
 import type { ClueSettings } from "./config";
@@ -240,12 +240,10 @@ export class App {
     this.screen.status("idle");
     this.agent.prefetchGitStatus();
     this.skillCache ??= discoverSkills(this.core, this.cwd);
-    preconnect();
-    void this.core.provider(this.session.provider);
     void this.core.shellEnv.warm();
     this.mcp.startAll();
     this.noticeProjectServers();
-    void getClient().catch((error) => {
+    void this.connect().catch((error) => {
       if (error instanceof MissingCredentials)
         this.print([
           `  ${style.orange("No Claude credentials yet.")} ${style.muted("Run `clue login` in another terminal, or set ANTHROPIC_API_KEY.")}`,
@@ -729,6 +727,12 @@ export class App {
     this.typedAhead.push(key);
   }
 
+  // Loads the session's provider and opens its connection. Throws when there are no credentials.
+  private async connect() {
+    const provider = await this.core.provider(this.session.provider);
+    await provider.connect();
+  }
+
   private async runTurn(prompt: string, images: ImageBlock[]) {
     this.warmOnKey = false;
     this.warming?.abort();
@@ -737,7 +741,7 @@ export class App {
     this.print([...promptLines(prompt), ""]);
     this.screen.status("working");
     try {
-      await getClient();
+      await this.connect();
     } catch (error) {
       this.print([`  ${style.red((error as Error).message)}`, ""]);
       this.screen.status("error");

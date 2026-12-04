@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { AnthropicProvider } from "../src/core/providers/anthropic/provider";
 import { fingerprint, MessageThread, THREAD_IDLE_MS, THREADS_BETA } from "../src/core/providers/anthropic/thread";
 import { Session } from "../src/core/sessions/session";
-import { modelRequest, testClient, testCore } from "./core";
+import { modelRequest, testCredential, testCore } from "./core";
 
-const provider = new AnthropicProvider(testClient);
+const provider = new AnthropicProvider(testCredential);
 
 const options = modelRequest({
   model: "claude-opus-5-5",

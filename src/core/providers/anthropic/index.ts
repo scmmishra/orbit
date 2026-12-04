@@ -8,7 +8,7 @@ const info = {
   aliases: PAIR_ALIASES,
   prefix: "claude-",
   quickModel: "claude-haiku-5-5",
-  load: (client) => import("./provider").then(({ AnthropicProvider }) => new AnthropicProvider(client)),
+  load: (credential) => import("./provider").then(({ AnthropicProvider }) => new AnthropicProvider(credential)),
 } satisfies ProviderInfo;
 
 // Sessions saved before clue had its own message types are all Anthropic's, so only this provider

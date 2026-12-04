@@ -10,9 +10,9 @@ import type { Message } from "../src/core/providers/types";
 import type { TurnRecord } from "../src/core/sessions/session";
 import { OptionPicker } from "../src/ui/option-picker";
 import { startMockApi } from "./mock-api";
-import { modelRequest, testClient } from "./core";
+import { modelRequest, testCredential } from "./core";
 
-const provider = new AnthropicProvider(testClient);
+const provider = new AnthropicProvider(testCredential);
 
 const PAIR = "claude-sonnet-5-5+opus-5-5";
 const pairRequest = (extra: object = {}) =>

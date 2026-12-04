@@ -35,10 +35,12 @@ export {
   resolveModel,
 } from "./providers/models";
 
-// What a model call reports, in clue's terms.
+// The providers, and what a model call reports, in clue's terms.
+export { DEFAULT_PROVIDER, type ProviderId } from "./providers/registry";
 export {
   ModelError,
   type AssistantMessage,
+  type Credential,
   type ImageBlock,
   type Message,
   type ModelErrorKind,

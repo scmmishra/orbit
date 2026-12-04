@@ -1,7 +1,7 @@
 // Runs a clue command: reads settings, builds the core, and starts the command or the app.
 
 import { existsSync } from "node:fs";
-import { getClient } from "./client";
+import { credential } from "./auth";
 import { CLUE_HOME, loadSettings, settingsWarnings, type ClueSettings } from "./config";
 import {
   Core,
@@ -73,7 +73,7 @@ async function readStdin() {
 
 // Runs every command but --version and help, which main.ts answers without loading this.
 export async function run({ command, positional, flags }: Parsed) {
-  const core = new Core({ home: CLUE_HOME, client: getClient });
+  const core = new Core({ home: CLUE_HOME, credential });
 
   if (command === "config") {
     const { runConfig } = await import("./commands/config");

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { CLUE_HOME, paths } from "./config";
-import { ensureDir } from "./core";
+import { ensureDir, type Credential, type ProviderId } from "./core";
 
 // Credentials, in the order clue checks them:
 // 1. ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN in the environment.
@@ -44,6 +44,28 @@ export async function resolveAuth(): Promise<{ source: AuthSource; apiKey?: stri
   const key = await readStoredKey();
   if (key) return { source: "clue-login", apiKey: key };
   return { source: "none" };
+}
+
+export class MissingCredentials extends Error {
+  constructor() {
+    super("No Claude credentials. Run `clue login`, or set ANTHROPIC_API_KEY.");
+  }
+}
+
+let found: Promise<Credential> | null = null;
+
+// The credential clue gives the core. clue has credentials only for Anthropic so far, so it gives
+// the same one for every provider. It is found once per process. A failed search is forgotten, so
+// a later `clue login` takes effect.
+export function credential(_provider: ProviderId): Promise<Credential> {
+  found ??= (async (): Promise<Credential> => {
+    const auth = await resolveAuth();
+    if (auth.source === "none") throw new MissingCredentials();
+    const baseUrl = process.env.ANTHROPIC_BASE_URL;
+    return { ...(auth.apiKey ? { type: "api_key", key: auth.apiKey } : { type: "default" }), ...(baseUrl && { baseUrl }) };
+  })();
+  found.catch(() => (found = null));
+  return found;
 }
 
 // Saves the key in the OS keychain (macOS Keychain, libsecret on Linux), or a private file without one.

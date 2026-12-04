@@ -32,6 +32,13 @@ export type UserMessage = { role: "user"; content: string | UserBlock[] };
 export type AssistantMessage = { role: "assistant"; content: AssistantBlock[] };
 export type Message = UserMessage | AssistantMessage;
 
+// How a provider signs its requests, as the host gives it.
+// - default: the provider finds a credential the way its own tools do, such as the Anthropic SDK
+//   reading ANTHROPIC_API_KEY or a profile `ant auth login` saved.
+// - api_key: a key the host holds.
+// `baseUrl` sends the requests to another server than the provider's, such as a proxy.
+export type Credential = ({ type: "default" } | { type: "api_key"; key: string }) & { baseUrl?: string };
+
 // A JSON Schema for a tool's input, which is always an object.
 export type ToolSchema = {
   type: "object";

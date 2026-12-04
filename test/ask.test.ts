@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { AnthropicProvider } from "../src/core/providers/anthropic/provider";
 import { Session } from "../src/core/sessions/session";
 import { requests, startMockApi, threadFaults, wire } from "./mock-api";
-import { modelRequest, testClient, testCore } from "./core";
+import { modelRequest, testCredential, testCore } from "./core";
 
-const provider = new AnthropicProvider(testClient);
+const provider = new AnthropicProvider(testCredential);
 
 let server: ReturnType<typeof startMockApi>;
 const home = mkdtempSync(join(tmpdir(), "clue-test-"));

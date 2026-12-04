@@ -1,7 +1,7 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { join } from "node:path";
 import type { Provider } from "./providers/provider";
 import { PROVIDERS, type ProviderId } from "./providers/registry";
+import type { Credential } from "./providers/types";
 import { SessionIndex } from "./sessions/session-index";
 import { Processes } from "./tools/processes";
 import { ShellEnv } from "./tools/shell-env";
@@ -11,9 +11,10 @@ export type CoreHost = {
   // The folder the core keeps its own files in: sessions, skills, MCP servers and their logins,
   // project approvals and caches.
   home: string;
-  // The Anthropic client every model call uses. The host decides the credentials, and whether it
-  // keeps one client or makes a new one each time.
-  client(): Promise<Anthropic>;
+  // The credential for a provider. The provider asks before each model call, so the host may
+  // change it, such as after a login. When there is none, the host throws its own error, and the
+  // model call throws it unchanged.
+  credential(provider: ProviderId): Promise<Credential>;
 };
 
 // The files the core keeps under a host's home.
@@ -39,16 +40,13 @@ export type CorePaths = ReturnType<typeof corePaths>;
 // Building one reads no file, so a host can build it before its first paint.
 export class Core {
   readonly paths: CorePaths;
-  // The host's client. The provider and the reviewer make their requests with it.
-  readonly client: () => Promise<Anthropic>;
   readonly sessionIndex: SessionIndex;
   readonly shellEnv: ShellEnv;
   readonly processes: Processes;
   private providers = new Map<ProviderId, Promise<Provider>>();
 
-  constructor(host: CoreHost) {
+  constructor(private readonly host: CoreHost) {
     this.paths = corePaths(host.home);
-    this.client = host.client;
     this.sessionIndex = new SessionIndex(this.paths.sessionIndex);
     this.shellEnv = new ShellEnv(this.paths);
     this.processes = new Processes(this.shellEnv);
@@ -58,7 +56,7 @@ export class Core {
   // built, so a launch never pays for it. A host may call this early to load it while the user types.
   provider(id: ProviderId) {
     let provider = this.providers.get(id);
-    if (!provider) this.providers.set(id, (provider = PROVIDERS[id].load(this.client)));
+    if (!provider) this.providers.set(id, (provider = PROVIDERS[id].load(() => this.host.credential(id))));
     return provider;
   }
 }

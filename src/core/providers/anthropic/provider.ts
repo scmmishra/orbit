@@ -3,13 +3,13 @@ import advisorPrompt from "../../../../prompts/advisor.md" with { type: "text" }
 import { isObject } from "../../fs";
 import { advisorOf, apiModel, cost, emptyUsage, MAX_OUTPUT_TOKENS, modelLabel, pairEffort } from "../models";
 import type { ModelRequest, Provider, QuickRequest } from "../provider";
-import { ModelError, type Reply, type Spend, type Stop, type StreamEvent, type Usage } from "../types";
+import { ModelError, type Credential, type Reply, type Spend, type Stop, type StreamEvent, type Usage } from "../types";
 import { fromApiBlocks, isCodeExecution, toApi } from "./messages";
 import { CLAUDE_MODELS } from "./models";
 import { MessageThread, threadErrorCode } from "./thread";
 import { apiTools } from "./tools";
 
-// Requests to Claude through the Anthropic API, with the client the host gives.
+// Requests to Claude through the Anthropic API, signed with the credential the host gives.
 
 type Sdk = typeof import("@anthropic-ai/sdk").default;
 type ApiRequest = Anthropic.Beta.Messages.MessageCreateParamsStreaming;
@@ -27,6 +27,7 @@ type ApiUsage = {
 // The advisor's output per call, thinking included, and its calls per request.
 const ADVISOR_MAX_TOKENS = 4096;
 const ADVISOR_MAX_USES = 5;
+const API_ORIGIN = "https://api.anthropic.com";
 // A quick answer's output, thinking included.
 const QUICK_MAX_TOKENS = 2048;
 // Rejected optional features one request may drop before it gives up.
@@ -193,12 +194,34 @@ export class AnthropicProvider implements Provider {
   // the provider drops it for the rest of its life and retries.
   private features = { progressNotes: true, fallbacks: true };
   private sdk: Promise<Sdk> | null = null;
+  // The client for the credential it was made with, as JSON.
+  private made: { credential: string; client: Promise<Anthropic> } | null = null;
 
-  // The host's client. The host decides the credentials, and whether to keep one client.
-  constructor(readonly client: () => Promise<Anthropic>) {}
+  constructor(private credential: () => Promise<Credential>) {}
 
   async connect() {
-    await this.client();
+    const credential = await this.credential();
+    try {
+      fetch.preconnect(credential.baseUrl ?? API_ORIGIN);
+    } catch {}
+    await this.client(credential);
+  }
+
+  // The client for the host's credential. The SDK loads with the first one.
+  private async client(credential?: Credential) {
+    credential ??= await this.credential();
+    const key = JSON.stringify(credential);
+    if (this.made?.credential !== key) {
+      const options = {
+        maxRetries: 3,
+        // Left out, the SDK reads ANTHROPIC_BASE_URL.
+        ...(credential.baseUrl && { baseURL: credential.baseUrl }),
+        // Left out, the SDK reads ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant` profile.
+        ...(credential.type === "api_key" && { apiKey: credential.key }),
+      };
+      this.made = { credential: key, client: this.loadSdk().then((Sdk) => new Sdk(options)) };
+    }
+    return this.made.client;
   }
 
   conversation(revision: () => number) {

@@ -1,6 +1,5 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import type { Effort } from "../settings";
-import type { Message, Spend, StreamEvent, ToolDefinition } from "./types";
+import type { Credential, Message, Spend, StreamEvent, ToolDefinition } from "./types";
 
 // What a model provider implements. A provider owns everything about its API: how a request is
 // built and sent, how its replies, usage and errors map to clue's types, its models and prices,
@@ -49,7 +48,8 @@ export type QuickRequest = {
 };
 
 export interface Provider {
-  // Loads the client and opens its connection, so the first request waits for neither.
+  // Reads the credential, loads the client and opens its connection, so the first request waits
+  // for none of them. Throws the host's error when there is no credential.
   connect(): Promise<void>;
   // Starts what the provider keeps for one conversation. `revision` goes up each time the
   // conversation changes other than by an addition at its end.
@@ -76,5 +76,7 @@ export type ProviderInfo = {
   prefix: string;
   // The fast model that quick requests use.
   quickModel: string;
-  load(client: () => Promise<Anthropic>): Promise<Provider>;
+  // Loads its code. The provider asks `credential` before each request, and makes a new client
+  // when the answer changes.
+  load(credential: () => Promise<Credential>): Promise<Provider>;
 };

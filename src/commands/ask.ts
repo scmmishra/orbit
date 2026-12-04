@@ -9,16 +9,17 @@ import {
   type Session,
   type Usage,
 } from "../core";
-import { getClient } from "../client";
 import type { ClueSettings } from "../config";
 import { describeError } from "../errors";
 
 // One request without the interactive shell. The answer goes to stdout;
 // progress and diagnostics go to stderr. Exits nonzero when the request fails.
 export async function runAsk(core: Core, prompt: string, settings: ClueSettings, session: Session, json: boolean) {
-  // Load the SDK, the credentials and the provider while the rest starts.
-  void getClient().catch(() => {});
-  void core.provider(session.provider);
+  // Load the provider, its client and the credential while the rest starts.
+  void core
+    .provider(session.provider)
+    .then((provider) => provider.connect())
+    .catch(() => {});
   const mcp = new McpManager(core, session.cwd);
   mcp.startAll();
   const progress = (text: string) => {

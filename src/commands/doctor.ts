@@ -1,9 +1,8 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getClient } from "../client";
 import { resolveAuth, type AuthSource } from "../auth";
 import { CLUE_HOME, loadSettings, paths, settingsWarnings } from "../config";
-import { McpManager, resolveModel, type Core } from "../core";
+import { DEFAULT_PROVIDER, McpManager, resolveModel, type Core } from "../core";
 import { VERSION } from "../version";
 import { style, width } from "../ui/ansi";
 import { isNewer, latestTag } from "./upgrade";
@@ -38,14 +37,14 @@ async function versionCheck() {
   }
 }
 
-async function credentialChecks() {
+async function credentialChecks(core: Core) {
   const auth = await resolveAuth();
   if (auth.source === "none") return [fail("credentials", "None found. Run `clue login`, or set ANTHROPIC_API_KEY.")];
   const credentials = ok("credentials", AUTH_LABELS[auth.source]);
   const model = resolveModel(loadSettings({}).model);
   try {
-    const client = await getClient();
-    await client.models.retrieve(model, {}, { timeout: API_TIMEOUT_MS, maxRetries: 0 });
+    const provider = await core.provider(DEFAULT_PROVIDER);
+    await provider.checkModel(model, API_TIMEOUT_MS);
     return [credentials, ok("api", `reached, and ${model} is available`)];
   } catch (error) {
     return [credentials, fail("api", message(error))];
@@ -138,7 +137,7 @@ export function formatChecks(checks: Check[]) {
 
 export async function doctor(core: Core) {
   const terminal = await terminalChecks();
-  const groups = await Promise.all([versionCheck(), credentialChecks(), mcpChecks(core, process.cwd())]);
+  const groups = await Promise.all([versionCheck(), credentialChecks(core), mcpChecks(core, process.cwd())]);
   const checks = [groups[0], ...groups[1], settingsCheck(), homeCheck(), toolChecks(), terminal, groups[2]].flat();
   console.log(formatChecks(checks).join("\n"));
   process.exit(checks.some((check) => check.status === "fail") ? 1 : 0);

@@ -3,12 +3,12 @@ import { mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // Imported by the package's name, as another program would.
-import { Agent, Core, listSessions, McpManager, Permissions, resolveSession, Session } from "clue/core";
+import { Agent, Core, listSessions, McpManager, ModelError, Permissions, resolveSession, Session } from "clue/core";
 import type { AnthropicProvider } from "../src/core/providers/anthropic/provider";
 import { modelRequest } from "./core";
 import { startMockApi } from "./mock-api";
 
-// Two hosts in one process, each with its own home, client and API server. Comet will run
+// Two hosts in one process, each with its own home, credential and API server. Comet will run
 // several agents like this, so nothing one host does may reach the other.
 
 const servers: ReturnType<typeof startMockApi>[] = [];
@@ -17,27 +17,17 @@ afterAll(() => servers.forEach((server) => server.stop(true)));
 function host() {
   const server = startMockApi();
   servers.push(server);
-  const origin = server.url.origin;
   const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-host-")));
-  const sent: string[] = [];
-  let clients = 0;
+  // The providers the core asked a credential for, in order.
+  const asked: string[] = [];
   const core = new Core({
     home,
-    client: async () => {
-      clients += 1;
-      const { default: Anthropic } = await import("@anthropic-ai/sdk");
-      return new Anthropic({
-        baseURL: origin,
-        apiKey: "test-key",
-        maxRetries: 0,
-        fetch: (url, init) => {
-          sent.push(String(url));
-          return fetch(url, init);
-        },
-      });
+    credential: async (provider) => {
+      asked.push(provider);
+      return { type: "api_key", key: "sk-ant-test", baseUrl: server.url.origin };
     },
   });
-  return { core, home, origin, sent, clients: () => clients };
+  return { core, home, asked, received: server.received };
 }
 
 function agent(core: Core, cwd: string) {
@@ -87,13 +77,12 @@ test("two hosts in one project keep their own client, sessions and files", async
   expect(turnA.stop).toBe("end_turn");
   expect(turnB.stop).toBe("end_turn");
 
-  // Each host's requests went through its own client to its own server.
-  expect(a.clients()).toBeGreaterThan(0);
-  expect(b.clients()).toBeGreaterThan(0);
-  expect(a.sent.length).toBeGreaterThan(0);
-  expect(b.sent.length).toBeGreaterThan(0);
-  expect(a.sent.every((url) => url.startsWith(a.origin))).toBe(true);
-  expect(b.sent.every((url) => url.startsWith(b.origin))).toBe(true);
+  // Each host's requests used its own credential and reached its own server. The turn reads the
+  // file and then answers, in two requests.
+  expect(a.asked.length).toBeGreaterThan(0);
+  expect(new Set([...a.asked, ...b.asked])).toEqual(new Set(["anthropic"]));
+  expect(a.received).toEqual(["/v1/messages", "/v1/messages"]);
+  expect(b.received).toEqual(["/v1/messages", "/v1/messages"]);
 
   // Each session is saved under its own host's home, and listed only there.
   const idA = agentA.session.id;
@@ -136,4 +125,36 @@ test("a feature one host's API rejects stays on for the other host", async () =>
   const options = modelRequest({ model: "claude-opus-5-5", effort: "medium", messages: [] });
   expect((a.buildRequest(options) as { fallbacks?: string }).fallbacks).toBeUndefined();
   expect((b.buildRequest(options) as { fallbacks?: string }).fallbacks).toBe("default");
+});
+
+test("a host's missing credential stops only its own turns, with the host's own error", async () => {
+  class NoKey extends Error {}
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-project-")));
+  const missing = new Core({
+    home: realpathSync(mkdtempSync(join(tmpdir(), "clue-host-"))),
+    credential: () => Promise.reject(new NoKey("no key here")),
+  });
+  const b = host();
+  const error = await agent(missing, cwd)
+    .runTurn("read the package", new AbortController().signal)
+    .catch((caught) => caught);
+  expect(error).toBeInstanceOf(NoKey);
+  expect(error).not.toBeInstanceOf(ModelError);
+  expect((await agent(b.core, cwd).runTurn("hi", new AbortController().signal)).stop).toBe("end_turn");
+});
+
+test("a new credential from the host reaches the next request", async () => {
+  const two = [startMockApi(), startMockApi()];
+  servers.push(...two);
+  
+  let current = 0;
+  const core = new Core({
+    home: realpathSync(mkdtempSync(join(tmpdir(), "clue-host-"))),
+    credential: async () => ({ type: "api_key", key: `sk-ant-test-${current}`, baseUrl: two[current]!.url.origin }),
+  });
+  const provider = await core.provider("anthropic");
+  await provider.checkModel("claude-opus-5-5", 5000);
+  current = 1;
+  await provider.checkModel("claude-opus-5-5", 5000);
+  expect(two.map((server) => server.received.length)).toEqual([1, 1]);
 });

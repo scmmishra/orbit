@@ -9,9 +9,9 @@ import { compactAt, cost, DEFAULT_COMPACT_AT } from "../src/core/providers/model
 import type { Message } from "../src/core/providers/types";
 import { Session, summaryText, type CompactionRecord } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
-import { modelRequest, testClient, testCore } from "./core";
+import { modelRequest, testCredential, testCore } from "./core";
 
-const provider = new AnthropicProvider(testClient);
+const provider = new AnthropicProvider(testCredential);
 
 const options = (messages: Message[]) => modelRequest({ model: "claude-opus-5-5", effort: "medium", messages });
 const record = (kept = 0, at = 5000): CompactionRecord => ({
