@@ -9,7 +9,6 @@ type Body = {
   max_tokens: number;
   stream?: boolean;
   output_config?: { effort?: string };
-  speed?: string;
   betas?: string[];
   system?: unknown;
   tools?: unknown;
@@ -85,9 +84,6 @@ function replyOf(events: Record<string, unknown>[]) {
 // The request being answered. Set before any await, so the reply is stored with the right request.
 let current: Body | null = null;
 
-// Fast requests whose first message holds this text get a 400. An empty string matches every fast request.
-export const fastMode = { rejectedFor: null as string | null, rejectedFromRequest: Infinity };
-
 // The number of tool calls to come whose input has a raw tab inside a string, which isn't valid JSON.
 export const brokenToolInputs = { remaining: 0 };
 
@@ -97,18 +93,15 @@ export const reviewers = {
   failing: new Set<string>(),
   // What a Claude reviewer decides.
   decision: "clear",
-  // What Jev decides. "error" answers 500, and anything else is sent as the choice.
-  jev: "clear",
   claudeCalls: [] as { model: string; effort?: string }[],
-  jevCalls: [] as { model: string }[],
   // The state each reviewer was sent, parsed, in call order.
   states: [] as Record<string, unknown>[],
 };
 
 export const resetReviewers = () => {
   reviewers.failing.clear();
-  reviewers.decision = reviewers.jev = "clear";
-  reviewers.claudeCalls.length = reviewers.jevCalls.length = reviewers.states.length = 0;
+  reviewers.decision = "clear";
+  reviewers.claudeCalls.length = reviewers.states.length = 0;
 };
 
 // MOCK_DELAY_MS spaces the events out, so tests can watch the live view.
@@ -180,13 +173,6 @@ export function startMockApi(port = 0, delay = DELAY) {
     port,
     async fetch(request) {
       const url = new URL(request.url);
-      if (url.pathname.endsWith("/api/alpha/decisions")) {
-        const { model, state } = (await request.json()) as { model: string; state: string };
-        reviewers.jevCalls.push({ model });
-        reviewers.states.push(JSON.parse(state));
-        if (reviewers.jev === "error") return Response.json({ error: { message: "limit reached" } }, { status: 500 });
-        return Response.json({ answers: { decision: { choice: reviewers.jev } } });
-      }
       if (url.pathname.includes("/v1/models/"))
         return Response.json({
           id: url.pathname.split("/").at(-1),
@@ -236,15 +222,6 @@ export function startMockApi(port = 0, delay = DELAY) {
         );
       }
       requests.push(body);
-      if (
-        body.speed === "fast" &&
-        (requests.length >= fastMode.rejectedFromRequest ||
-          (fastMode.rejectedFor !== null && JSON.stringify(body.messages[0]).includes(fastMode.rejectedFor)))
-      )
-        return Response.json(
-          { type: "error", error: { type: "invalid_request_error", message: "speed: fast mode isn't enabled" } },
-          { status: 400 },
-        );
       const last = body.messages.at(-1);
       const hasToolResult =
         Array.isArray(last?.content) &&

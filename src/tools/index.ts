@@ -4,7 +4,7 @@ import { editFile, readFile, writeFile } from "./files";
 import { capabilitySearch, mcpCall } from "./mcp";
 import { askUser, readToolResult, subagent } from "./misc";
 import { shell } from "./shell";
-import { installSkill, skillTool } from "./skills";
+import { skillTool } from "./skills";
 import type { Tool } from "./types";
 
 // Fixed order: the tool list is part of the cached request prefix.
@@ -15,7 +15,6 @@ export const TOOLS: Tool[] = [
   shell,
   subagent,
   skillTool,
-  installSkill,
   capabilitySearch,
   mcpCall,
   askUser,

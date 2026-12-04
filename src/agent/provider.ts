@@ -7,8 +7,8 @@ import { advisorOf, apiModel, MAX_OUTPUT_TOKENS, modelInfo, modelLabel, pairEffo
 import { advisorGuidance, SYSTEM_PROMPT } from "./prompt";
 import type { MessageThread } from "./thread";
 
-// Every model call goes through this file. Other providers, such as
-// OpenRouter or Codex, would be a sibling of this module.
+// Every model call uses the client from this file. Another provider, such as
+// Codex, would be a sibling of this module.
 
 const API_ORIGIN = process.env.ANTHROPIC_BASE_URL ?? "https://api.anthropic.com";
 
@@ -57,7 +57,6 @@ export type RequestOptions = {
   effort: Effort;
   messages: MessageParam[];
   subagent?: boolean;
-  fast?: boolean;
 };
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -114,10 +113,6 @@ export function buildRequest(options: RequestOptions) {
     (request as { fallbacks?: unknown }).fallbacks = "default";
     betas.push("server-side-fallback-2026-07-01");
   }
-  if (options.fast) {
-    request.speed = "fast";
-    betas.push("fast-mode-2026-02-01");
-  }
   if (betas.length) request.betas = betas;
   return request;
 }
@@ -131,10 +126,6 @@ export function dropRejectedFeature(error: unknown) {
     return !(features.progressNotes = false);
   return false;
 }
-
-// A 400 about fast mode, such as from an account without access. Unlike the features above, the
-// user chose this one and the status line shows it, so the loop turns the setting off instead.
-export const fastRejected = (error: unknown) => /\bspeed\b|fast.mode/i.test(String((error as Error)?.message ?? ""));
 
 // A tool input that isn't valid JSON, such as one with a raw tab inside a string. Strict tools
 // should not produce one, but `mcp_call` isn't strict. The SDK parses each input when its block

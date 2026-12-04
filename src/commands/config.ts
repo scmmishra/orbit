@@ -19,52 +19,37 @@ const USAGE = `Usage:
   clue config set <key> <value>     change one setting
   clue config unset <key>           go back to the default`;
 
-const SHOWN = [
-  "model",
-  "effort",
-  "fast",
-  "permission_mode",
-  "bell",
-  "review.provider",
-  "review.model",
-  "copy.provider",
-  "copy.model",
-  "permission",
-];
+const SHOWN = ["model", "effort", "permission_mode", "bell", "permission"];
 const ENV: Record<string, string> = {
   model: "CLUE_MODEL",
   effort: "CLUE_EFFORT",
   permission_mode: "CLUE_PERMISSION_MODE",
 };
-// `set` handles single values. These hold nested rules, which order and shape matter for.
-const EDIT_ONLY = new Set(["permission", "review", "copy"]);
+// `set` handles single values. permission holds nested rules, which order and shape matter for.
+const EDIT_ONLY = new Set(["permission"]);
 
 function stop(message: string, code = 2): never {
   process.stderr.write(`clue: ${message}\n`);
   process.exit(code);
 }
 
-const valueAt = (settings: object, key: string) =>
-  key.split(".").reduce<unknown>((value, part) => (isObject(value) ? value[part] : undefined), settings);
-
-function sourceOf(key: string, value: unknown, file: object) {
+function sourceOf(key: string, value: unknown, file: JsonObject) {
   const env = ENV[key];
   if (env && process.env[env] === value) return env;
-  const saved = valueAt(file, key);
+  const saved = file[key];
   return saved !== undefined && JSON.stringify(saved) === JSON.stringify(value) ? "settings.json" : "default";
 }
 
 function displayed(key: string, value: unknown) {
-  if (value === null) return "automatic";
   if (key === "permission") return Object.keys(value as object).length ? "rules set" : "none";
   return String(value);
 }
 
 function show(json: boolean) {
-  const file = readJson<object>(paths.settings, {});
-  const settings = loadSettings();
+  const file = readJson<JsonObject>(paths.settings, {});
+  const settings: JsonObject = loadSettings();
   const rows = SHOWN.map((key) => {
-    const value = valueAt(settings, key) ?? null;
+    const value = settings[key];
     return { key, value, source: sourceOf(key, value, file) };
   });
   const problems = fileProblems();
@@ -104,17 +89,11 @@ function set(args: string[]) {
   if (args.length !== 2) stop(`Usage: clue config set <key> <value>`);
   const [key, text] = args;
   if (EDIT_ONLY.has(key)) stop(`${key} holds nested settings. Use clue config edit.`);
-  const value = (key === "bell" || key === "fast") && (text === "true" || text === "false") ? text === "true" : text;
+  const value = key === "bell" && (text === "true" || text === "false") ? text === "true" : text;
   const problem = checkSetting(key, value);
   if (problem) stop(problem);
   const settings = readForWriting();
-  const parts = key.split(".");
-  let parent = settings;
-  for (const part of parts.slice(0, -1)) {
-    const group = parent[part];
-    parent = isObject(group) ? group : (parent[part] = {});
-  }
-  parent[parts.at(-1)!] = value;
+  settings[key] = value;
   write(settings);
   console.log(`Set ${key} to ${text}.`);
 }
@@ -122,17 +101,10 @@ function set(args: string[]) {
 function unset(args: string[]) {
   if (args.length !== 1) stop("Usage: clue config unset <key>");
   const [key] = args;
-  // review_model is gone, but an old file can still hold it.
-  if (!isSetting(key) && key !== "review_model") stop(`${key} isn't a setting`);
+  if (!isSetting(key)) stop(`${key} isn't a setting`);
   const settings = readForWriting();
-  if (valueAt(settings, key) === undefined) return console.log(`${key} isn't set.`);
-  const [first, second] = key.split(".");
-  const group = settings[first];
-  if (second === undefined) delete settings[first];
-  else if (isObject(group)) {
-    delete group[second];
-    if (Object.keys(group).length === 0) delete settings[first];
-  }
+  if (settings[key] === undefined) return console.log(`${key} isn't set.`);
+  delete settings[key];
   write(settings);
   console.log(`Unset ${key}.`);
 }

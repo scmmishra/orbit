@@ -99,8 +99,7 @@ function percentile(values: number[], share: number) {
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))];
 }
 
-const cacheWriteCost = (model: string, tokens: number, fast: boolean) =>
-  cost(model, { ...EMPTY, cacheWrite: tokens }, fast) ?? 0;
+const cacheWriteCost = (model: string, tokens: number) => cost(model, { ...EMPTY, cacheWrite: tokens }) ?? 0;
 
 const percent = (part: number, whole: number) => {
   const share = whole ? part / whole : 0;
@@ -146,7 +145,6 @@ export function usageAcross(sessions: SessionUsage[], scope: string) {
 
   const models = new Map<string, number>();
   for (const record of paid) models.set(record.model, (models.get(record.model) ?? 0) + (record.cost ?? 0));
-  const fast = prompts.reduce((sum, turn) => sum + (turn.fast ? (turn.cost ?? 0) : 0), 0);
 
   const tokens = { ...EMPTY };
   for (const record of paid) for (const key of Object.keys(tokens) as (keyof Usage)[]) tokens[key] += record.usage[key];
@@ -158,7 +156,7 @@ export function usageAcross(sessions: SessionUsage[], scope: string) {
   let writesAfterLongGaps = 0;
   for (const session of sessions) {
     session.prompts.forEach((turn, index) => {
-      const written = cacheWriteCost(turn.model, turn.usage.cacheWrite, turn.fast ?? false);
+      const written = cacheWriteCost(turn.model, turn.usage.cacheWrite);
       writes += written;
       const previous = session.prompts[index - 1];
       if (!previous) return;
@@ -189,7 +187,6 @@ export function usageAcross(sessions: SessionUsage[], scope: string) {
     ),
     item("Per session", `median ${median(sessionCosts)} ${style.muted("·")} p90 ${p90(sessionCosts)}`),
     item("Per prompt", `median ${median(promptCosts)} ${style.muted("·")} p90 ${p90(promptCosts)}`),
-    ...(fast ? [item("Fast mode", `${money(fast)} ${style.muted("at the fast price")}`)] : []),
     "",
     heading("Models"),
     ...shares(

@@ -11,7 +11,7 @@ const rows: unknown[] = [];
 const agent = new Agent({
   cwd: cwd!,
   session,
-  settings: { model: "claude-sonnet-5-5+opus-5-5", effort: "medium", fast: false },
+  settings: { model: "claude-sonnet-5-5+opus-5-5", effort: "medium" },
   permissions: new Permissions("full-access", {}, cwd!),
   mcp: { configuredNames: () => [] } as never,
   skills: () => [],

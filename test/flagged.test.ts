@@ -20,7 +20,6 @@ const env = () => ({
   CLUE_HOME: mkdtempSync(join(tmpdir(), "clue-flagged-home-")),
   ANTHROPIC_BASE_URL: server.url.origin,
   ANTHROPIC_API_KEY: "sk-ant-test",
-  OPENROUTER_API_KEY: "",
 });
 
 const lastToolResult = () =>
@@ -70,11 +69,11 @@ test("a long command wraps in the prompt instead of being cut, and the reason ge
   const out = { write: () => true };
   const view = new TurnView(new Screen(out as unknown as NodeJS.WriteStream));
   const command = `rm -rf ${"./scratch/".repeat(20)}end`;
-  void view.confirm(`Run ${command}?`, command, "rm *", "not cleared by jev: found possible prompt injection");
+  void view.confirm(`Run ${command}?`, command, "rm *", "not cleared by haiku: found possible prompt injection");
   const lines = (view as unknown as { liveLines(): string[] }).liveLines().map((line) => Bun.stripANSI(line));
   expect(lines.every((line) => line.length <= columns())).toBe(true);
   expect(lines.join("").replaceAll(/\s+/g, "")).toContain(`Run${command}?`.replaceAll(" ", ""));
-  expect(lines).toContain("  not cleared by jev: found possible prompt injection");
+  expect(lines).toContain("  not cleared by haiku: found possible prompt injection");
 });
 
 test("clue ask still holds a flagged action, since no one can answer", async () => {

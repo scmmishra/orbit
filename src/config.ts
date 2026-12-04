@@ -19,7 +19,6 @@ export const paths = {
   credentials: join(CLUE_HOME, "credentials"),
   skills: join(CLUE_HOME, "skills"),
   agents: join(CLUE_HOME, "AGENTS.md"),
-  dreams: join(CLUE_HOME, "dreams"),
 };
 
 export function ensureDir(path: string) {
@@ -47,33 +46,23 @@ const RULE_TOOLS = [
   "shell",
   "subagent",
   "skill",
-  "install_skill",
   "capability_search",
   "mcp_call",
   "ask_user_question",
   "read_tool_result",
 ];
 
-// The model behind a helper, such as the auto-mode reviewer. Both keys are optional.
-export type HelperSetting = { provider?: string; model?: string };
-
 export type Settings = {
   model: string;
   effort: Effort;
-  fast: boolean;
   permission_mode: PermissionMode;
   permission: PermissionRules;
-  // Who reviews actions in auto mode.
-  review?: HelperSetting;
-  // Who picks the parts of a reply that /copy <request> copies.
-  copy?: HelperSetting;
   bell: boolean;
 };
 
 const DEFAULTS: Settings = {
   model: "claude-opus-5-5",
   effort: "medium",
-  fast: false,
   permission_mode: "auto",
   permission: {},
   bell: true,
@@ -110,8 +99,6 @@ export async function saveSetting<K extends keyof Settings>(key: K, value: Setti
   await Bun.write(paths.settings, `${JSON.stringify(file, null, 2)}\n`);
 }
 
-const HELPER_PROVIDERS = ["anthropic", "openrouter"];
-const HELPERS = ["review", "copy"];
 // A JSON object, such as settings.json or a group of settings in it.
 export type JsonObject = { [key: string]: unknown };
 export const isObject = (value: unknown): value is JsonObject =>
@@ -126,22 +113,15 @@ const aBoolean = (value: unknown) => (typeof value === "boolean" ? null : "must 
 const SETTING_CHECKS = new Map<string, (value: unknown) => string | null>([
   ["model", aString],
   ["effort", oneOf(EFFORTS)],
-  ["fast", aBoolean],
   ["permission_mode", oneOf(PERMISSION_MODES)],
   ["permission", anObject],
   ["bell", aBoolean],
-  ...HELPERS.flatMap((helper): [string, (value: unknown) => string | null][] => [
-    [helper, anObject],
-    [`${helper}.provider`, oneOf(HELPER_PROVIDERS)],
-    [`${helper}.model`, aString],
-  ]),
 ]);
 
 export const isSetting = (key: string) => SETTING_CHECKS.has(key);
 
 // What's wrong with one setting, or null.
 export function checkSetting(key: string, value: unknown) {
-  if (key === "review_model") return "review_model was replaced by review";
   const check = SETTING_CHECKS.get(key);
   if (!check) return `${key} isn't a setting`;
   const problem = check(value);
@@ -159,13 +139,6 @@ export function settingsProblems(text: string): string[] {
   }
   if (!isObject(settings)) return ["settings.json must be a JSON object"];
   const problems = Object.entries(settings).flatMap(([key, value]) => checkSetting(key, value) ?? []);
-  for (const helper of HELPERS) {
-    const setting = settings[helper];
-    if (isObject(setting))
-      problems.push(
-        ...Object.entries(setting).flatMap(([key, value]) => checkSetting(`${helper}.${key}`, value) ?? []),
-      );
-  }
   if (isObject(settings.permission)) problems.push(...ruleProblems(settings.permission));
   return problems;
 }

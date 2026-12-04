@@ -110,7 +110,7 @@ async function runScripted(cwd: string, scripts: (Event | number)[][], abortAfte
   const agent = new Agent({
     cwd,
     session,
-    settings: { model: "claude-opus-5-5", effort: "medium", fast: false },
+    settings: { model: "claude-opus-5-5", effort: "medium" },
     permissions: new Permissions("full-access", {}, cwd),
     mcp: { configuredNames: () => [] } as never,
     skills: () => [],

@@ -9,8 +9,6 @@ import {
   advisorOf,
   apiModel,
   compactAt,
-  FAST_MODELS,
-  fastEnabled,
   KNOWN_MODELS,
   modelLabel,
   PAIR_EFFORTS,
@@ -21,7 +19,7 @@ import {
 } from "./agent/models";
 import { getClient, MissingCredentials, preconnect, warmCache } from "./agent/provider";
 import { mcpCommand } from "./commands/mcp";
-import { chooseCopy, lastReply } from "./copy";
+import { lastReply } from "./copy";
 import { EFFORTS, PERMISSION_MODES, type Effort, type PermissionMode, type Settings } from "./config";
 import { McpManager } from "./mcp/manager";
 import { Permissions } from "./permissions";
@@ -50,18 +48,16 @@ const COMMANDS: Command[] = [
   { name: "help", description: "commands and keys" },
   { name: "model", description: "switch model for this session" },
   { name: "effort", description: "low, medium, high, xhigh or max" },
-  { name: "fast", description: "faster replies at twice the price" },
   { name: "permissions", description: "ask, auto or full-access" },
   { name: "resume", description: "pick a past session" },
   { name: "rename", description: "name this session" },
   { name: "new", description: "start a fresh session" },
   { name: "mcp", description: "manage MCP servers" },
-  { name: "copy", description: "copy the last reply, or the part you describe" },
+  { name: "copy", description: "copy the last reply" },
   { name: "paste", description: "attach the image on the clipboard" },
   { name: "compact", description: "replace the conversation with a summary" },
   { name: "undo", description: "restore the files changed in the last turn" },
   { name: "usage", description: "context, tokens and cost of this session" },
-  { name: "cost", description: "same as /usage" },
   { name: "exit", description: "quit clue" },
 ];
 
@@ -161,7 +157,7 @@ export class App {
     this.agent = new Agent({
       cwd: session.cwd,
       session,
-      // The same object: the agent reads changes from here, and turns fast mode off if the API won't serve it.
+      // The same object, so the agent reads changes such as /model from here.
       settings: this.settings,
       permissions: this.permissions,
       mcp: this.mcp,
@@ -261,17 +257,16 @@ export class App {
     const session = this.session;
     this.warming = new AbortController();
     const started = now();
-    // Read before the request, so a /model or /fast during the warm-up can't misprice it.
+    // Read before the request, so a /model during the warm-up can't misprice it.
     const model = this.settings.model;
-    const fast = fastEnabled(this.settings);
     try {
       const usage = await warmCache(
-        { model, effort: this.settings.effort, fast, messages: this.session.messages },
+        { model, effort: this.settings.effort, messages: this.session.messages },
         this.warming.signal,
       );
       if (usage) {
         const used = responseUsage(usage);
-        const price = responseCost(model, usage, fast);
+        const price = responseCost(model, usage);
         session.append({ t: "spend", usage: used, cost: price, model, at: Date.now() });
         this.print([`  ${style.faint(`history cached in ${duration(msSince(started))}`)}`, ""]);
       }
@@ -309,7 +304,6 @@ export class App {
             effort: this.settings.effort,
             cwd: this.cwd,
             branch: this.branch,
-            fast: fastEnabled(this.settings),
             spent: this.session.spent,
           }),
     );
@@ -393,20 +387,21 @@ export class App {
     this.notice("The clipboard is empty.");
   }
 
-  // Handles a key that adds to the input from outside it. True when the key was one.
   // Keys wait for the copy, so a prompt typed meanwhile can't start a turn under it.
-  private async copy(request: string) {
+  private async copy() {
     const method = copyMethod();
     if (!method) return this.notice("Copying needs a terminal that takes escape codes, and TERM is dumb here.");
     const reply = lastReply(this.session.messages);
-    if (request && reply) this.screen.status("working");
-    const choice = await chooseCopy(reply, request, this.settings.copy);
-    this.screen.status("idle");
-    if ("problem" in choice) return this.notice(choice.problem);
-    if (!(await writeClipboard(choice.text, method)))
+    if (!reply) return this.notice("There's no reply to copy yet.");
+    if (!(await writeClipboard(reply, method)))
       return this.print([`  ${style.red("pbcopy failed, so nothing was copied.")}`, ""]);
-    const notes = [choice.note, method === "terminal" ? this.terminalCopyNote() : undefined].filter(Boolean);
-    this.print([`  ${style.muted(choice.summary)}`, ...notes.map((note) => `  ${style.faint(note!)}`), ""]);
+    const lines = reply.split("\n").length;
+    const note = method === "terminal" ? this.terminalCopyNote() : undefined;
+    this.print([
+      `  ${style.muted(`Copied the last reply, ${lines} line${lines === 1 ? "" : "s"}.`)}`,
+      ...(note ? [`  ${style.faint(note)}`] : []),
+      "",
+    ]);
   }
 
   // A terminal never says whether it took an OSC 52 copy, and some turn them off until
@@ -453,6 +448,7 @@ export class App {
     return true;
   }
 
+  // Handles a key that adds to the input from outside it. True when the key was one.
   private pasteKey(key: Key) {
     if (key.name === "paste") this.keyboard.hold(this.paste(key.text ?? ""));
     else if (key.ctrl && key.name === "v") this.keyboard.hold(this.pasteClipboard());
@@ -560,7 +556,6 @@ export class App {
   }
 
   private setModel(model: string, effort?: Effort) {
-    const wasFast = fastEnabled(this.settings);
     this.settings.model = model;
     this.print([
       `  Model is now ${style.bold(modelLabel(model))} ${style.faint(`(${modelDetail(model)}). The next request starts a fresh cache.`)}`,
@@ -568,11 +563,6 @@ export class App {
     ]);
     if (effort && effort !== this.settings.effort) this.setEffort(effort, { noteCache: false });
     else this.raiseEffortForPair();
-    // Coming back to a fast model later must not start charging double without a word.
-    if (wasFast && !fastEnabled(this.settings)) {
-      this.settings.fast = false;
-      this.print([`  ${style.muted(`Fast mode is off. It only works with ${FAST_MODELS.join(" and ")}.`)}`, ""]);
-    }
   }
 
   // `/model` prints its own cache note, so it switches effort without one.
@@ -594,20 +584,6 @@ export class App {
     this.settings.effort = effort;
     this.print([
       `  ${style.muted(`Effort is ${effort}. Below that, ${modelLabel(this.settings.model)} rarely asks its advisor.`)}`,
-      "",
-    ]);
-  }
-
-  private setFast(fast: boolean) {
-    if (fast && !fastEnabled({ ...this.settings, fast })) {
-      this.print([`  ${style.muted(`Fast mode only works with ${FAST_MODELS.join(" and ")}.`)}`, ""]);
-      return;
-    }
-    this.settings.fast = fast;
-    this.print([
-      fast
-        ? `  Fast mode is ${style.orange("on")}. ${style.faint("Tokens cost twice as much. The next request starts a fresh cache.")}`
-        : `  Fast mode is ${style.bold("off")}. ${style.faint("The next request starts a fresh cache.")}`,
       "",
     ]);
   }
@@ -878,13 +854,6 @@ export class App {
           return say(style.muted(`Effort is ${this.settings.effort}. Choose one of ${EFFORTS.join(", ")}.`));
         return this.setEffort(effort);
       }
-      case "fast": {
-        if (args[0] && args[0] !== "on" && args[0] !== "off")
-          return say(
-            style.muted(`Fast mode is ${this.settings.fast ? "on" : "off"}. Use /fast, /fast on or /fast off.`),
-          );
-        return this.setFast(args[0] ? args[0] === "on" : !this.settings.fast);
-      }
       case "permissions": {
         const mode = args[0] as PermissionMode;
         if (!args[0]) {
@@ -930,7 +899,7 @@ export class App {
         await mcpCommand(args, this.cwd, this.mcp, (lines) => this.print(lines));
         return;
       case "copy":
-        return this.copy(args.join(" "));
+        return this.copy();
       case "paste":
         return this.pasteClipboard();
       case "compact":
@@ -938,7 +907,6 @@ export class App {
         return this.compact();
       case "undo":
         return this.print(undoReport(this.agent.undo.undo(args[0] === "force"), this.cwd));
-      case "cost":
       case "usage":
         return this.print(
           usageReport(

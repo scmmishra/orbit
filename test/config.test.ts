@@ -56,7 +56,6 @@ test("good settings have no problems", () => {
         permission_mode: "ask",
         bell: false,
         permission: { shell: { "git *": "allow" } },
-        review: { provider: "anthropic", model: "haiku" },
       }),
     ),
   ).toEqual([]);
@@ -67,17 +66,13 @@ test.each([
   ["broken JSON", "{ nope", "isn't valid JSON"],
   ["a list", "[]", "must be a JSON object"],
   ["an unknown key", '{"modle":"x"}', "modle isn't a setting"],
-  ["the old reviewer key", '{"review_model":"x"}', "review_model was replaced by review"],
   ["a bad effort", '{"effort":"hihg"}', "effort must be one of low, medium, high, xhigh, max"],
   ["a bad mode", '{"permission_mode":"yolo"}', "permission_mode must be one of ask, auto, full-access"],
   ["a bad bell", '{"bell":"no"}', "bell must be true or false"],
   ["a bad model", '{"model":5}', "model must be a string"],
   ["bad rules", '{"permission":"allow"}', "permission must be an object"],
-  ["a bad review", '{"review":"haiku"}', "review must be an object"],
-  ["a bad provider", '{"review":{"provider":"acme"}}', "review.provider must be one of anthropic, openrouter"],
-  ["an unknown review key", '{"review":{"effort":"low"}}', "review.effort isn't a setting"],
-  ["a bad copy provider", '{"copy":{"provider":"acme"}}', "copy.provider must be one of anthropic, openrouter"],
-  ["a bad copy model", '{"copy":{"model":3}}', "copy.model must be a string"],
+  ["the removed review key", '{"review":{"model":"haiku"}}', "review isn't a setting"],
+  ["the removed copy key", '{"copy":{"model":"haiku"}}', "copy isn't a setting"],
   [
     "a rule value in the wrong case",
     '{"permission":{"shell":{"git push *":"Deny"}}}',
@@ -133,17 +128,15 @@ test("config show says where each value comes from", async () => {
   expect(row("effort")).toEqual(["effort", "high", "settings.json"]);
   expect(row("permission_mode")).toEqual(["permission_mode", "auto", "default"]);
   expect(row("bell")).toEqual(["bell", "true", "default"]);
-  expect(row("review.provider")).toEqual(["review.provider", "automatic", "default"]);
-  expect(row("copy.model")).toEqual(["copy.model", "automatic", "default"]);
 });
 
 test("config show --json gives scripts the same data", async () => {
-  const { run, file } = setup({ review: { provider: "anthropic" }, permission: { shell: { "git *": "allow" } } });
+  const { run, file } = setup({ bell: false, permission: { shell: { "git *": "allow" } } });
   const { stdout } = await run(["config", "show", "--json"]);
   const shown = JSON.parse(stdout);
   expect(shown.path).toBe(file);
-  expect(shown.settings["review.provider"]).toEqual({ value: "anthropic", source: "settings.json" });
-  expect(shown.settings["review.model"]).toEqual({ value: null, source: "default" });
+  expect(shown.settings.bell).toEqual({ value: false, source: "settings.json" });
+  expect(shown.settings.model).toEqual({ value: "claude-opus-5-5", source: "default" });
   expect(shown.settings.permission).toEqual({ value: { shell: { "git *": "allow" } }, source: "settings.json" });
   expect(shown.problems).toEqual([]);
 });
@@ -176,16 +169,9 @@ test("config set keeps the other settings", async () => {
   expect(saved()).toEqual({ model: "sonnet", permission: { "*": "ask" }, bell: false });
 });
 
-test("config set reaches nested settings", async () => {
-  const { run, saved } = setup({ review: { model: "haiku" } });
-  await run(["config", "set", "review.provider", "anthropic"]);
-  expect(saved()).toEqual({ review: { model: "haiku", provider: "anthropic" } });
-});
-
 test.each([
   [["config", "set", "effort", "hihg"], "effort must be one of"],
   [["config", "set", "bell", "maybe"], "bell must be true or false"],
-  [["config", "set", "review.provider", "acme"], "review.provider must be one of"],
   [["config", "set", "modle", "x"], "modle isn't a setting"],
   [["config", "set", "permission", "x"], "Use clue config edit"],
   [["config", "set", "constructor", "x"], "constructor isn't a setting"],
@@ -281,30 +267,10 @@ test("config unset removes a setting and keeps the others", async () => {
   expect(saved()).toEqual({ bell: false });
 });
 
-test("config unset reaches nested settings, and keeps what's left beside them", async () => {
-  const { run, saved } = setup({ review: { provider: "anthropic", model: "haiku" } });
-  await run(["config", "unset", "review.model"]);
-  expect(saved()).toEqual({ review: { provider: "anthropic" } });
-});
-
-test("config unset removes a parent it leaves empty", async () => {
-  const { run, saved } = setup({ review: { provider: "anthropic" }, bell: true });
-  await run(["config", "unset", "review.provider"]);
-  expect(saved()).toEqual({ bell: true });
-});
-
-test("config unset can remove a whole group", async () => {
-  const { run, saved } = setup({ permission: { "*": "ask" }, review: { model: "haiku" } });
+test("config unset can remove all the permission rules", async () => {
+  const { run, saved } = setup({ permission: { "*": "ask" }, bell: true });
   await run(["config", "unset", "permission"]);
-  await run(["config", "unset", "review"]);
-  expect(saved()).toEqual({});
-});
-
-test("config unset can clear the old review_model", async () => {
-  const { run, saved } = setup({ review_model: "typesafe/jev-1.14" });
-  const { code } = await run(["config", "unset", "review_model"]);
-  expect(code).toBe(0);
-  expect(saved()).toEqual({});
+  expect(saved()).toEqual({ bell: true });
 });
 
 test("the value falls back once it's unset", async () => {

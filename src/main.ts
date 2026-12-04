@@ -37,12 +37,10 @@ Usage
   clue upgrade               install the latest release
   clue doctor                check credentials, settings, MCP servers and the terminal
   clue usage                 cost and cache use across sessions; --here for this folder, --since 30d
-  clue dream                 propose memories from this repo's sessions; --include-cc reads Claude Code's too
 
 Options
   --model <id>               model for this run, such as sonnet or claude-opus-5-5
   --effort <level>           low, medium, high, xhigh or max
-  --fast                     faster replies at twice the price, on Opus
   --permission-mode <mode>   ask, auto or full-access
   --full-access              shorthand for --permission-mode full-access
   --name <name>              open the session with this name in this folder, or create it
@@ -89,7 +87,6 @@ function parse(argv: string[]): Parsed {
     "upgrade",
     "doctor",
     "usage",
-    "dream",
     "help",
     "version",
   ]);
@@ -118,7 +115,6 @@ function settingsFrom(flags: Parsed["flags"]): Settings {
     overrides.permission_mode = flags["permission-mode"] as PermissionMode;
   }
   if (flags["full-access"]) overrides.permission_mode = "full-access";
-  if (flags.fast) overrides.fast = true;
   return loadSettings(overrides);
 }
 
@@ -175,11 +171,6 @@ async function main() {
     return process.stdout.write(process.stdout.isTTY ? text : Bun.stripANSI(text));
   }
 
-  if (command === "dream") {
-    const { runDream } = await import("./commands/dream");
-    return runDream(process.cwd(), { includeClaudeCode: flags["include-cc"] === true });
-  }
-
   if (command === "login" || command === "logout") {
     const { login, logout } = await import("./commands/login");
     return command === "login" ? login() : logout();
@@ -204,12 +195,9 @@ async function main() {
   }
 
   const settings = settingsFrom(flags);
-  const { FAST_MODELS, fastEnabled, pairEffort, resolveModel } = await import("./agent/models");
+  const { pairEffort, resolveModel } = await import("./agent/models");
   settings.model = resolveModel(settings.model);
   settings.effort = pairEffort(settings.model, settings.effort);
-  if (flags.fast && !fastEnabled(settings)) fail(`--fast only works with ${FAST_MODELS.join(" and ")}.`);
-  // A saved `fast` on a model without it stays off, so a later /model never starts double pricing unannounced.
-  settings.fast = fastEnabled(settings);
 
   const warnings = settingsWarnings();
 

@@ -63,8 +63,6 @@ export type TurnRecord = {
   stop: string;
   // Tokens in the last request. Sessions from before 0.7 don't have it.
   context?: number;
-  // Claude answered in fast mode, at the fast price.
-  fast?: boolean;
   // Where the turn's prompt sits in the transcript. Older sessions don't have it.
   transcript?: number;
   // A request ended early, so the API billed more than it reported. The cost is at least this.

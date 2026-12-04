@@ -83,8 +83,8 @@ test("a request after the thread has gone idle starts a new thread", () => {
   expect(late.thread.prepare(buildRequest({ ...options, messages: next })).thread?.type).toBe("create");
 });
 
-test("a changed effort, model or fast mode starts a new thread", () => {
-  for (const change of [{ effort: "high" as const }, { model: "claude-sonnet-5-5" }, { fast: true }]) {
+test("a changed effort or model starts a new thread", () => {
+  for (const change of [{ effort: "high" as const }, { model: "claude-sonnet-5-5" }]) {
     const { thread } = threaded();
     const sent = thread.prepare(buildRequest({ ...options, ...change, messages: next }));
     expect(sent.thread, JSON.stringify(change)).toEqual({ type: "create" });
@@ -92,7 +92,8 @@ test("a changed effort, model or fast mode starts a new thread", () => {
 });
 
 test("the fingerprint ignores the order of betas and the value of fallbacks", () => {
-  const request = buildRequest({ ...options, fast: true });
+  const request = buildRequest(options);
+  expect(request.betas!.length).toBeGreaterThan(1);
   const reordered = { ...request, betas: [...request.betas!].reverse() };
   expect(fingerprint(reordered)).toBe(fingerprint(request));
   const otherFallbacks = { ...request, fallbacks: "other" } as unknown as typeof request;

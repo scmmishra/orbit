@@ -23,6 +23,15 @@ test("the footer counts cached input as tokens in", () => {
   expect(footer({ ms: 2500, cost: 0.06, stop: "end_turn", usage })).toBe("  2.5s · $0.06 · 3.3k in · 52 out");
 });
 
+test("the status line shows the session's cost", () => {
+  const base = { mode: "auto", model: "claude-opus-5-5", effort: "medium", cwd: "/tmp/app", branch: "main" };
+  const line = (spent: number) => Bun.stripANSI(statusLine({ ...base, spent }));
+  expect(line(0)).toStartWith("auto · opus 5.5 · medium ");
+  expect(line(1.5)).toStartWith("auto · opus 5.5 · medium · $1.50 ");
+  expect(line(0.001)).toStartWith("auto · opus 5.5 · medium · $0.00 ");
+  expect(line(0.007)).toStartWith("auto · opus 5.5 · medium · $0.01 ");
+});
+
 test("the footer of an interrupted turn keeps its tokens", () => {
   expect(footer({ ms: 2500, cost: 0.06, stop: "interrupted", usage })).toBe(
     "  2.5s · $0.06 · 3.3k in · 52 out · interrupted",
@@ -197,8 +206,8 @@ test("a running multi-line command takes one row too", () => {
 });
 
 test("a held multi-line command keeps its review after the first line", () => {
-  const [, line] = plain(toolTree([row({ label: script, note: undefined, review: "held by jev" })] as never));
-  expect(line).toBe("└ Ran cat > /tmp/a.py <<'EOF' …  held by jev");
+  const [, line] = plain(toolTree([row({ label: script, note: undefined, review: "held by haiku" })] as never));
+  expect(line).toBe("└ Ran cat > /tmp/a.py <<'EOF' …  held by haiku");
 });
 
 // Subagent rows: aligned columns, each with its model, calls and own time.

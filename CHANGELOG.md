@@ -2,6 +2,17 @@
 
 All notable changes to clue are listed here. The release workflow publishes the section for the version in `package.json` as that release's notes.
 
+## Unreleased
+
+**Breaking.** This release removes features. The settings keys `fast`, `review` and `copy` no longer work. `clue doctor` and `clue config` report each one as "isn't a setting". A `permission.install_skill` rule shows as "isn't a tool". Remove them with `clue config edit`.
+
+- `clue dream` is gone, and sessions no longer load its memories. clue stops reading `~/.clue/dreams/`.
+- `/copy <request>` is gone, with the `copy` setting. `/copy` still copies the whole last reply.
+- clue no longer uses OpenRouter. Claude Haiku reviews actions in `auto` mode, and the `review` setting is gone. `OPENROUTER_API_KEY` has no effect, and `clue doctor` no longer shows a reviewer row.
+- Fast mode is gone: `/fast`, `--fast` and the `fast` setting. The status line and reply footers no longer mark fast replies, and `clue usage` no longer has a fast mode line. Sessions keep the cost they recorded.
+- `/cost` is gone. Use `/usage`, which it was an alias for.
+- The `install_skill` tool is gone. To add a skill, put its folder in `~/.clue/skills/` or another skills folder clue reads. A `permission.install_skill` rule now shows as "isn't a tool" in `clue doctor`.
+
 ## 0.16.2
 
 - clue no longer has the `glob_files` and `grep_files` tools. Claude already ran `rg`, `grep`, `find` and `ls` through `shell` about 5 times as often, and `glob_files` was called 19 times across 128 sessions. A `permission.glob_files` or `permission.grep_files` rule in your settings now shows as "isn't a tool" in `clue doctor`.

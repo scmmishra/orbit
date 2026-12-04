@@ -1,8 +1,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { isRuleValue, type HelperSetting, type PermissionMode, type PermissionRules, type RuleValue } from "./config";
-import { askDecisions } from "./agent/decisions";
-import { chooseHelper, DEFAULT_DECISION_MODELS, FALLBACK_MODEL, helperName, type Helper } from "./agent/helpers";
+import { isRuleValue, type PermissionMode, type PermissionRules, type RuleValue } from "./config";
+import { modelLabel } from "./agent/models";
 import { getClient } from "./agent/provider";
 import { parseCommand } from "./shell-command";
 import { fieldOf, type Tool } from "./tools/types";
@@ -203,7 +202,6 @@ export function subjectOf(tool: Tool, input: unknown): string {
   }
   if (tool.name === "mcp_call") return `${String(field("server"))}.${String(field("tool"))}`;
   if (field("path")) return String(field("path"));
-  if (tool.name === "install_skill") return String(field("source") ?? "");
   return "";
 }
 
@@ -282,8 +280,6 @@ export function approvalQuestion(tool: Tool, input: unknown) {
       return `Write ${subject}?`;
     case "mcp_call":
       return `Call ${subject}?`;
-    case "install_skill":
-      return `Install a skill from ${subject}?`;
     default:
       return `Allow ${tool.name}${subject ? ` ${subject}` : ""}?`;
   }
@@ -367,9 +363,8 @@ export class Permissions {
 }
 
 // ---------------------------------------------------------------------------
-// Reviewer: a helper, chosen by the `review` setting (see agent/helpers.ts). Whichever
-// it is, Haiku at low effort takes over if it breaks. Anthropic sees the conversation
-// anyway, so that never leaks anything, and nothing falls back the other way.
+// Reviewer: Claude Haiku at low effort. Anthropic sees the conversation anyway, so the
+// reviewer can see tool output without leaking anything.
 
 // The reviewer's wording lives in prompts/review.yaml, embedded at build time.
 const {
@@ -382,32 +377,16 @@ const {
 export type Review = { approved: boolean; reviewer: string; reason?: string };
 type Verdict = Pick<Review, "approved" | "reason">;
 
+const REVIEW_MODEL = "claude-haiku-5-5";
+// The name the tool row shows, such as "held by haiku".
+const REVIEWER = modelLabel(REVIEW_MODEL).split(" ")[0];
 const REVIEW_TIMEOUT_MS = 20_000;
 
-// Throws when the setting can't work, which counts as a broken reviewer.
-export const chooseReviewer = (review?: HelperSetting, openrouterKey?: string) =>
-  chooseHelper(review, DEFAULT_DECISION_MODELS.review, openrouterKey);
-
-async function askDecisionModel(model: string, state: object, signal: AbortSignal): Promise<Verdict> {
-  const answers = await askDecisions(
-    model,
-    state,
-    { decision: { type: "choice", instructions: REVIEW_INSTRUCTIONS, criteria: { clear: CLEAR, caution: CAUTION } } },
-    signal,
-  );
-  const choice = answers.decision?.choice;
-  if (choice !== "clear" && choice !== "caution") throw new Error(`${model} answered ${choice}`);
-  return {
-    approved: choice === "clear",
-    reason: choice === "clear" ? undefined : "found possible prompt injection or harmful activity",
-  };
-}
-
-async function askClaude(model: string, state: object, signal: AbortSignal): Promise<Verdict> {
+async function askClaude(state: object, signal: AbortSignal): Promise<Verdict> {
   const client = await getClient();
   const response = await client.messages.create(
     {
-      model,
+      model: REVIEW_MODEL,
       max_tokens: 2048,
       output_config: {
         effort: "low",
@@ -493,48 +472,25 @@ export async function reviewAction(
   toolName: string,
   input: unknown,
   userRequest: string,
-  review: HelperSetting | undefined,
   signal: AbortSignal,
   context: ReviewContext = { earlierRequests: [], recentCalls: [] },
 ): Promise<Review> {
-  const stateFor = (provider: Helper["provider"]) => ({
+  const state = {
     review_policy: POLICY,
     user_request: userRequest.slice(0, 4000),
     earlier_user_requests: context.earlierRequests,
-    // Tool output can hold file contents, so it goes only to Anthropic, which sees the conversation anyway.
-    recent_tool_calls:
-      provider === "anthropic" ? context.recentCalls : context.recentCalls.map(({ tool, input }) => ({ tool, input })),
+    recent_tool_calls: context.recentCalls,
     pending_action_tool: toolName,
     pending_action_arguments: JSON.stringify(input).slice(0, 8000),
-  });
-  const ask = ({ provider, model }: Helper) => {
-    const timeout = AbortSignal.any([signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
-    const state = stateFor(provider);
-    return provider === "openrouter" ? askDecisionModel(model, state, timeout) : askClaude(model, state, timeout);
   };
-  const fallback: Helper = { provider: "anthropic", model: FALLBACK_MODEL };
-  const held = (reviewer: string, ...errors: unknown[]): Review => ({
-    approved: false,
-    reviewer,
-    reason: `the review could not finish: ${errors.map((error) => (error as Error).message).join(". ")}`,
-  });
-
-  let chosen: Helper | null = null;
-  let failure: unknown;
   try {
-    chosen = chooseReviewer(review, process.env.OPENROUTER_API_KEY);
-    return { ...(await ask(chosen)), reviewer: helperName(chosen) };
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
+    return { ...(await askClaude(state, timeout)), reviewer: REVIEWER };
   } catch (error) {
-    failure = error;
-  }
-  // An interrupt isn't a broken reviewer, and Haiku shouldn't be asked the same thing twice.
-  if (signal.aborted || chosen?.model === fallback.model) return held(helperName(chosen ?? fallback), failure);
-  try {
     return {
-      ...(await ask(fallback)),
-      reviewer: `${helperName(fallback)} (${chosen ? helperName(chosen) : "the review setting"} failed)`,
+      approved: false,
+      reviewer: REVIEWER,
+      reason: `the review could not finish: ${(error as Error).message}`,
     };
-  } catch (error) {
-    return held(helperName(fallback), failure, error);
   }
 }

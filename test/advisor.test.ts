@@ -2,10 +2,9 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { apiModel, cost, fastEnabled, modelLabel, pairEffort, resolveModel, responseCost } from "../src/agent/models";
+import { apiModel, cost, modelLabel, pairEffort, resolveModel, responseCost } from "../src/agent/models";
 import { COMPACT_PROMPT } from "../src/agent/prompt";
 import { buildRequest, withSummaryRequest } from "../src/agent/provider";
-import { chooseReviewer } from "../src/permissions";
 import type { TurnRecord } from "../src/session";
 import { OptionPicker } from "../src/ui/option-picker";
 import { startMockApi } from "./mock-api";
@@ -43,8 +42,6 @@ test("the pair has a short name, a label, and Sonnet's prices", () => {
   expect(apiModel("claude-opus-5-5")).toBe("claude-opus-5-5");
   const usage = { input: 1_000_000, output: 1_000_000, cacheRead: 0, cacheWrite: 0, webSearches: 0 };
   expect(cost(PAIR, usage)).toBe(cost("claude-sonnet-5-5", usage));
-  expect(fastEnabled({ model: PAIR, fast: true })).toBe(false);
-  expect(fastEnabled({ model: "claude-opus-5-5+fable-5-1", fast: true })).toBe(false);
 });
 
 test("the pair runs at medium effort or above", () => {
@@ -185,10 +182,6 @@ test("Haiku bills a prompt over 100K tokens on its higher rate card, per request
     ],
   };
   expect(responseCost("claude-haiku-5-5+sonnet-5-5", split)).toBeCloseTo((120_000 * 0.01) / 1_000_000, 10);
-});
-
-test("a pair can't review actions", () => {
-  expect(() => chooseReviewer({ provider: "anthropic", model: "sonnet+opus" })).toThrow();
 });
 
 const models = [

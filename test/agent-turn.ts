@@ -9,7 +9,7 @@ const session = Session.load(file!)!;
 const agent = new Agent({
   cwd: session.cwd,
   session,
-  settings: { model: "claude-opus-5-5", effort: "medium", fast: false },
+  settings: { model: "claude-opus-5-5", effort: "medium" },
   permissions: new Permissions("full-access", {}, session.cwd),
   mcp: { configuredNames: () => [] } as never,
   skills: () => [],

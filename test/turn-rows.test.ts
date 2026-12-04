@@ -155,7 +155,7 @@ async function runScripted(scripts: Event[][]) {
   const agent = new Agent({
     cwd: session.cwd,
     session,
-    settings: { model, effort, fast: false },
+    settings: { model, effort },
     permissions: new Permissions("full-access", {}, session.cwd),
     mcp: { configuredNames: () => [] } as never,
     skills: () => [],
