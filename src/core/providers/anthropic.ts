@@ -29,12 +29,6 @@ const holdsAdvice = (messages: MessageParam[]) =>
       Array.isArray(message.content) && message.content.some((block) => block.type === "advisor_tool_result"),
   );
 
-// A tool input that isn't valid JSON, such as one with a raw tab inside a string. Strict tools
-// should not produce one, but `mcp_call` isn't strict. The SDK parses each input when its block
-// ends, and wraps the SyntaxError in an error that only names it in text.
-export const toolInputBroken = (error: unknown) =>
-  String((error as Error)?.message ?? "").startsWith("Unable to parse tool parameter JSON");
-
 // The conversation with a request at its end. A last user message, such as tool results, takes it
 // as one more block, so the roles still alternate.
 export function withSummaryRequest(messages: MessageParam[], prompt: string): MessageParam[] {
@@ -110,6 +104,13 @@ export class AnthropicProvider {
     if (this.features.progressNotes && (message.includes("display") || message.includes("updates")))
       return !(this.features.progressNotes = false);
     return false;
+  }
+
+  // A tool input that isn't valid JSON, such as one with a raw tab inside a string. Strict tools
+  // should not produce one, but `mcp_call` isn't strict. The SDK parses each input when its block
+  // ends, and wraps the SyntaxError in an error that only names it in text.
+  toolInputBroken(error: unknown) {
+    return String((error as Error)?.message ?? "").startsWith("Unable to parse tool parameter JSON");
   }
 
   async stream(options: RequestOptions, signal: AbortSignal, thread?: MessageThread) {

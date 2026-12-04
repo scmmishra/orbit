@@ -16,8 +16,9 @@ import { describeError } from "../errors";
 // One request without the interactive shell. The answer goes to stdout;
 // progress and diagnostics go to stderr. Exits nonzero when the request fails.
 export async function runAsk(core: Core, prompt: string, settings: ClueSettings, session: Session, json: boolean) {
-  // Load the SDK and credentials while the rest starts.
+  // Load the SDK, the credentials and the provider while the rest starts.
   void getClient().catch(() => {});
+  void core.provider();
   const mcp = new McpManager(core, session.cwd);
   mcp.startAll();
   const progress = (text: string) => {

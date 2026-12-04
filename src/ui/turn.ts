@@ -1,10 +1,10 @@
 import { hostname } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { VERSION } from "../version";
 import {
   modelLabel,
   msSince,
   now,
-  VERSION,
   type AgentEvents,
   type ConfirmAnswer,
   type Question,

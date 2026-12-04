@@ -3,7 +3,6 @@
 // host may use is exported here. The rest of src/core is internal.
 
 export { Core, type CoreHost, type CorePaths } from "./host";
-export { VERSION } from "./version";
 
 // Settings the core reads. A host keeps and saves them.
 export {

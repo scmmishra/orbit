@@ -23,7 +23,6 @@ import { buildContext, prefetchGitStatus, type PrefetchedStatus } from "./contex
 import { msSince, now } from "../clock";
 import { advisorOf, apiModel, compactAt, emptyUsage, modelLabel, responseCost, responseUsage } from "./models";
 import { COMPACT_PROMPT } from "./prompt";
-import { toolInputBroken } from "../providers/anthropic";
 import { MessageThread, threadErrorCode } from "./thread";
 import { UndoStack, type UndoResult } from "./undo";
 
@@ -139,7 +138,8 @@ export class Agent {
     session.closeUnfinishedTools();
     const model = settings.model;
     const messages = session.messages;
-    const message = await this.options.core.provider.summarize(
+    const provider = await this.options.core.provider();
+    const message = await provider.summarize(
       { model, effort: settings.effort, messages, subagent },
       COMPACT_PROMPT,
       signal,
@@ -188,10 +188,8 @@ export class Agent {
     const { session, settings } = this.options;
     // Read before the request, so a model change during the warm-up can't misprice it.
     const model = settings.model;
-    const usage = await this.options.core.provider.warmCache(
-      { model, effort: settings.effort, messages: session.messages },
-      signal,
-    );
+    const provider = await this.options.core.provider();
+    const usage = await provider.warmCache({ model, effort: settings.effort, messages: session.messages }, signal);
     if (!usage) return null;
     session.append({
       t: "spend",
@@ -322,15 +320,16 @@ export class Agent {
           finish("error");
           throw error;
         }
+        const provider = await this.options.core.provider();
         if (
           error instanceof Sdk.BadRequestError &&
           featureRetries < MAX_FEATURE_RETRIES &&
-          this.options.core.provider.dropRejectedFeature(error)
+          provider.dropRejectedFeature(error)
         ) {
           featureRetries += 1;
           continue;
         }
-        if (toolInputBroken(error) && jsonRetries < MAX_JSON_RETRIES) {
+        if (provider.toolInputBroken(error) && jsonRetries < MAX_JSON_RETRIES) {
           jsonRetries += 1;
           events.notice("A tool input arrived as broken JSON. Asking again.", "warn");
           continue;
@@ -500,7 +499,8 @@ export class Agent {
     onToolInput: (use: ToolUse | null) => void,
   ) {
     const { events } = this.options;
-    const response = await this.options.core.provider.stream(
+    const provider = await this.options.core.provider();
+    const response = await provider.stream(
       { model, effort, messages: this.session.messages, subagent: this.options.subagent },
       signal,
       this.thread,
@@ -730,7 +730,7 @@ export class Agent {
     if (decision.action === "review") {
       events.review(use.id, "reviewing");
       const verdict = await reviewAction(
-        this.options.core.provider.client,
+        this.options.core.client,
         tool.name,
         input,
         prompt,

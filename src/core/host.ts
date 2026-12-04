@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { join } from "node:path";
-import { AnthropicProvider } from "./providers/anthropic";
+import type { AnthropicProvider } from "./providers/anthropic";
 import { SessionIndex } from "./sessions/session-index";
 import { Processes } from "./tools/processes";
 import { ShellEnv } from "./tools/shell-env";
@@ -38,16 +38,26 @@ export type CorePaths = ReturnType<typeof corePaths>;
 // Building one reads no file, so a host can build it before its first paint.
 export class Core {
   readonly paths: CorePaths;
-  readonly provider: AnthropicProvider;
+  // The host's client. The provider and the reviewer make their requests with it.
+  readonly client: () => Promise<Anthropic>;
   readonly sessionIndex: SessionIndex;
   readonly shellEnv: ShellEnv;
   readonly processes: Processes;
+  private loadedProvider: Promise<AnthropicProvider> | null = null;
 
   constructor(host: CoreHost) {
     this.paths = corePaths(host.home);
-    this.provider = new AnthropicProvider(host.client);
+    this.client = host.client;
     this.sessionIndex = new SessionIndex(this.paths.sessionIndex);
     this.shellEnv = new ShellEnv(this.paths);
     this.processes = new Processes(this.shellEnv);
+  }
+
+  // The model provider. Its module loads on the first model call, not when the Core is built, so
+  // a launch never pays for it. A host may call this early to load it while the user types.
+  provider() {
+    return (this.loadedProvider ??= import("./providers/anthropic").then(
+      ({ AnthropicProvider }) => new AnthropicProvider(this.client),
+    ));
   }
 }

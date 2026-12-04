@@ -232,6 +232,7 @@ export class App {
     this.agent.prefetchGitStatus();
     this.skillCache ??= discoverSkills(this.core, this.cwd);
     preconnect();
+    void this.core.provider();
     void this.core.shellEnv.warm();
     this.mcp.startAll();
     this.noticeProjectServers();

@@ -126,11 +126,11 @@ test("a host stops only its own background commands", async () => {
   expect(filesIn(b.home)).toEqual([]);
 });
 
-test("a feature one host's API rejects stays on for the other host", () => {
-  const a = host();
-  const b = host();
-  expect(a.core.provider.dropRejectedFeature(new Error("fallbacks: not supported"))).toBe(true);
+test("a feature one host's API rejects stays on for the other host", async () => {
+  const a = await host().core.provider();
+  const b = await host().core.provider();
+  expect(a.dropRejectedFeature(new Error("fallbacks: not supported"))).toBe(true);
   const options = { model: "claude-opus-5-5", effort: "medium" as const, messages: [] };
-  expect((a.core.provider.buildRequest(options) as { fallbacks?: string }).fallbacks).toBeUndefined();
-  expect((b.core.provider.buildRequest(options) as { fallbacks?: string }).fallbacks).toBe("default");
+  expect((a.buildRequest(options) as { fallbacks?: string }).fallbacks).toBeUndefined();
+  expect((b.buildRequest(options) as { fallbacks?: string }).fallbacks).toBe("default");
 });
