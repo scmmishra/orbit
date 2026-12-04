@@ -39,8 +39,9 @@ function copy(cwd: string) {
   return file;
 }
 
+// Compared as JSON text, so a change in the order of a block's fields fails too.
 test("every stored message converts to clue's types and back unchanged", () => {
-  for (const message of stored) expect(toApi(fromApi(message))).toEqual(message);
+  for (const message of stored) expect(JSON.stringify(toApi(fromApi(message)))).toBe(JSON.stringify(message));
 });
 
 test("an old session loads on the Anthropic provider", () => {
@@ -83,7 +84,7 @@ test("a resumed old session sends its messages as they were stored, and appends 
   const sent = JSON.parse(
     JSON.stringify(requests[0]!.messages).replaceAll(',"cache_control":{"type":"ephemeral"}', ""),
   );
-  expect(sent.slice(1, -1)).toEqual(afterSummary(copied));
+  expect(JSON.stringify(sent.slice(1, -1))).toBe(JSON.stringify(afterSummary(copied)));
   expect(sent.at(-1)).toEqual({ role: "user", content: "one more" });
   const added = readFileSync(file, "utf8")
     .trim()
@@ -95,3 +96,17 @@ test("a resumed old session sends its messages as they were stored, and appends 
   const reloaded = Session.load(testCore, file)!;
   expect(reloaded.transcript.slice(0, stored.length).map(toApi)).toEqual(messages(copied));
 }, 15_000);
+
+test("a new session names its provider, and a file with a provider clue lacks doesn't load", () => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-new-")));
+  const session = Session.create(testCore, cwd);
+  session.appendMessage({ role: "user", content: "hi" });
+  const [header, message] = parse(readFileSync(session.file, "utf8"));
+  expect(header.provider).toBe("anthropic");
+  expect(message).toEqual({ t: "msg", message: { role: "user", content: "hi" } });
+  writeFileSync(
+    session.file,
+    readFileSync(session.file, "utf8").replace('"provider":"anthropic"', '"provider":"nobody"'),
+  );
+  expect(Session.load(testCore, session.file)).toBeNull();
+});
