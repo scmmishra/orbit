@@ -1,8 +1,8 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { resolveAuth, type AuthSource } from "../auth";
+import { CREDENTIAL_SOURCES, openaiSource, resolveAuth, type AuthSource } from "../auth";
 import { CLUE_HOME, loadSettings, paths, settingsWarnings } from "../config";
-import { DEFAULT_PROVIDER, McpManager, resolveModel, type Core } from "../core";
+import { McpManager, providerName, providerOf, resolveModel, type Core, type ProviderId } from "../core";
 import { VERSION } from "../version";
 import { style, width } from "../ui/ansi";
 import { isNewer, latestTag } from "./upgrade";
@@ -19,6 +19,7 @@ const AUTH_LABELS: Record<AuthSource, string> = {
   env: "from the environment",
   "ant-profile": "from `ant auth login`",
   "clue-login": "from `clue login`",
+  chatgpt: "a ChatGPT sign-in from `clue login openai`",
   none: "",
 };
 
@@ -37,17 +38,29 @@ async function versionCheck() {
   }
 }
 
+const authSource = async (provider: ProviderId) =>
+  provider === "openai" ? openaiSource() : (await resolveAuth()).source;
+
+// Each provider's credentials, and whether the provider of the model in settings serves it. Only
+// that provider needs credentials.
 async function credentialChecks(core: Core) {
-  const auth = await resolveAuth();
-  if (auth.source === "none") return [fail("credentials", "None found. Run `clue login`, or set ANTHROPIC_API_KEY.")];
-  const credentials = ok("credentials", AUTH_LABELS[auth.source]);
   const model = resolveModel(loadSettings({}).model);
+  const used = providerOf(model);
+  const checks: Check[] = [];
+  for (const provider of Object.keys(CREDENTIAL_SOURCES) as ProviderId[]) {
+    const name = `${providerName(provider)} credentials`;
+    const source = await authSource(provider);
+    const { env, login } = CREDENTIAL_SOURCES[provider];
+    if (source !== "none") checks.push(ok(name, AUTH_LABELS[source]));
+    else if (provider === used) return [...checks, fail(name, `None found. Run \`${login}\`, or set ${env}.`)];
+    else checks.push(ok(name, `none. \`${login}\` or ${env} sets them up.`));
+  }
   try {
-    const provider = await core.provider(DEFAULT_PROVIDER);
+    const provider = await core.provider(used);
     await provider.checkModel(model, API_TIMEOUT_MS);
-    return [credentials, ok("api", `reached, and ${model} is available`)];
+    return [...checks, ok("api", `reached, and ${model} is available`)];
   } catch (error) {
-    return [credentials, fail("api", message(error))];
+    return [...checks, fail("api", message(error))];
   }
 }
 

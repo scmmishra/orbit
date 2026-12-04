@@ -106,6 +106,18 @@ test("gaps over 5 minutes count, with the cache writes of the prompts after them
   expect(text).toContain("$0.01 of cache writes came right after them, 60% of all writes.");
 });
 
+test("cache writes a ChatGPT plan covered cost nothing", () => {
+  const planned = (startedAt: number) => turn({ startedAt, model: "gpt-6.2-sol", cost: 0 });
+  writeSession(here, "plan", [
+    { t: "turn", turn: planned(0) },
+    { t: "turn", turn: planned(15 * MINUTE) },
+  ]);
+  const sessions = sessionFiles(testCore).flatMap((file) => readSession(file) ?? []);
+  const text = plain(usageAcross(sessions, "all time"));
+  expect(text).toContain("Gaps over 5m        1 of 1");
+  expect(text).not.toMatch(/\$0\.0[1-9] of cache writes/);
+});
+
 test("--here reads only this folder, and a bad --since is refused", () => {
   writeSession(here, "h", [{ t: "turn", turn: turn({ cost: 2 }) }]);
   writeSession(elsewhere, "i", [{ t: "turn", turn: turn({ cost: 7 }) }]);

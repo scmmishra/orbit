@@ -13,6 +13,7 @@ Usage
   clue -r [id|name]          pick a session from this folder, or resume any one by id or name
   clue ask [prompt]          one request; prompt from arguments or stdin
   clue login | logout        save or remove Claude credentials
+  clue login openai          sign in with a ChatGPT plan; logout openai removes it
   clue mcp <command>         manage MCP servers (list, add, remove, login, ...)
   clue config <command>      show or change settings (show, path, edit, set, unset)
   clue upgrade               install the latest release
@@ -20,7 +21,7 @@ Usage
   clue usage                 cost and cache use across sessions; --here for this folder, --since 30d
 
 Options
-  --model <id>               model for this run, such as sonnet or claude-opus-5-5
+  --model <id>               model for this run, such as sonnet, claude-opus-5-5 or gpt-6.2-sol
   --effort <level>           low, medium, high, xhigh or max
   --permission-mode <mode>   ask, auto or full-access
   --full-access              shorthand for --permission-mode full-access

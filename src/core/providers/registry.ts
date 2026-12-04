@@ -12,3 +12,6 @@ export const DEFAULT_PROVIDER: ProviderId = "anthropic";
 
 // What the user calls a provider's model, such as "Claude".
 export const providerName = (id: ProviderId) => PROVIDERS[id].name;
+
+// A provider's sign-in to its own plan, or null when it has none.
+export const providerSignIn = (id: ProviderId) => (PROVIDERS[id] as ProviderInfo).signIn?.() ?? null;

@@ -12,4 +12,6 @@ export const openai = {
   quickModel: "gpt-6-luna",
   webTools: ["web_search"],
   load: (credential) => import("./provider").then(({ OpenAIProvider }) => new OpenAIProvider(credential)),
+  // Signs in to a ChatGPT plan, as the Codex CLI does.
+  signIn: () => import("./sign-in").then(({ chatgptSignIn }) => chatgptSignIn()),
 } satisfies ProviderInfo;

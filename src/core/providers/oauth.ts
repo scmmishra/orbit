@@ -1,0 +1,45 @@
+import { createHash } from "node:crypto";
+import { isObject } from "../fs";
+
+// What a provider's sign-in by OAuth needs, whatever the provider: PKCE, a random state, a token
+// request, and the claims of a JSON Web Token. It does no I/O but the token request.
+// https://datatracker.ietf.org/doc/html/rfc7636
+
+const random = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("base64url");
+
+// A PKCE verifier and its S256 challenge.
+export function pkce() {
+  const verifier = random(64);
+  return { verifier, challenge: createHash("sha256").update(verifier).digest("base64url") };
+}
+
+export const randomState = () => random(32);
+
+// A token's claims, without checking its signature: clue only reads what the server just sent it.
+export function jwtClaims(token: unknown): Record<string, unknown> {
+  if (typeof token !== "string") return {};
+  try {
+    const claims: unknown = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString());
+    return isObject(claims) ? claims : {};
+  } catch {
+    return {};
+  }
+}
+
+// Posts a form to a token endpoint and returns its JSON answer. A refusal names only the OAuth
+// error code: the body may echo the code or the token that was sent.
+export async function tokenRequest(url: string, params: Record<string, string>, signal?: AbortSignal) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: new URLSearchParams(params),
+    signal,
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code = isObject(body) && typeof body.error === "string" ? `: ${body.error}` : "";
+    throw new Error(`the sign-in server refused the request (${response.status}${code})`);
+  }
+  if (!isObject(body)) throw new Error("the sign-in server answered without tokens");
+  return body;
+}

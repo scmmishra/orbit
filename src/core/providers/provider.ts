@@ -70,6 +70,24 @@ export interface Provider {
   checkModel(model: string, timeoutMs: number): Promise<void>;
 }
 
+// The tokens a sign-in gives. The host keeps them, refreshes them before `expiresAt`, a time in
+// milliseconds, and gives `access` to the provider as an oauth credential for `account`.
+export type SignInTokens = { access: string; refresh: string; expiresAt: number; account?: string };
+
+// A provider's sign-in to its own plan, by OAuth with PKCE in the browser. It keeps nothing, and
+// makes no requests but to the sign-in server. The host opens the page, listens on the loopback
+// address for the browser's redirect, and keeps the tokens.
+export interface SignIn {
+  // The ports the redirect may come back on, in the order to try them.
+  ports: number[];
+  redirectUri(port: number): string;
+  // The page that asks the user to sign in, and what the host holds until the redirect.
+  authorize(redirectUri: string): { url: string; state: string; verifier: string };
+  // Tokens for the code that the redirect carries.
+  exchange(code: string, verifier: string, redirectUri: string, signal?: AbortSignal): Promise<SignInTokens>;
+  refresh(tokens: SignInTokens, signal?: AbortSignal): Promise<SignInTokens>;
+}
+
 // What the core knows of a provider before its code loads.
 export type ProviderInfo = {
   // What the user calls the model in notices, such as "Claude declined this request".
@@ -89,4 +107,6 @@ export type ProviderInfo = {
   // Loads its code. The provider asks `credential` before each request, and makes a new client
   // when the answer changes.
   load(credential: () => Promise<Credential>): Promise<Provider>;
+  // Loads its sign-in, for a provider that has one.
+  signIn?(): Promise<SignIn>;
 };

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatChecks } from "../src/commands/doctor";
 import { startMockApi } from "./mock-api";
+import { startMockOpenAI } from "./mock-openai";
 
 let server: ReturnType<typeof startMockApi>;
 beforeAll(() => {
@@ -17,7 +18,14 @@ async function run(env: Record<string, string> = {}) {
   const home = mkdtempSync(join(tmpdir(), "clue-doctor-"));
   const proc = Bun.spawn(["bun", main, "doctor"], {
     cwd: home,
-    env: { ...process.env, CLUE_HOME: home, ANTHROPIC_BASE_URL: server.url.origin, ANTHROPIC_API_KEY: "test", ...env },
+    env: {
+      ...process.env,
+      CLUE_HOME: home,
+      ANTHROPIC_BASE_URL: server.url.origin,
+      ANTHROPIC_API_KEY: "test",
+      OPENAI_API_KEY: "test",
+      ...env,
+    },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -33,6 +41,33 @@ test("a working setup passes and exits 0", async () => {
   expect(stdout).toMatch(/mcp +no servers/);
 }, 20_000);
 
+test("a model on OpenAI is checked against OpenAI, with each provider's credentials listed", async () => {
+  const openai = startMockOpenAI();
+  try {
+    const home = mkdtempSync(join(tmpdir(), "clue-doctor-openai-"));
+    writeFileSync(join(home, "settings.json"), '{ "model": "sol" }');
+    const proc = Bun.spawn(["bun", main, "doctor"], {
+      cwd: home,
+      env: {
+        ...process.env,
+        CLUE_HOME: home,
+        ANTHROPIC_API_KEY: "test",
+        OPENAI_API_KEY: "test",
+        OPENAI_BASE_URL: `${openai.url.origin}/v1`,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const stdout = Bun.stripANSI(await new Response(proc.stdout).text());
+    expect(await proc.exited).toBe(0);
+    expect(stdout).toMatch(/Claude credentials +from the environment/);
+    expect(stdout).toMatch(/OpenAI credentials +from the environment/);
+    expect(stdout).toMatch(/api +reached, and gpt-6\.2-sol is available/);
+  } finally {
+    openai.stop(true);
+  }
+}, 20_000);
+
 test("an API that can't be reached fails and exits 1", async () => {
   const { stdout, code } = await run({ ANTHROPIC_BASE_URL: "http://127.0.0.1:9" });
   expect(code).toBe(1);
@@ -44,7 +79,13 @@ test("broken settings are a warning, and clue doctor still exits 0", async () =>
   writeFileSync(join(home, "settings.json"), "{ broken");
   const proc = Bun.spawn(["bun", main, "doctor"], {
     cwd: home,
-    env: { ...process.env, CLUE_HOME: home, ANTHROPIC_BASE_URL: server.url.origin, ANTHROPIC_API_KEY: "test" },
+    env: {
+      ...process.env,
+      CLUE_HOME: home,
+      ANTHROPIC_BASE_URL: server.url.origin,
+      ANTHROPIC_API_KEY: "test",
+      OPENAI_API_KEY: "test",
+    },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -73,6 +114,7 @@ test("a terminal that answers the key query is reported", async () => {
       CLUE_HOME: home,
       ANTHROPIC_BASE_URL: server.url.origin,
       ANTHROPIC_API_KEY: "test",
+      OPENAI_API_KEY: "test",
     },
     terminal,
   });

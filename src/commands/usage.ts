@@ -136,7 +136,8 @@ export function usageAcross(sessions: SessionUsage[], scope: string) {
   let writesAfterLongGaps = 0;
   for (const session of sessions) {
     session.prompts.forEach((turn, index) => {
-      const written = cacheWriteCost(turn.model, turn.usage.cacheWrite);
+      // A turn that cost nothing, such as one a ChatGPT plan covers, paid nothing for its writes.
+      const written = turn.cost === 0 ? 0 : cacheWriteCost(turn.model, turn.usage.cacheWrite);
       writes += written;
       const previous = session.prompts[index - 1];
       if (!previous) return;

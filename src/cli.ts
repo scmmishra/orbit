@@ -102,8 +102,10 @@ export async function run({ command, positional, flags }: Parsed) {
   }
 
   if (command === "login" || command === "logout") {
+    const provider = positional[0] ?? "anthropic";
+    if (provider !== "anthropic" && provider !== "openai") fail(`clue ${command} takes anthropic or openai.`);
     const { login, logout } = await import("./commands/login");
-    return command === "login" ? login() : logout();
+    return command === "login" ? login(provider) : logout(provider);
   }
 
   if (command === "mcp") {
