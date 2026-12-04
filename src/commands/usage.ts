@@ -2,7 +2,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { cost, modelLabel } from "../core/agent/models";
 import { paths } from "../config";
-import { projectKey, readRecords, type TurnRecord, type Usage } from "../core/sessions/session";
+import { projectKey } from "../core/sessions/lookup";
+import { readRecords, type TurnRecord, type Usage } from "../core/sessions/session";
 import { homePath, money, style, tokens as formatTokens, truncate } from "../ui/ansi";
 
 // `clue usage`: what clue cost across sessions, how much input came from the cache, and where

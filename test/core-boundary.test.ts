@@ -22,6 +22,8 @@ const KNOWN = [
   "src/core/permissions/permissions.ts -> src/config",
   "src/core/providers/anthropic.ts -> src/auth",
   "src/core/providers/anthropic.ts -> src/config",
+  "src/core/sessions/lookup.ts -> src/config",
+  "src/core/sessions/session-index.ts -> src/config",
   "src/core/sessions/session.ts -> src/config",
   "src/core/tools/misc.ts -> src/config",
   "src/core/tools/shell.ts -> src/config",

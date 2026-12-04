@@ -40,7 +40,7 @@ async function ask(prompt: string) {
     return lines.map((line) => JSON.parse(line));
   };
   const found = async (id: string) => {
-    const code = `const { listSessions } = await import(${JSON.stringify(join(import.meta.dir, "../src/core/sessions/session.ts"))});
+    const code = `const { listSessions } = await import(${JSON.stringify(join(import.meta.dir, "../src/core/sessions/lookup.ts"))});
 console.log(listSessions().map((meta) => meta.id).join(" "), ${JSON.stringify(id)}.length);
 process.exit(0);`;
     const proc = Bun.spawn(["bun", "-e", code], { env: { ...process.env, CLUE_HOME: home }, stdout: "pipe" });

@@ -3,14 +3,8 @@ import { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  listSessions,
-  nameProblem,
-  projectKey,
-  resolveSession,
-  Session,
-  sessionFile,
-} from "../src/core/sessions/session";
+import { listSessions, nameProblem, projectKey, resolveSession, sessionFile } from "../src/core/sessions/lookup";
+import { Session } from "../src/core/sessions/session";
 import { sessionsIn } from "../src/ui/picker";
 
 const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "clue-names-")));

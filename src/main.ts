@@ -14,15 +14,15 @@ import {
   type Settings,
 } from "./config";
 import {
-  Session,
   latestSessionFile,
   nameFormatProblem,
   realFolder,
   resolveSession,
   sessionFile,
   sessionNamedIn,
-  type SessionMeta,
-} from "./core/sessions/session";
+} from "./core/sessions/lookup";
+import { Session } from "./core/sessions/session";
+import type { SessionMeta } from "./core/sessions/session-index";
 
 const HELP = `clue ${VERSION}: a coding agent for the terminal
 

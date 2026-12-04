@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseDuration, readSession, runUsage, sessionFiles, usageAcross } from "../src/commands/usage";
 import { paths } from "../src/config";
-import { projectKey, type TurnRecord } from "../src/core/sessions/session";
+import { projectKey } from "../src/core/sessions/lookup";
+import type { TurnRecord } from "../src/core/sessions/session";
 
 const MINUTE = 60_000;
 const here = realpathSync(mkdtempSync(join(tmpdir(), "clue-usage-here-")));
