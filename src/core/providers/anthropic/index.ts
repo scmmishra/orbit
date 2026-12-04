@@ -1,10 +1,15 @@
 import type { ProviderInfo } from "../provider";
+import { legacy } from "./messages";
 import { CLAUDE_MODELS, PAIR_ALIASES } from "./models";
 
 // Claude, through the Anthropic API. Requests and the SDK load on the first model call.
-export const anthropic = {
+const info = {
   models: CLAUDE_MODELS,
   aliases: PAIR_ALIASES,
   prefix: "claude-",
   load: (client) => import("./provider").then(({ AnthropicProvider }) => new AnthropicProvider(client)),
 } satisfies ProviderInfo;
+
+// Sessions saved before clue had its own message types are all Anthropic's, so only this provider
+// reads them.
+export const anthropic = { ...info, legacy };

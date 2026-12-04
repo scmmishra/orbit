@@ -68,7 +68,7 @@ test("a conversation that was replaced or cut back starts a new thread", () => {
   revision += 1;
   const sent = thread.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(sent.thread).toEqual({ type: "create" });
-  expect(sent.messages).toEqual(next);
+  expect(sent.messages).toEqual(next as never);
   expect(sent.system).toBeDefined();
 });
 

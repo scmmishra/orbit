@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { modelLabel } from "../providers/models";
+import type { AssistantBlock, Message, ToolResultBlock, UserBlock } from "../providers/types";
 import reviewPrompt from "../../../prompts/review.yaml";
 
 // Reviews an action that auto mode doesn't treat as routine: Claude Haiku at low effort.
@@ -60,41 +61,29 @@ const CALL_RESULT_CHARS = 600;
 export type RecentCall = { tool: string; input: string; result?: string };
 export type ReviewContext = { earlierRequests: string[]; recentCalls: RecentCall[] };
 
-type Block = {
-  type: string;
-  text?: string;
-  id?: string;
-  name?: string;
-  input?: unknown;
-  tool_use_id?: string;
-  content?: unknown;
-};
-
 const clipText = (text: string, limit: number) => (text.length > limit ? `${text.slice(0, limit)}…` : text);
 
-function resultText(content: unknown) {
+function resultText(content: ToolResultBlock["content"]) {
   if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return (content as Block[])
-    .map((block) => (block.type === "text" ? (block.text ?? "") : `[${block.type}]`))
-    .join("\n");
+  return content.map((block) => (block.type === "text" ? block.text : `[${block.type}]`)).join("\n");
 }
 
 // Text blocks that start with < are clue's own, such as the <context> block, not the user's words.
-export function reviewContext(messages: readonly { role: string; content?: unknown }[], prompt: string): ReviewContext {
+export function reviewContext(messages: readonly Message[], prompt: string): ReviewContext {
   const requests: string[] = [];
   const calls = new Map<string, RecentCall>();
   const finished: RecentCall[] = [];
   for (const message of messages) {
-    const blocks: Block[] =
-      typeof message.content === "string" ? [{ type: "text", text: message.content }] : (message.content as Block[]);
+    const blocks: (AssistantBlock | UserBlock)[] =
+      typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content;
     for (const block of blocks) {
       if (message.role === "user" && block.type === "text" && block.text && !block.text.startsWith("<"))
         requests.push(block.text);
-      if (block.type === "tool_use" && block.id)
-        calls.set(block.id, { tool: block.name ?? "", input: clipText(JSON.stringify(block.input), CALL_INPUT_CHARS) });
-      const call = block.type === "tool_result" && block.tool_use_id ? calls.get(block.tool_use_id) : undefined;
-      if (call) finished.push({ ...call, result: clipText(resultText(block.content), CALL_RESULT_CHARS) });
+      if (block.type === "tool_call")
+        calls.set(block.id, { tool: block.name, input: clipText(JSON.stringify(block.input), CALL_INPUT_CHARS) });
+      const call = block.type === "tool_result" ? calls.get(block.callId) : undefined;
+      if (call && block.type === "tool_result")
+        finished.push({ ...call, result: clipText(resultText(block.content), CALL_RESULT_CHARS) });
     }
   }
   return {

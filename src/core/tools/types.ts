@@ -1,13 +1,11 @@
 import type { UndoStack } from "../agent/undo";
-import type Anthropic from "@anthropic-ai/sdk";
-import type { ToolSchema } from "../providers/types";
+import type { ImageBlock, TextBlock, ToolSchema } from "../providers/types";
 import type { Session, SubagentInfo } from "../sessions/session";
 import type { Core } from "../host";
 import type { McpManager } from "../mcp/manager";
 import type { Skill } from "../skills";
 
-export type ToolResultContent =
-  string | Array<Anthropic.Beta.Messages.BetaTextBlockParam | Anthropic.Beta.Messages.BetaImageBlockParam>;
+export type ToolResultContent = string | (TextBlock | ImageBlock)[];
 
 export type ToolOutput = {
   content: ToolResultContent;

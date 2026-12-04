@@ -6,6 +6,7 @@ import { withSummaryRequest } from "../src/core/agent/compaction";
 import { COMPACT_PROMPT } from "../src/core/agent/prompt";
 import { AnthropicProvider, responseCost } from "../src/core/providers/anthropic/provider";
 import { apiModel, cost, modelLabel, pairEffort, resolveModel } from "../src/core/providers/models";
+import type { Message } from "../src/core/providers/types";
 import type { TurnRecord } from "../src/core/sessions/session";
 import { OptionPicker } from "../src/ui/option-picker";
 import { startMockApi } from "./mock-api";
@@ -17,22 +18,25 @@ const PAIR = "claude-sonnet-5-5+opus-5-5";
 const pairRequest = (extra: object = {}) =>
   provider.buildRequest(modelRequest({ model: PAIR, effort: "medium", messages: [], ...extra })) as any;
 const advisorTool = (request: any) => request.tools.find((tool: { name: string }) => tool.name === "advisor");
-const advice = [
+const advice: Message[] = [
   { role: "user", content: "fix it" },
   {
     role: "assistant",
     content: [
-      { type: "server_tool_use", id: "a1", name: "advisor", input: {} },
+      { type: "server_call", id: "a1", name: "advisor", input: {} },
       {
-        type: "advisor_tool_result",
-        tool_use_id: "a1",
-        content: { type: "advisor_redacted_result", encrypted_content: "x" },
+        type: "opaque",
+        native: {
+          type: "advisor_tool_result",
+          tool_use_id: "a1",
+          content: { type: "advisor_redacted_result", encrypted_content: "x" },
+        },
       },
       { type: "text", text: "Done." },
     ],
   },
   { role: "user", content: "thanks" },
-] as never[];
+];
 
 test("the pair has a short name, a label, and Sonnet's prices", () => {
   expect(resolveModel("sonnet+opus")).toBe(PAIR);

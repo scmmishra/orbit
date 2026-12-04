@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serverToolRecord } from "../src/core/agent/loop";
 import { awaitsServerTool } from "../src/core/providers/anthropic/provider";
-import { Session, steerText, type MessageParam } from "../src/core/sessions/session";
+import type { Message } from "../src/core/providers/types";
+import { Session, steerText } from "../src/core/sessions/session";
 import { detailLines, replay, sessionEntries } from "../src/ui/replay";
 import { testCore } from "./core";
 
-const result = { type: "tool_result", tool_use_id: "a", content: "x" } as const;
+const result = { type: "tool_result", callId: "a", content: "x" } as const;
 
 test("a server tool without its result holds back a steer, and one with it doesn't", () => {
   const search = { type: "server_tool_use", id: "s", name: "web_search", input: {} };
@@ -29,9 +30,9 @@ test("steer text is the text that rides along with tool results", () => {
 
 function steered() {
   const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-steer-"))));
-  const messages: MessageParam[] = [
+  const messages: Message[] = [
     { role: "user", content: "fix it" },
-    { role: "assistant", content: [{ type: "tool_use", id: "a", name: "read_file", input: {} }] },
+    { role: "assistant", content: [{ type: "tool_call", id: "a", name: "read_file", input: {} }] },
     { role: "user", content: [result, { type: "text", text: "use the other file" }] },
     { role: "assistant", content: [{ type: "text", text: "done" }] },
   ];

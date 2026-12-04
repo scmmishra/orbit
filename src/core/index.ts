@@ -36,7 +36,16 @@ export {
 } from "./providers/models";
 
 // What a model call reports, in clue's terms.
-export { ModelError, type ModelErrorKind, type Spend, type Usage } from "./providers/types";
+export {
+  ModelError,
+  type AssistantMessage,
+  type ImageBlock,
+  type Message,
+  type ModelErrorKind,
+  type Spend,
+  type Usage,
+  type UserMessage,
+} from "./providers/types";
 
 // Sessions: one conversation each, saved as a JSONL file under the host's home.
 export {
@@ -47,8 +56,6 @@ export {
   steerText,
   totalCost,
   type CompactionRecord,
-  type MessageParam,
-  type PromptImage,
   type RewindPoint,
   type SpendRecord,
   type SubagentInfo,

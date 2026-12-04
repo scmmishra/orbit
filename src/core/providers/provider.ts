@@ -1,7 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Effort } from "../settings";
-import type { MessageParam } from "../sessions/session";
-import type { Spend, StreamEvent, ToolDefinition } from "./types";
+import type { Message, Spend, StreamEvent, ToolDefinition } from "./types";
 
 // What a model provider implements. A provider owns everything about its API: how a request is
 // built and sent, how its replies, usage and errors map to clue's types, its models and prices,
@@ -35,7 +34,7 @@ export type ModelRequest = {
   // The system prompt. Each provider puts it where its API takes it.
   system: string;
   tools: ToolDefinition[];
-  messages: MessageParam[];
+  messages: Message[];
   // A subagent's request. A subagent works alone, without a pair's advisor.
   subagent?: boolean;
   conversation?: Conversation;

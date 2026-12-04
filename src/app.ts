@@ -30,7 +30,7 @@ import {
   type Core,
   type Effort,
   type PermissionMode,
-  type PromptImage,
+  type ImageBlock,
   type Question,
   type Skill,
   type Steer,
@@ -688,7 +688,7 @@ export class App {
   }
 
   // Every prompt and command starts here, typed or queued, so each runs in its own mode.
-  private async submit(text: string, images: PromptImage[] = []) {
+  private async submit(text: string, images: ImageBlock[] = []) {
     const trimmed = text.trim();
     if (SLASH_COMMAND.test(trimmed) && !trimmed.includes("\n")) {
       const [name, ...rest] = trimmed.slice(1).split(/\s+/);
@@ -729,7 +729,7 @@ export class App {
     this.typedAhead.push(key);
   }
 
-  private async runTurn(prompt: string, images: PromptImage[]) {
+  private async runTurn(prompt: string, images: ImageBlock[]) {
     this.warmOnKey = false;
     this.warming?.abort();
     // Before the first await: a second Enter must queue, not start a second turn.

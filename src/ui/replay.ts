@@ -41,16 +41,11 @@ export function sessionEntries(session: Session): Entry[] {
       prompt += 1;
       continue;
     }
-    if (!Array.isArray(message.content)) {
-      flush();
-      entries.push({ type: "text", text: String(message.content) });
-      continue;
-    }
     for (const block of message.content) {
       if (block.type === "text" && block.text.trim()) {
         flush();
         entries.push({ type: "text", text: block.text });
-      } else if (block.type === "tool_use" || (block.type === "server_tool_use" && block.name !== "code_execution")) {
+      } else if (block.type === "tool_call" || block.type === "server_call") {
         const record = session.tools.get(block.id);
         group.push(
           record ?? {

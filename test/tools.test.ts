@@ -290,7 +290,7 @@ test("an image's type comes from its bytes, not its extension", async () => {
   const file = join(mkdtempSync(join(tmpdir(), "clue-image-")), "named-wrong.jpg");
   writeFileSync(file, Buffer.from(png, "base64"));
   const { block } = await encodeImage(file, 70);
-  expect(block.source.media_type).toBe("image/png");
+  expect(block.mediaType).toBe("image/png");
 });
 
 test("a subagent takes a single model by short name, and an effort clue knows", () => {

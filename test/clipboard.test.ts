@@ -24,16 +24,16 @@ afterEach(() => {
 test("a small clipboard image is sent as PNG at full size", async () => {
   await onClipboard(400, 300, "jpeg");
   const image = await clipboardImage();
-  expect(image?.source.type === "base64" && image.source.media_type).toBe("image/png");
-  const data = image?.source.type === "base64" ? image.source.data : "";
+  expect(image?.mediaType).toBe("image/png");
+  const data = image?.data ?? "";
   expect(await new Bun.Image(Buffer.from(data, "base64")).metadata()).toMatchObject({ width: 400, height: 300 });
 });
 
 test("a large clipboard image is shrunk to webp", async () => {
   await onClipboard(2000, 500, "png");
   const image = await clipboardImage();
-  expect(image?.source.type === "base64" && image.source.media_type).toBe("image/webp");
-  const data = image?.source.type === "base64" ? image.source.data : "";
+  expect(image?.mediaType).toBe("image/webp");
+  const data = image?.data ?? "";
   expect(await new Bun.Image(Buffer.from(data, "base64")).metadata()).toMatchObject({ width: 1568, height: 392 });
 });
 

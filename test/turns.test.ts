@@ -81,7 +81,7 @@ test("a session's title never comes from a steering or clue's own message", () =
   session.appendMessage({
     role: "user",
     content: [
-      { type: "tool_result", tool_use_id: "a", content: "x" },
+      { type: "tool_result", callId: "a", content: "x" },
       { type: "text", text: "steer" },
     ],
   });
@@ -108,7 +108,7 @@ test("rewind finds a turn's file edits after a crash left a tool call open", asy
   session.appendMessage({ role: "user", content: "before the crash" });
   session.appendMessage({
     role: "assistant",
-    content: [{ type: "tool_use", id: "toolu_x", name: "shell", input: { command: "true" } }],
+    content: [{ type: "tool_call", id: "toolu_x", name: "shell", input: { command: "true" } }],
   });
   const proc = Bun.spawn(["bun", join(import.meta.dir, "agent-turn.ts"), session.file, "create the note"], {
     env: { ...process.env, ANTHROPIC_BASE_URL: server.url.origin, ANTHROPIC_API_KEY: "sk-ant-test" },

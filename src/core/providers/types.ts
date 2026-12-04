@@ -1,7 +1,36 @@
-import type Anthropic from "@anthropic-ai/sdk";
-
 // clue's own types for what passes between the core and a model provider. The loop, sessions,
 // compaction and tools use only these. Each provider maps them to and from its API.
+
+// Messages. Each block may carry `native`: what only the session's provider reads, such as a
+// thinking block's signature, or a field of its API that clue has no name for. A provider gets
+// back every block it made with `native` as it was, so it can send the block back unchanged.
+
+export type TextBlock = { type: "text"; text: string; native?: unknown };
+// The model's reasoning. `text` may be empty when the provider sends it only encrypted, in `native`.
+export type ThinkingBlock = { type: "thinking"; text: string; native?: unknown };
+// An image, base64 encoded.
+export type ImageBlock = { type: "image"; mediaType: string; data: string; native?: unknown };
+// A call of one of clue's tools. Calls in one reply may run in parallel.
+export type ToolCallBlock = { type: "tool_call"; id: string; name: string; input: unknown; native?: unknown };
+// A call of a tool the provider runs itself, such as a web search. Its result is the provider's
+// own, in an opaque block.
+export type ServerCallBlock = { type: "server_call"; id: string; name: string; input: unknown; native?: unknown };
+export type ToolResultBlock = {
+  type: "tool_result";
+  callId: string;
+  content: string | (TextBlock | ImageBlock)[];
+  isError?: boolean;
+  native?: unknown;
+};
+// A block only the provider reads, such as a server tool's result.
+export type OpaqueBlock = { type: "opaque"; native: unknown };
+
+export type UserBlock = TextBlock | ImageBlock | ToolResultBlock | OpaqueBlock;
+export type AssistantBlock = TextBlock | ThinkingBlock | ToolCallBlock | ServerCallBlock | OpaqueBlock;
+// A prompt without images is plain text.
+export type UserMessage = { role: "user"; content: string | UserBlock[] };
+export type AssistantMessage = { role: "assistant"; content: AssistantBlock[] };
+export type Message = UserMessage | AssistantMessage;
 
 // A JSON Schema for a tool's input, which is always an object.
 export type ToolSchema = {
@@ -44,7 +73,7 @@ export type Stop = "end_turn" | "tool_use" | "max_tokens" | "refusal" | "pause_t
 
 // One finished reply.
 export type Reply = Spend & {
-  message: { role: "assistant"; content: Anthropic.Beta.Messages.BetaContentBlockParam[] };
+  message: AssistantMessage;
   stop: Stop;
   // Tokens in the context the reply read.
   context: number;

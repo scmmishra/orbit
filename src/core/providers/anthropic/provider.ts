@@ -1,10 +1,10 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import advisorPrompt from "../../../../prompts/advisor.md" with { type: "text" };
 import { isObject } from "../../fs";
-import type { MessageParam } from "../../sessions/session";
 import { advisorOf, apiModel, cost, emptyUsage, MAX_OUTPUT_TOKENS, modelLabel, pairEffort } from "../models";
 import type { ModelRequest, Provider } from "../provider";
 import { ModelError, type Reply, type Spend, type Stop, type StreamEvent, type Usage } from "../types";
+import { fromApiBlocks, isCodeExecution, toApi } from "./messages";
 import { CLAUDE_MODELS } from "./models";
 import { MessageThread, threadErrorCode } from "./thread";
 import { apiTools } from "./tools";
@@ -14,6 +14,7 @@ import { apiTools } from "./tools";
 type Sdk = typeof import("@anthropic-ai/sdk").default;
 type ApiRequest = Anthropic.Beta.Messages.MessageCreateParamsStreaming;
 type ApiMessage = Anthropic.Beta.Messages.BetaMessage;
+type ApiMessageParam = Anthropic.Beta.Messages.BetaMessageParam;
 type ApiUsage = {
   input_tokens?: number | null;
   output_tokens?: number | null;
@@ -36,7 +37,7 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 export const advisorGuidance = (advisor: string) => advisorPrompt.trimEnd().replaceAll("{{advisor}}", advisor);
 
 // An advisor's answer in the history. The API accepts one only with the advisor beta.
-const holdsAdvice = (messages: MessageParam[]) =>
+const holdsAdvice = (messages: ApiMessageParam[]) =>
   messages.some(
     (message) =>
       Array.isArray(message.content) && message.content.some((block) => block.type === "advisor_tool_result"),
@@ -117,10 +118,6 @@ function strictJson(text: string): Record<string, unknown> | null {
     return null;
   }
 }
-
-// Dynamic web tools run searches from code the model writes. The searches are the part clue
-// shows, so the code execution itself stays out of clue's events.
-const isCodeExecution = (name: string | undefined) => name === "code_execution";
 
 // Turns the API's stream events into clue's, for one reply.
 class StreamReader {
@@ -209,6 +206,7 @@ export class AnthropicProvider implements Provider {
   buildRequest(options: ModelRequest) {
     const model = apiModel(options.model);
     const info = CLAUDE_MODELS[model];
+    const messages = options.messages.map(toApi);
     const betas: string[] = [];
     // Subagents work without the advisor. A summary keeps it, so its tools and system prompt match
     // the turns it summarizes and it reads their cache.
@@ -224,7 +222,7 @@ export class AnthropicProvider implements Provider {
       stream: true,
       system,
       tools: apiTools(options.tools, model),
-      messages: options.messages,
+      messages,
       // Caches the conversation tail, so each turn reads the turns before it.
       cache_control: { type: "ephemeral" },
       output_config: { effort: pairEffort(options.model, options.effort) },
@@ -240,7 +238,7 @@ export class AnthropicProvider implements Provider {
         caching: { type: "ephemeral", ttl: "5m" },
       } as unknown as Anthropic.Beta.Messages.BetaToolUnion);
     }
-    if (advisor || holdsAdvice(options.messages)) betas.push("advisor-tool-2026-03-01");
+    if (advisor || holdsAdvice(messages)) betas.push("advisor-tool-2026-03-01");
     if (this.features.progressNotes && info?.progressNotes) {
       request.thinking = { type: "adaptive", display: "updates" };
       betas.push("thinking-display-updates-2026-08-18");
@@ -309,7 +307,7 @@ export class AnthropicProvider implements Provider {
 
   private reply(model: string, message: ApiMessage): Reply {
     return {
-      message: { role: "assistant", content: message.content as Anthropic.Beta.Messages.BetaContentBlockParam[] },
+      message: { role: "assistant", content: fromApiBlocks(message.content) },
       stop: stopOf(message.stop_reason),
       ...spendOf(model, message.usage),
       context: contextTokens(message.usage),
@@ -322,22 +320,22 @@ export class AnthropicProvider implements Provider {
   async warmCache(options: ModelRequest, signal: AbortSignal) {
     if (options.messages.length === 0) return null;
     const client = await this.client();
-    const request = this.buildRequest(options) as unknown as Record<string, unknown>;
-    delete request.stream;
-    delete request.cache_control;
-    delete request.fallbacks;
-    const messages = structuredClone(options.messages);
-    // Breakpoint on the last block shared with the real request.
+    const request = this.buildRequest(options);
+    const { stream: _stream, cache_control: _cache, fallbacks: _fallbacks, ...rest } = request as ApiRequest & {
+      fallbacks?: unknown;
+    };
+    const messages = request.messages;
+    // Breakpoint on the last block shared with the real request. The block is copied, since an
+    // opaque block is the session's own object.
     const last = messages[messages.length - 1];
-    if (Array.isArray(last.content) && last.content.length) {
-      (last.content[last.content.length - 1] as { cache_control?: unknown }).cache_control = { type: "ephemeral" };
-    } else if (typeof last.content === "string") {
-      last.content = [{ type: "text", text: last.content, cache_control: { type: "ephemeral" } }];
-    }
+    const content = last.content ?? [];
+    const breakpoint = { cache_control: { type: "ephemeral" as const } };
+    if (typeof content === "string") last.content = [{ type: "text", text: content, ...breakpoint }];
+    else if (content.length) last.content = [...content.slice(0, -1), { ...content[content.length - 1], ...breakpoint }];
     messages.push({ role: "user", content: "warmup" });
     try {
       const response = await client.beta.messages.create(
-        { ...(request as object), messages, max_tokens: 0 } as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming,
+        { ...rest, messages, max_tokens: 0 } as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming,
         { signal },
       );
       return spendOf(options.model, response.usage);

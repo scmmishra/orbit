@@ -6,7 +6,6 @@ import { reviewAction, reviewContext } from "../permissions/reviewer";
 import {
   Session,
   summaryText,
-  type PromptImage,
   type RewindPoint,
   type SubagentInfo,
   type ToolRecord,
@@ -20,18 +19,22 @@ import { buildContext, prefetchGitStatus, type PrefetchedStatus } from "./contex
 import { msSince, now } from "../clock";
 import { advisorOf, apiModel, compactAt, emptyUsage, modelLabel } from "../providers/models";
 import type { Conversation, ModelRequest } from "../providers/provider";
-import { ModelError, type Reply, type Spend, type Usage } from "../providers/types";
+import {
+  ModelError,
+  type ImageBlock,
+  type Reply,
+  type Spend,
+  type ToolCallBlock,
+  type ToolResultBlock,
+  type Usage,
+} from "../providers/types";
 import { COMPACT_PROMPT, SYSTEM_PROMPT } from "./prompt";
 import { UndoStack, type UndoResult } from "./undo";
-import type Anthropic from "@anthropic-ai/sdk";
-
-type ToolUse = Anthropic.Beta.Messages.BetaToolUseBlockParam;
-type ToolResult = Anthropic.Beta.Messages.BetaToolResultBlockParam;
 
 // A call that ran, before it is recorded.
 type Executed = { output: ToolOutput; label: string; kind: string; review?: string; startedAt: number; ms: number };
 
-// Read-only calls started while the reply streams, by tool_use id. They start only until the first
+// Read-only calls started while the reply streams, by call id. They start only until the first
 // call that can't start early, so a read after a write still waits for the write. `saved` holds the
 // read stamps and instructions from before the first one started, to restore if they are dropped.
 type EarlyRuns = {
@@ -65,7 +68,7 @@ export type AgentEvents = {
   steer?(): Steer | null;
 };
 
-export type Steer = { text: string; images: PromptImage[] };
+export type Steer = { text: string; images: ImageBlock[] };
 
 export type AgentOptions = {
   core: Core;
@@ -214,7 +217,7 @@ export class Agent {
   }
 
   // Runs one user prompt to completion: model turns and tool calls until Claude stops.
-  async runTurn(prompt: string, signal: AbortSignal, images: PromptImage[] = []): Promise<TurnRecord> {
+  async runTurn(prompt: string, signal: AbortSignal, images: ImageBlock[] = []): Promise<TurnRecord> {
     const { session, events, settings } = this.options;
     const startedAt = Date.now();
     const clock = now();
@@ -324,7 +327,7 @@ export class Agent {
         events.notice("Claude declined this request.", "warn");
         break;
       }
-      const toolUses = reply.message.content.filter((block): block is ToolUse => block.type === "tool_use");
+      const toolUses = reply.message.content.filter((block) => block.type === "tool_call");
       if (toolUses.length === 0) {
         await this.dropEarly();
         if (stop === "max_tokens") events.notice("The reply hit the output limit and was cut off.", "warn");
@@ -352,11 +355,11 @@ export class Agent {
           session.append({ t: "tool", tool: record });
           events.toolEnd(record);
         }
-        const results: ToolResult[] = toolUses.map((use) => ({
+        const results: ToolResultBlock[] = toolUses.map((use) => ({
           type: "tool_result",
-          tool_use_id: use.id,
-          is_error: true,
+          callId: use.id,
           content,
+          isError: true,
         }));
         session.appendMessage({ role: "user", content: results });
         continue;
@@ -461,7 +464,7 @@ export class Agent {
     effort: Effort,
     signal: AbortSignal,
     onFirstToken: () => void,
-    onToolInput: (use: ToolUse | null) => void,
+    onToolInput: (use: ToolCallBlock | null) => void,
   ) {
     const { events, session, subagent } = this.options;
     const provider = await this.options.core.provider();
@@ -509,7 +512,7 @@ export class Agent {
         const call = calls.get(event.id);
         // The input is whole now. One that doesn't parse can't start early, and fails later.
         if (call && !call.server)
-          onToolInput(event.input && ({ type: "tool_use", id: event.id, name: call.name, input: event.input } as ToolUse));
+          onToolInput(event.input && { type: "tool_call", id: event.id, name: call.name, input: event.input });
         else if (call && call.name !== "advisor") {
           const record = serverToolRecord(event.id, call.name, event.input ?? {});
           session.append({ t: "tool", tool: record });
@@ -564,9 +567,14 @@ export class Agent {
 
   // Runs tool calls: consecutive read-only calls in parallel, everything else in order. Calls
   // that started while the reply streamed are the first read-only ones, so they join the first batch.
-  private async runTools(uses: ToolUse[], prompt: string, signal: AbortSignal, tally: Tally): Promise<ToolResult[]> {
+  private async runTools(
+    uses: ToolCallBlock[],
+    prompt: string,
+    signal: AbortSignal,
+    tally: Tally,
+  ): Promise<ToolResultBlock[]> {
     const early = this.takeEarly();
-    const results: ToolResult[] = new Array(uses.length);
+    const results: ToolResultBlock[] = new Array(uses.length);
     let index = 0;
     while (index < uses.length) {
       const batch: number[] = [];
@@ -585,7 +593,7 @@ export class Agent {
   }
 
   // Writes a finished call to the session and the transcript, and returns its result for Claude.
-  private record(use: ToolUse, { output, label, kind, review, startedAt, ms }: Executed): ToolResult {
+  private record(use: ToolCallBlock, { output, label, kind, review, startedAt, ms }: Executed): ToolResultBlock {
     const full = output.full ?? (typeof output.content === "string" ? output.content : "");
     const record: ToolRecord = {
       id: use.id,
@@ -610,12 +618,12 @@ export class Agent {
     this.options.session.append({ t: "tool", tool: record });
     this.options.events.toolEnd(record);
     const content = typeof output.content === "string" ? clip(output.content, use.id) : output.content;
-    return { type: "tool_result", tool_use_id: use.id, content, is_error: output.isError || undefined };
+    return { type: "tool_result", callId: use.id, content, isError: output.isError || undefined };
   }
 
   // Runs one call and says what happened, without recording it. A call started while the reply
   // streams can still be dropped, so recording waits for `record()`.
-  private async execute(use: ToolUse, prompt: string, signal: AbortSignal, tally: Tally): Promise<Executed> {
+  private async execute(use: ToolCallBlock, prompt: string, signal: AbortSignal, tally: Tally): Promise<Executed> {
     const { events, permissions, session } = this.options;
     const startedAt = Date.now();
     const clock = now();
@@ -757,7 +765,7 @@ export class Agent {
     tally: Tally,
     choice: SubagentChoice = {},
   ): Promise<ToolOutput> {
-    const child = new Session(this.options.core, `${this.session.id}-sub`, this.options.cwd);
+    const child = new Session(this.options.core, `${this.session.id}-sub`, this.options.cwd, this.session.provider);
     child.ephemeral = true;
     const own = this.options.settings;
     const settings = { ...own, model: choice.model ?? own.model, effort: (choice.effort as Effort) ?? own.effort };
@@ -807,7 +815,7 @@ export class Agent {
     }
     const last = child.messages.at(-1);
     const finalText =
-      last?.role === "assistant" && Array.isArray(last.content)
+      last?.role === "assistant"
         ? last.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n")
         : text;
     return {
