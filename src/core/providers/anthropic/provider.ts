@@ -37,7 +37,7 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 // Added after the system prompt when a pair's executor can ask its advisor, such as "Opus 5.5".
 // The text is fixed for each pair, so a pair's requests keep the same cached prefix.
-export const advisorGuidance = (advisor: string) => advisorPrompt.trimEnd().replaceAll("{{advisor}}", advisor);
+const advisorGuidance = (advisor: string) => advisorPrompt.trimEnd().replaceAll("{{advisor}}", advisor);
 
 // An advisor's answer in the history. The API accepts one only with the advisor beta.
 const holdsAdvice = (messages: ApiMessageParam[]) =>
@@ -56,7 +56,7 @@ function addUsage(total: Usage, usage: ApiUsage) {
 
 // What one response cost in tokens: the executor's requests. An advisor's are priced in
 // responseCost but not counted here.
-export function responseUsage(usage: ApiUsage) {
+function responseUsage(usage: ApiUsage) {
   const total = emptyUsage();
   addUsage(total, usage);
   return total;

@@ -205,7 +205,7 @@ export class Session {
   // What the next request sends. A compaction replaces the older ones with its summary.
   messages: Message[] = [];
   // Goes up each time `messages` changes other than by an append: a rewind cuts it back and a
-  // compaction replaces it. A message thread holds the old conversation, so it needs a new start.
+  // compaction replaces it. What the provider keeps for the conversation then needs a new start.
   revision = 0;
   // The first message is a compaction's summary, which isn't in the transcript.
   summarized = false;

@@ -546,7 +546,7 @@ export class Agent {
     return advisor ? modelLabel(advisor) : "the advisor";
   }
 
-  // The advice itself is encrypted, so the record says only that the call happened. `error` names
+  // The advice is the provider's own, so the record says only that the call happened. `error` names
   // why the advisor couldn't answer.
   private advisorRecord(id: string, startedAt = Date.now(), error?: string) {
     const failed = error !== undefined;
