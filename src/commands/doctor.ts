@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CREDENTIAL_SOURCES, openaiSource, resolveAuth, type AuthSource } from "../auth";
+import { HOSTS, type AuthSource } from "../auth";
 import { CLUE_HOME, loadSettings, paths, settingsWarnings } from "../config";
 import { McpManager, providerName, providerOf, resolveModel, type Core, type ProviderId } from "../core";
 import { VERSION } from "../version";
@@ -15,13 +15,6 @@ const MCP_TIMEOUT_MS = 5_000;
 // Asks which kitty key modes are on, then for the device attributes that every terminal answers.
 const KEY_QUERY = "\x1b[?u\x1b[c";
 const ICONS = { ok: style.green("✓"), warn: style.orange("!"), fail: style.red("✗") };
-const AUTH_LABELS: Record<AuthSource, string> = {
-  env: "from the environment",
-  "ant-profile": "from `ant auth login`",
-  "clue-login": "from `clue login`",
-  chatgpt: "a ChatGPT sign-in from `clue login openai`",
-  none: "",
-};
 
 const ok = (name: string, detail: string): Check => ({ status: "ok", name, detail });
 const warn = (name: string, detail: string): Check => ({ status: "warn", name, detail });
@@ -38,8 +31,14 @@ async function versionCheck() {
   }
 }
 
-const authSource = async (provider: ProviderId) =>
-  provider === "openai" ? openaiSource() : (await resolveAuth()).source;
+// How doctor names where a provider's credential came from.
+function sourceLabel(provider: ProviderId, source: Exclude<AuthSource, "none">) {
+  const { plan, login } = HOSTS[provider];
+  if (source === "env") return "from the environment";
+  if (source === "ant-profile") return "from `ant auth login`";
+  if (source === "saved-key") return `from \`${login}\``;
+  return `a ${plan!.name} sign-in from \`${login}\``;
+}
 
 // Each provider's credentials, and whether the provider of the model in settings serves it. Only
 // that provider needs credentials.
@@ -47,11 +46,11 @@ async function credentialChecks(core: Core) {
   const model = resolveModel(loadSettings({}).model);
   const used = providerOf(model);
   const checks: Check[] = [];
-  for (const provider of Object.keys(CREDENTIAL_SOURCES) as ProviderId[]) {
+  for (const provider of Object.keys(HOSTS) as ProviderId[]) {
     const name = `${providerName(provider)} credentials`;
-    const source = await authSource(provider);
-    const { env, login } = CREDENTIAL_SOURCES[provider];
-    if (source !== "none") checks.push(ok(name, AUTH_LABELS[source]));
+    const { env, login, source: find } = HOSTS[provider];
+    const source = await find();
+    if (source !== "none") checks.push(ok(name, sourceLabel(provider, source)));
     else if (provider === used) return [...checks, fail(name, `None found. Run \`${login}\`, or set ${env}.`)];
     else checks.push(ok(name, `none. \`${login}\` or ${env} sets them up.`));
   }

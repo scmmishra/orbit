@@ -1,11 +1,12 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { paths } from "./config";
+import { CLUE_HOME, paths } from "./config";
 import { providerName, providerSignIn, type Credential, type ProviderId, type SignIn, type SignInTokens } from "./core";
 import { storedSecret, type Secret } from "./secrets";
 
-// Credentials, in the order clue checks them.
+// What the host knows of each provider's credentials: where they come from, in the order clue
+// checks them, and how the user sets them up.
 //
 // Anthropic:
 // 1. ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN in the environment.
@@ -16,46 +17,38 @@ import { storedSecret, type Secret } from "./secrets";
 // 1. OPENAI_API_KEY in the environment, which the provider reads.
 // 2. A ChatGPT sign-in saved by `clue login openai`. clue refreshes its token before it expires.
 //
-// clue saves both in the OS keychain, else in a private file under its home.
+// clue saves keys and sign-ins in the OS keychain, else in a private file under its home.
 
-// Where the user gets each provider's credentials.
-export const CREDENTIAL_SOURCES = {
-  anthropic: { env: "ANTHROPIC_API_KEY", login: "clue login" },
-  openai: { env: "OPENAI_API_KEY", login: "clue login openai" },
-} satisfies Record<ProviderId, { env: string; login: string }>;
+// Where a provider's credential comes from.
+// - env: the provider's variable in the environment.
+// - ant-profile: a profile `ant auth login` saved.
+// - saved-key: a key `clue login` saved.
+// - plan: a sign-in to the provider's plan, saved by `clue login <provider>`.
+export type AuthSource = "env" | "ant-profile" | "saved-key" | "plan" | "none";
 
-export const anthropicKey = storedSecret("anthropic-api-key", paths.credentials);
-export const chatgptTokens = storedSecret("openai-chatgpt", paths.chatgpt);
+// A sign-in to a provider's own plan. The provider knows its protocol. The host keeps its tokens.
+type Plan = {
+  // What the user calls the plan, such as "ChatGPT".
+  name: string;
+  secret: Secret;
+  tokens: PlanTokens;
+};
 
-export type AuthSource = "env" | "ant-profile" | "clue-login" | "chatgpt" | "none";
-
-function antProfileExists() {
-  const configDir = process.env.ANTHROPIC_CONFIG_DIR ?? join(homedir(), ".config", "anthropic");
-  const credentials = join(configDir, "credentials");
-  try {
-    return existsSync(credentials) && readdirSync(credentials).some((name) => name.endsWith(".json"));
-  } catch {
-    return false;
-  }
-}
-
-export async function resolveAuth(): Promise<{ source: AuthSource; apiKey?: string }> {
-  if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) return { source: "env" };
-  if (antProfileExists()) return { source: "ant-profile" };
-  const key = await anthropicKey.read();
-  if (key) return { source: "clue-login", apiKey: key };
-  return { source: "none" };
-}
-
-// Where OpenAI's credential comes from, without refreshing anything.
-export async function openaiSource(): Promise<AuthSource> {
-  if (process.env.OPENAI_API_KEY) return "env";
-  return (await chatgptTokens.read()) ? "chatgpt" : "none";
-}
+type HostProvider = {
+  // The variable that holds the provider's API key.
+  env: string;
+  // The command that sets up its credentials.
+  login: string;
+  plan?: Plan;
+  // Where its credential comes from, without refreshing anything.
+  source(): Promise<AuthSource>;
+  // The credential the core gets. Throws MissingCredentials when there is none.
+  credential(): Promise<Credential>;
+};
 
 export class MissingCredentials extends Error {
   constructor(readonly provider: ProviderId) {
-    const { env, login } = CREDENTIAL_SOURCES[provider];
+    const { env, login } = HOSTS[provider];
     super(`No ${providerName(provider)} credentials. Run \`${login}\`, or set ${env}.`);
   }
 }
@@ -63,14 +56,15 @@ export class MissingCredentials extends Error {
 // A token that expires sooner than this is refreshed first. Codex uses the same margin.
 const REFRESH_MARGIN_MS = 5 * 60_000;
 
-// The ChatGPT sign-in's tokens, kept in `secret` as JSON. They stay in memory once read, and are
-// read again before a refresh, since another clue may have refreshed them already. A refresh token
+// A plan sign-in's tokens, kept in `secret` as JSON. They stay in memory once read, and are read
+// again before a refresh, since another clue may have refreshed them already. A refresh token
 // works once, so one refresh at a time runs in this process.
 export class PlanTokens {
   private tokens: SignInTokens | null = null;
   private refreshing: Promise<SignInTokens> | null = null;
 
   constructor(
+    private provider: ProviderId,
     private secret: Secret,
     private signIn: () => Promise<SignIn>,
     private now = Date.now,
@@ -97,7 +91,7 @@ export class PlanTokens {
 
   private async refresh() {
     const saved = await this.read();
-    if (!saved) throw new MissingCredentials("openai");
+    if (!saved) throw new MissingCredentials(this.provider);
     if (this.fresh(saved)) return saved;
     let next: SignInTokens;
     try {
@@ -106,8 +100,9 @@ export class PlanTokens {
       // Another clue may have spent the same refresh token a moment before, and saved new tokens.
       const after = await this.read();
       if (after && after.refresh !== saved.refresh && this.fresh(after)) return after;
+      const { plan, login } = HOSTS[this.provider];
       throw new Error(
-        `The ChatGPT sign-in couldn't be refreshed: ${(error as Error).message}. Run \`clue login openai\`.`,
+        `The ${plan!.name} sign-in couldn't be refreshed: ${(error as Error).message}. Run \`${login}\`.`,
       );
     }
     await this.secret.write(JSON.stringify(next));
@@ -115,43 +110,81 @@ export class PlanTokens {
   }
 }
 
-const plan = new PlanTokens(chatgptTokens, () => providerSignIn("openai")!);
-
-async function anthropicCredential(): Promise<Credential> {
-  const auth = await resolveAuth();
-  if (auth.source === "none") throw new MissingCredentials("anthropic");
-  const baseUrl = process.env.ANTHROPIC_BASE_URL;
-  return {
-    ...(auth.apiKey ? { type: "api_key", key: auth.apiKey } : { type: "default" }),
-    ...(baseUrl && { baseUrl }),
-  };
+// A plan whose tokens are kept under `secretName`, in the keychain or in a file of that name.
+function plan(provider: ProviderId, name: string, secretName: string): Plan {
+  const secret = storedSecret(secretName, join(CLUE_HOME, `${secretName}.json`));
+  return { name, secret, tokens: new PlanTokens(provider, secret, () => providerSignIn(provider)!) };
 }
 
-// An API key goes to OPENAI_BASE_URL when it is set. A ChatGPT token goes only to ChatGPT.
-async function openaiCredential(): Promise<Credential> {
-  if (process.env.OPENAI_API_KEY) {
-    const baseUrl = process.env.OPENAI_BASE_URL;
-    return { type: "default", ...(baseUrl && { baseUrl }) };
-  }
-  const tokens = await plan.current();
-  if (!tokens) throw new MissingCredentials("openai");
+// Whether the user signed in to the provider's plan.
+const signedIn = async (provider: ProviderId) => Boolean(await HOSTS[provider].plan!.secret.read());
+
+// The plan's token as an oauth credential.
+async function planCredential(provider: ProviderId): Promise<Credential> {
+  const tokens = await HOSTS[provider].plan!.tokens.current();
+  if (!tokens) throw new MissingCredentials(provider);
   return { type: "oauth", token: tokens.access, ...(tokens.account && { account: tokens.account }) };
 }
 
-const found = new Map<ProviderId, Promise<Credential>>();
+export const anthropicKey = storedSecret("anthropic-api-key", paths.credentials);
 
-// The credential clue gives the core for a provider. Anthropic's is found once per process. A
-// failed search is forgotten, so a later `clue login` takes effect. OpenAI's is found before each
-// request, since a ChatGPT token expires.
-export function credential(provider: ProviderId): Promise<Credential> {
-  if (provider === "openai") return openaiCredential();
-  let credential = found.get(provider);
-  if (!credential) {
-    credential = anthropicCredential();
-    found.set(provider, credential);
-    credential.catch(() => found.delete(provider));
+function antProfileExists() {
+  const configDir = process.env.ANTHROPIC_CONFIG_DIR ?? join(homedir(), ".config", "anthropic");
+  const credentials = join(configDir, "credentials");
+  try {
+    return existsSync(credentials) && readdirSync(credentials).some((name) => name.endsWith(".json"));
+  } catch {
+    return false;
   }
-  return credential;
 }
+
+async function anthropicSource(): Promise<AuthSource> {
+  if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) return "env";
+  if (antProfileExists()) return "ant-profile";
+  return (await anthropicKey.read()) ? "saved-key" : "none";
+}
+
+async function anthropicCredential(): Promise<Credential> {
+  const source = await anthropicSource();
+  if (source === "none") throw new MissingCredentials("anthropic");
+  const key = source === "saved-key" ? await anthropicKey.read() : null;
+  const baseUrl = process.env.ANTHROPIC_BASE_URL;
+  return { ...(key ? { type: "api_key", key } : { type: "default" }), ...(baseUrl && { baseUrl }) };
+}
+
+// Anthropic's credential is found once per process. A failed search is forgotten, so a later
+// `clue login` takes effect.
+let anthropicFound: Promise<Credential> | null = null;
+function anthropicOnce() {
+  if (anthropicFound) return anthropicFound;
+  const found = anthropicCredential();
+  found.catch(() => (anthropicFound = null));
+  return (anthropicFound = found);
+}
+
+// Each provider's entry. A plan's credential is found before each request, since its token expires.
+export const HOSTS: Record<ProviderId, HostProvider> = {
+  anthropic: {
+    env: "ANTHROPIC_API_KEY",
+    login: "clue login",
+    source: anthropicSource,
+    credential: anthropicOnce,
+  },
+  openai: {
+    env: "OPENAI_API_KEY",
+    login: "clue login openai",
+    plan: plan("openai", "ChatGPT", "openai-chatgpt"),
+    source: async () => (process.env.OPENAI_API_KEY ? "env" : (await signedIn("openai")) ? "plan" : "none"),
+    // An API key goes to OPENAI_BASE_URL when it is set. A ChatGPT token goes only to ChatGPT.
+    async credential() {
+      if (!process.env.OPENAI_API_KEY) return planCredential("openai");
+      const baseUrl = process.env.OPENAI_BASE_URL;
+      return { type: "default", ...(baseUrl && { baseUrl }) };
+    },
+  },
+};
+
+// The credential clue gives the core for a provider.
+export const credential = (provider: ProviderId) => HOSTS[provider].credential();
 
 export const antInstalled = () => Bun.which("ant") !== null;

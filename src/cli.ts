@@ -1,7 +1,7 @@
 // Runs a clue command: reads settings, builds the core, and starts the command or the app.
 
 import { existsSync } from "node:fs";
-import { credential } from "./auth";
+import { credential, HOSTS } from "./auth";
 import { CLUE_HOME, loadSettings, settingsWarnings, type ClueSettings } from "./config";
 import {
   Core,
@@ -21,6 +21,7 @@ import {
   sessionNamedIn,
   type Effort,
   type PermissionMode,
+  type ProviderId,
   type SessionMeta,
 } from "./core";
 import type { Parsed } from "./main";
@@ -103,9 +104,10 @@ export async function run({ command, positional, flags }: Parsed) {
 
   if (command === "login" || command === "logout") {
     const provider = positional[0] ?? "anthropic";
-    if (provider !== "anthropic" && provider !== "openai") fail(`clue ${command} takes anthropic or openai.`);
+    const providers = new Intl.ListFormat("en", { type: "disjunction" }).format(Object.keys(HOSTS));
+    if (!Object.hasOwn(HOSTS, provider)) fail(`clue ${command} takes ${providers}.`);
     const { login, logout } = await import("./commands/login");
-    return command === "login" ? login(provider) : logout(provider);
+    return command === "login" ? login(provider as ProviderId) : logout(provider as ProviderId);
   }
 
   if (command === "mcp") {

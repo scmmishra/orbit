@@ -22,8 +22,6 @@ export const paths = {
   settings: join(CLUE_HOME, "settings.json"),
   history: join(CLUE_HOME, "history"),
   credentials: join(CLUE_HOME, "credentials"),
-  // The ChatGPT sign-in's tokens, when there is no OS keychain.
-  chatgpt: join(CLUE_HOME, "openai-chatgpt.json"),
 };
 
 // settings.json: the core's settings, and the terminal's bell.
