@@ -1,9 +1,9 @@
 name: AOT
 
-# Checks that clue still builds and runs with Bun's ahead-of-time compiler, which is
+# Checks that orbit still builds and runs with Bun's ahead-of-time compiler, which is
 # only in Bun canary. Canary changes daily and can't be pinned, so this is a separate
 # workflow from CI: a bad canary fails here without blocking a merge. It also runs
-# weekly to catch a canary that breaks clue between changes.
+# weekly to catch a canary that breaks orbit between changes.
 on:
   push:
     branches: [main]
@@ -51,10 +51,10 @@ jobs:
 
       - name: Run the build
         run: |
-          test "$(dist/clue --version)" = "$(jq -r .version package.json)"
-          echo "Binary size: $(du -h dist/clue | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+          test "$(dist/orbit --version)" = "$(jq -r .version package.json)"
+          echo "Binary size: $(du -h dist/orbit | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
 
-      # Starts, resumes a 120-prompt session and runs `clue ask` against a local stand-in API.
+      # Starts, resumes a 120-prompt session and runs `orbit ask` against a local stand-in API.
       # It fails if the resumed session doesn't appear or `ask` doesn't return JSON.
       - name: Benchmark the build
         run: bun benchmarks/run.ts --runs 10 >> "$GITHUB_STEP_SUMMARY"

@@ -5,31 +5,31 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { isNewer, upgradeTarget } from "../src/commands/upgrade";
 
-const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "clue-upgrade-")));
+const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "orbit-upgrade-")));
 
 test("a release build upgrades in its own folder", () => {
   const dir = folder();
-  writeFileSync(join(dir, "clue"), "");
-  expect(upgradeTarget(join(dir, "clue"), "release")).toEqual({ dir });
+  writeFileSync(join(dir, "orbit"), "");
+  expect(upgradeTarget(join(dir, "orbit"), "release")).toEqual({ dir });
 });
 
 test("a symlink upgrades the real binary", () => {
   const [real, link] = [folder(), folder()];
-  writeFileSync(join(real, "clue"), "");
-  symlinkSync(join(real, "clue"), join(link, "clue"));
-  expect(upgradeTarget(join(link, "clue"), "release")).toEqual({ dir: real });
+  writeFileSync(join(real, "orbit"), "");
+  symlinkSync(join(real, "orbit"), join(link, "orbit"));
+  expect(upgradeTarget(join(link, "orbit"), "release")).toEqual({ dir: real });
 });
 
 test("running from source can't upgrade", () => {
   expect(upgradeTarget(process.execPath, "source")).toEqual({
-    problem: "clue is running from source. Use git pull instead.",
+    problem: "orbit is running from source. Use git pull instead.",
   });
 });
 
 test("a local build can't upgrade, so a release never replaces it", () => {
   const dir = folder();
-  writeFileSync(join(dir, "clue"), "");
-  expect(upgradeTarget(join(dir, "clue"), "local")).toEqual({
+  writeFileSync(join(dir, "orbit"), "");
+  expect(upgradeTarget(join(dir, "orbit"), "local")).toEqual({
     problem: "This is a local build. Use git pull and bun run build instead.",
   });
 });
@@ -44,18 +44,18 @@ test.each([
   expect(isNewer(latest, current)).toBe(expected);
 });
 
-test("clue upgrade from source stops with that message", async () => {
+test("orbit upgrade from source stops with that message", async () => {
   const proc = Bun.spawn(["bun", join(import.meta.dir, "../src/main.ts"), "upgrade"], {
     stderr: "pipe",
     stdout: "ignore",
   });
   const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
-  expect(stderr).toContain("clue is running from source");
+  expect(stderr).toContain("orbit is running from source");
   expect(code).toBe(2);
 });
 
 const installer = join(import.meta.dir, "../install.sh");
-const asset = `clue-${process.platform}-${process.arch}`;
+const asset = `orbit-${process.platform}-${process.arch}`;
 const sha = (data: string | Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");
 const script = (version: string) => `#!/bin/sh\necho ${version}\n`;
 
@@ -75,7 +75,7 @@ function release(binary: string, options: { gzip?: boolean; plain?: boolean; bad
 
 async function install(from: string, into = folder(), env: Record<string, string> = {}) {
   const proc = Bun.spawn(["bash", installer], {
-    env: { ...process.env, CLUE_LOCAL_RELEASE: from, CLUE_INSTALL_DIR: into, ...env },
+    env: { ...process.env, ORBIT_LOCAL_RELEASE: from, ORBIT_INSTALL_DIR: into, ...env },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -84,7 +84,7 @@ async function install(from: string, into = folder(), env: Record<string, string
     new Response(proc.stderr).text(),
     proc.exited,
   ]);
-  return { stdout, stderr, code, target: join(into, "clue") };
+  return { stdout, stderr, code, target: join(into, "orbit") };
 }
 
 test("the installer prefers the compressed file, and unpacks it", async () => {
@@ -117,7 +117,7 @@ test("a compressed file with a bad checksum installs nothing", async () => {
 
 test("a binary that doesn't start installs nothing, and the old one stays", async () => {
   const into = folder();
-  writeFileSync(join(into, "clue"), "old");
+  writeFileSync(join(into, "orbit"), "old");
   const { code, stderr, target } = await install(release("#!/bin/sh\nexit 3\n", { gzip: true }), into);
   expect(code).toBe(1);
   expect(stderr).toContain("does not start");
@@ -126,7 +126,7 @@ test("a binary that doesn't start installs nothing, and the old one stays", asyn
 
 test("a binary that reports another version installs nothing", async () => {
   const { code, stderr, target } = await install(release(script("1.0.0"), { gzip: true }), folder(), {
-    CLUE_VERSION: "v2.0.0",
+    ORBIT_VERSION: "v2.0.0",
   });
   expect(code).toBe(1);
   expect(stderr).toContain("reports version 1.0.0, not 2.0.0");
@@ -135,7 +135,7 @@ test("a binary that reports another version installs nothing", async () => {
 
 test("a binary that reports the wanted version installs", async () => {
   const { code, stderr } = await install(release(script("2.0.0"), { gzip: true }), folder(), {
-    CLUE_VERSION: "v2.0.0",
+    ORBIT_VERSION: "v2.0.0",
   });
   expect(code, stderr).toBe(0);
 });
@@ -143,7 +143,7 @@ test("a binary that reports the wanted version installs", async () => {
 test("the installer says what it is doing, in order", async () => {
   const { stdout, code } = await install(release(script("1.0.0"), { gzip: true }));
   expect(code).toBe(0);
-  const steps = ["Downloading clue local", "Checking the download", "Installed clue local"].map((step) =>
+  const steps = ["Downloading orbit local", "Checking the download", "Installed orbit local"].map((step) =>
     stdout.indexOf(step),
   );
   expect(steps.every((position) => position >= 0)).toBe(true);

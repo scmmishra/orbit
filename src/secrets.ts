@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { ensureDir } from "./core";
 
-// A secret clue keeps, such as an API key: in the OS keychain through Bun.secrets (the macOS
+// A secret orbit keeps, such as an API key: in the OS keychain through Bun.secrets (the macOS
 // Keychain, or libsecret on Linux), else in a file only the user can read.
 export type Secret = {
   read(): Promise<string | null>;
@@ -11,7 +11,7 @@ export type Secret = {
   remove(): Promise<void>;
 };
 
-const SERVICE = "clue";
+const SERVICE = "orbit";
 
 export function storedSecret(name: string, file: string): Secret {
   return {

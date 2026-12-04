@@ -13,7 +13,7 @@ import { apiTools } from "./tools";
 // the x-goog-api-key header, as the API reference shows. A Google AI plan's token goes as a bearer
 // token to the per-user quota route, which takes the same body. That route and its header were
 // learned from fx (vercel-labs/fx, google_gemini.zig), which sends no DPoP proof on it, and names
-// itself in the User-Agent, by which Google tells apps apart. clue names itself on both routes.
+// itself in the User-Agent, by which Google tells apps apart. orbit names itself on both routes.
 
 const API_URL = "https://generativelanguage.googleapis.com/v1beta";
 
@@ -22,7 +22,7 @@ type Target = { url: string; path: string; headers: Record<string, string>; plan
 // Where a credential's requests go, and how they are signed. As Google's SDKs do, the default
 // credential is GEMINI_API_KEY.
 function target(credential: Credential): Target {
-  const json = { "content-type": "application/json", "user-agent": `clue/${VERSION}` };
+  const json = { "content-type": "application/json", "user-agent": `orbit/${VERSION}` };
   const url = credential.baseUrl ?? API_URL;
   if (credential.type === "oauth")
     return {
@@ -53,8 +53,8 @@ function spendOf(model: string, plan: boolean, usage: Step | undefined, steps: S
   return { usage: total, cost: plan ? 0 : cost(model, total) };
 }
 
-// An error code from the stream as one of clue's kinds. The reference names the code a URI, so
-// clue matches the words in it.
+// An error code from the stream as one of orbit's kinds. The reference names the code a URI, so
+// orbit matches the words in it.
 function kindOfCode(code: unknown): ModelErrorKind {
   const text = String(code ?? "").toLowerCase();
   if (/unauthenticated|unauthorized|permission_denied/.test(text)) return "auth";
@@ -63,7 +63,7 @@ function kindOfCode(code: unknown): ModelErrorKind {
   return "other";
 }
 
-// A refused request. Google's errors are `{ error: { code, message, status, details } }`. What clue
+// A refused request. Google's errors are `{ error: { code, message, status, details } }`. What orbit
 // reads in them was learned from fx's classifier (vercel-labs/fx, gemini_errors.zig): a bad key is a
 // 400 with the reason API_KEY_INVALID, and a 429 whose quota id has "PerDay" stays spent until the
 // next day. A 403 is a missing scope, a disabled API or an account without access, which the user
@@ -88,9 +88,9 @@ async function refusal(response: Response): Promise<Refusal> {
   return { error: new ModelError(kind, `${response.status} ${said}`, response.status, detail), lasting: daily };
 }
 
-// Turns the API's stream events into clue's, for one reply.
+// Turns the API's stream events into orbit's, for one reply.
 class StreamReader {
-  // The reply's steps by index, as they build up, with the id clue gives each function call.
+  // The reply's steps by index, as they build up, with the id orbit gives each function call.
   readonly steps = new Map<number, { step: Step; callId: string }>();
   // Function calls' arguments as they stream, by step index.
   private args = new Map<number, string>();
@@ -305,12 +305,12 @@ export class GoogleProvider implements Provider {
   }
 
   // The API lists a model by id. It refuses its list to a plan's token, and the plan route serves
-  // only the models in clue's table, as fx found (google_gemini_models.zig).
+  // only the models in orbit's table, as fx found (google_gemini_models.zig).
   async checkModel(model: string, timeoutMs: number) {
     const { url, headers, plan } = target(await this.credential());
     if (plan) {
       if (Object.hasOwn(GEMINI_MODELS, model)) return;
-      throw new ModelError("other", `${model} isn't one of the models a Google AI plan offers in clue.`);
+      throw new ModelError("other", `${model} isn't one of the models a Google AI plan offers in orbit.`);
     }
     let response: Response;
     try {

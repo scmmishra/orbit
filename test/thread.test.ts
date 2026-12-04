@@ -130,7 +130,7 @@ test("a turn the API doesn't keep is not continued", () => {
 
 test("a request that never got its reply leaves nothing to continue", () => {
   const { thread } = threaded();
-  // Sent as a continue, then stopped: the API may hold a reply clue never received.
+  // Sent as a continue, then stopped: the API may hold a reply orbit never received.
   expect(thread.prepare(provider.buildRequest({ ...options, messages: next })).thread?.type).toBe("continue");
   expect(thread.prepare(provider.buildRequest({ ...options, messages: next })).thread).toEqual({ type: "create" });
 });
@@ -225,7 +225,7 @@ test("thread refusals in a row turn threads off, and a recorded reply resets the
   expect(stuck.prepare(provider.buildRequest({ ...options, messages: next })).thread).toBeUndefined();
 });
 
-test("a thread error clue doesn't know sends the request without a thread", () => {
+test("a thread error orbit doesn't know sends the request without a thread", () => {
   const { thread } = threaded();
   thread.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(thread.recover(apiError(400, "thread_something_new"))).toBe(true);
@@ -264,7 +264,7 @@ test("a server error or a dropped connection is not tested without a thread", ()
 });
 
 test("a session's revision goes up for a rewind, and not for an added message", () => {
-  const session = Session.create(testCore, mkdtempSync(join(tmpdir(), "clue-revision-")), "anthropic");
+  const session = Session.create(testCore, mkdtempSync(join(tmpdir(), "orbit-revision-")), "anthropic");
   session.appendMessage({ role: "user", content: "one" });
   session.appendMessage({ role: "assistant", content: [{ type: "text", text: "two" }] });
   expect(session.revision).toBe(0);

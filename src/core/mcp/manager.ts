@@ -79,7 +79,7 @@ class StoredAuthProvider implements OAuthClientProvider {
   }
   get clientMetadata(): OAuthClientMetadata {
     return {
-      client_name: "clue",
+      client_name: "orbit",
       redirect_uris: [this.redirectUrl],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
@@ -109,7 +109,7 @@ class StoredAuthProvider implements OAuthClientProvider {
   }
 }
 
-// The stream an MCP server keeps open while clue is idle carries a few small messages, so
+// The stream an MCP server keeps open while orbit is idle carries a few small messages, so
 // compressing it saves nothing. When a compressed stream breaks, Bun writes straight to the
 // terminal, over the input. Everything else stays compressed.
 export const plainStreams = (fetcher: typeof fetch = fetch) =>
@@ -197,7 +197,7 @@ export class McpManager {
         this.transport(state, interactiveLogin),
       ]);
       if (!current()) return;
-      const client = new Client({ name: "clue", version: VERSION });
+      const client = new Client({ name: "orbit", version: VERSION });
       // Set before connecting, so closeAll can stop a server that is still starting.
       state.client = client;
       await client.connect(transport);
@@ -317,7 +317,7 @@ export class McpManager {
             return new Response("Sign-in failed. You can close this tab.");
           }
           resolve(value);
-          return new Response("Signed in to clue. You can close this tab.");
+          return new Response("Signed in to orbit. You can close this tab.");
         },
       });
       setTimeout(() => {
@@ -328,7 +328,7 @@ export class McpManager {
     report(`Opening the browser to sign in to ${name}…`);
     const transport = (await this.transport(state, true)) as { finishAuth?: (code: string) => Promise<void> };
     const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
-    const client = new Client({ name: "clue", version: VERSION });
+    const client = new Client({ name: "orbit", version: VERSION });
     try {
       await client.connect(transport as never);
       await client.close();

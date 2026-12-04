@@ -94,7 +94,7 @@ async function connect(
 ) {
   mkdirSync(join(testCore.paths.mcp, ".."), { recursive: true });
   writeFileSync(testCore.paths.mcp, JSON.stringify({ mcpServers: { test: config } }));
-  const manager = new McpManager(testCore, mkdtempSync(join(tmpdir(), "clue-mcp-stream-")));
+  const manager = new McpManager(testCore, mkdtempSync(join(tmpdir(), "orbit-mcp-stream-")));
   cleanup = async () => {
     await manager.closeAll();
     running.server.stop(true);
@@ -107,7 +107,7 @@ async function connect(
 test("the streamable HTTP transport opens its idle stream uncompressed, and keeps compression on calls", async () => {
   const running = mcpServer();
   await connect(
-    { type: "http", url: `${running.server.url.origin}/mcp`, bearer_token_env: "CLUE_NO_TOKEN" },
+    { type: "http", url: `${running.server.url.origin}/mcp`, bearer_token_env: "ORBIT_NO_TOKEN" },
     (all) => all.some(({ method }) => method === "GET"),
     running,
   );
@@ -122,7 +122,7 @@ test("the streamable HTTP transport opens its idle stream uncompressed, and keep
 test("the SSE transport opens its stream uncompressed too", async () => {
   const running = mcpServer();
   await connect(
-    { type: "sse", url: `${running.server.url.origin}/sse`, bearer_token_env: "CLUE_NO_TOKEN" },
+    { type: "sse", url: `${running.server.url.origin}/sse`, bearer_token_env: "ORBIT_NO_TOKEN" },
     (all) => all.some(({ method }) => method === "GET"),
     running,
   );

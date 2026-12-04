@@ -2,7 +2,7 @@ import { isObject } from "../../fs";
 import { jwtClaims, pkce, randomState, tokenRequest } from "../oauth";
 import type { SignIn, SignInTokens } from "../provider";
 
-// The ChatGPT sign-in that the Codex CLI uses, so a ChatGPT plan pays for clue's requests. Its
+// The ChatGPT sign-in that the Codex CLI uses, so a ChatGPT plan pays for orbit's requests. Its
 // tokens work against the ChatGPT backend, not against api.openai.com.
 // What it sends was learned from the Codex CLI (openai/codex, codex-rs/login/src/server.rs and
 // auth/manager.rs), and checked against pi's openai-codex.js and OpenCode's provider/openai.ts.
@@ -10,13 +10,13 @@ import type { SignIn, SignInTokens } from "../provider";
 const ISSUER = "https://auth.openai.com";
 // The Codex CLI's public OAuth client. It has no secret, and pi and OpenCode sign in with it too.
 const CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
-// Codex asks for these and two connector scopes, which clue doesn't use. pi and OpenCode ask for these.
+// Codex asks for these and two connector scopes, which orbit doesn't use. pi and OpenCode ask for these.
 const SCOPE = "openid profile email offline_access";
 // Codex listens on 1455, else on 1457. The client allows a redirect to either.
 const PORTS = [1455, 1457];
 // The claim of the ID token that names the ChatGPT account, which requests must name.
 const AUTH_CLAIM = "https://api.openai.com/auth";
-// A token whose expiry clue can't read is taken to last an hour.
+// A token whose expiry orbit can't read is taken to last an hour.
 const UNKNOWN_LIFETIME_MS = 3_600_000;
 
 const accountOf = (token: unknown) => {
@@ -63,7 +63,7 @@ export function chatgptSignIn(issuer = ISSUER): SignIn {
         // one Codex shows. `originator` names the program, as it does on requests.
         id_token_add_organizations: "true",
         codex_cli_simplified_flow: "true",
-        originator: "clue",
+        originator: "orbit",
         state,
       });
       return { url: `${issuer}/oauth/authorize?${params}`, state, verifier };
@@ -84,7 +84,7 @@ export function chatgptSignIn(issuer = ISSUER): SignIn {
       return tokensOf(body);
     },
 
-    // Codex sends this as JSON. pi and OpenCode send a form, as clue does.
+    // Codex sends this as JSON. pi and OpenCode send a form, as orbit does.
     // A refresh token works once, so the host keeps the new one.
     async refresh(tokens, signal) {
       const body = await tokenRequest(

@@ -17,7 +17,7 @@ const servers: ReturnType<typeof startMockGoogle>[] = [];
 afterAll(() => servers.forEach((server) => server.stop(true)));
 
 const MODEL = "gemini-4-neon";
-const folder = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `clue-${name}-`)));
+const folder = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `orbit-${name}-`)));
 
 // A host on Google, with an API key against its own mock server.
 function host() {
@@ -30,7 +30,7 @@ function host() {
 
 function project() {
   const cwd = folder("google-project");
-  writeFileSync(join(cwd, "package.json"), '{ "name": "clue" }\n');
+  writeFileSync(join(cwd, "package.json"), '{ "name": "orbit" }\n');
   return cwd;
 }
 
@@ -74,7 +74,7 @@ const request = (text: string) => ({
 
 beforeEach(() => servers.forEach((server) => server.failures.splice(0)));
 
-test("a plain reply runs on Gemini with clue's prompt and tools, and costs Google's prices", async () => {
+test("a plain reply runs on Gemini with orbit's prompt and tools, and costs Google's prices", async () => {
   const { core, server, bodies } = host();
   const run = agent(core, project());
   const turn = await run.runTurn("say hello", signal());
@@ -135,7 +135,7 @@ test("a tool call runs, and its result goes back after the thought, unchanged", 
   });
   const result = second.input[4];
   expect(result).toMatchObject({ call_id: "call_1_0", name: "read_file" });
-  expect(result.result[0].text).toContain('"name": "clue"');
+  expect(result.result[0].text).toContain('"name": "orbit"');
 });
 
 test("parallel tool calls each get their result", async () => {
@@ -182,7 +182,7 @@ test("an image goes as an image item, in the prompt and in a tool result", async
   });
 });
 
-test("a Google Search shows as clue's web_search, and goes back with its reply", async () => {
+test("a Google Search shows as orbit's web_search, and goes back with its reply", async () => {
   const { core, bodies } = host();
   const run = agent(core, project());
   const turn = await run.runTurn("search the web", signal());
@@ -263,7 +263,7 @@ async function failWith(response: () => Response, times = 1) {
 
 const now = { "retry-after": "0" };
 
-test("each kind of API error becomes clue's ModelError", async () => {
+test("each kind of API error becomes orbit's ModelError", async () => {
   const badKey = await failWith(() => failure(400, "API key not valid.", [{ reason: "API_KEY_INVALID" }]));
   expect(badKey.error).toBeInstanceOf(ModelError);
   expect([badKey.error?.kind, badKey.error?.status, badKey.tries]).toEqual(["auth", 400, 1]);

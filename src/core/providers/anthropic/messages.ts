@@ -1,15 +1,15 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { AssistantBlock, AssistantMessage, Message, ServerTool, TextBlock, ImageBlock, UserBlock } from "../types";
 
-// clue's messages to and from the Anthropic API's. A block's fields that clue has no name for,
+// orbit's messages to and from the Anthropic API's. A block's fields that orbit has no name for,
 // such as a thinking signature or citations, ride in `native` and come back as they were. A block
-// clue doesn't read at all, such as a server tool's result, is opaque and comes back whole.
+// orbit doesn't read at all, such as a server tool's result, is opaque and comes back whole.
 
 type ApiMessage = Anthropic.Beta.Messages.BetaMessageParam;
 type ApiBlock = Anthropic.Beta.Messages.BetaContentBlockParam;
 type Fields = Record<string, unknown>;
 
-// The block with the fields clue has no name for, if there are any.
+// The block with the fields orbit has no name for, if there are any.
 function withRest<T extends object>(block: T, rest: Fields): T {
   for (const _ in rest) return { ...block, native: rest };
   return block;
@@ -19,8 +19,8 @@ const opaque = (block: unknown) => ({ type: "opaque" as const, native: block });
 
 const SERVER_TOOLS: readonly string[] = ["web_search", "web_fetch", "advisor"] satisfies ServerTool[];
 
-// The server tool clue knows by this name, or null. Dynamic web tools run searches from code the
-// model writes. The searches are the part clue shows, so the code execution itself stays opaque.
+// The server tool orbit knows by this name, or null. Dynamic web tools run searches from code the
+// model writes. The searches are the part orbit shows, so the code execution itself stays opaque.
 export const serverTool = (name: unknown) => (SERVER_TOOLS.includes(name as string) ? (name as ServerTool) : null);
 
 function fromBlock(block: Fields): AssistantBlock | UserBlock {
@@ -117,11 +117,11 @@ export function toApi(message: Message): ApiMessage {
   return { role: message.role, content: message.content.map(toBlock) };
 }
 
-// Sessions from before clue had its own message types hold the API's messages, and only
+// Sessions from before orbit had its own message types hold the API's messages, and only
 // Anthropic sessions are that old. They are read once, when the session loads.
 export const legacy = {
   // A stored message. A reply in which the API compacted the conversation, which sessions from
-  // before clue wrote its own summaries have, also gives the summary and the reply after it.
+  // before orbit wrote its own summaries have, also gives the summary and the reply after it.
   message(stored: unknown): { message: Message; compaction?: { summary: string; reply: AssistantMessage } } {
     const api = stored as ApiMessage;
     const message = fromApi(api);

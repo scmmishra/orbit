@@ -1,5 +1,5 @@
 // A stand-in for Google's Interactions API, for tests without credentials. It streams steps the way
-// the API reference describes, and checks a request where clue depends on it: a thought comes back
+// the API reference describes, and checks a request where orbit depends on it: a thought comes back
 // unchanged, a function call has a thought before it, and a function result names its call.
 
 import { COMPACT_PROMPT } from "../src/core/agent/prompt";
@@ -30,7 +30,7 @@ export const usage = {
 const encode = (event: Step) => `event: ${event.event_type}\ndata: ${JSON.stringify(event)}\n\n`;
 const chunks = (text: string) => text.match(/[\s\S]{1,12}/g) ?? [];
 
-// Google's error body. `details` holds what clue reads, such as an API_KEY_INVALID reason.
+// Google's error body. `details` holds what orbit reads, such as an API_KEY_INVALID reason.
 export const failure = (status: number, message: string, details: Step[] = [], headers: Record<string, string> = {}) =>
   Response.json({ error: { code: status, message, status: "ERROR", details } }, { status, headers });
 
@@ -84,7 +84,7 @@ export function startMockGoogle() {
     return new Response(events.map(encode).join(""), { headers: { "content-type": "text/event-stream" } });
   }
 
-  // Checks the input the way the API does, for what clue depends on. Returns the API's refusal.
+  // Checks the input the way the API does, for what orbit depends on. Returns the API's refusal.
   function check(input: Step[]) {
     const calls = new Map<string, string>();
     let thought = false;
@@ -154,7 +154,7 @@ export function startMockGoogle() {
       ]);
     if (prompt.includes("broken arguments") && !answered)
       return stream([think("Reading."), call(0, "read_file", null, '{"path":"package.json"')]);
-    if (answered) return stream([think("Done reading."), say("The package is called clue.")]);
+    if (answered) return stream([think("Done reading."), say("The package is called orbit.")]);
     if (prompt.includes("in parallel"))
       return stream([
         think("Reading both."),

@@ -3,10 +3,10 @@ import { providerName, type ProviderId, type SignIn } from "../core";
 import type { Secret } from "../secrets";
 import { style } from "../ui/ansi";
 
-// `clue login` signs in to Anthropic. With `ant` installed, it runs `ant auth login`, and the SDK
-// reads the profile it saves. Without it, clue asks for an API key and stores it in the OS keychain.
+// `orbit login` signs in to Anthropic. With `ant` installed, it runs `ant auth login`, and the SDK
+// reads the profile it saves. Without it, orbit asks for an API key and stores it in the OS keychain.
 //
-// `clue login <provider>` signs in to a provider's plan in the browser, such as a ChatGPT plan. The
+// `orbit login <provider>` signs in to a provider's plan in the browser, such as a ChatGPT plan. The
 // provider knows the sign-in's protocol. This file opens the page, takes the browser's redirect and
 // saves the tokens.
 
@@ -59,7 +59,7 @@ async function loginAnthropic(saved: Secret) {
     process.exit(await proc.exited);
   }
   if (!process.stdin.isTTY) {
-    console.error("clue login needs a terminal. Set ANTHROPIC_API_KEY instead.");
+    console.error("orbit login needs a terminal. Set ANTHROPIC_API_KEY instead.");
     process.exit(2);
   }
   console.log(`Paste a Claude API key. Create one at ${style.blue("https://platform.claude.com/settings/keys")}`);
@@ -74,7 +74,7 @@ async function loginAnthropic(saved: Secret) {
   if (source !== "saved-key") {
     console.log(
       style.muted(
-        `Note: clue uses ${source === "env" ? "ANTHROPIC_API_KEY from your environment" : "your ant profile"} first, before this key.`,
+        `Note: orbit uses ${source === "env" ? "ANTHROPIC_API_KEY from your environment" : "your ant profile"} first, before this key.`,
       ),
     );
   }
@@ -86,14 +86,14 @@ export async function logout(provider: ProviderId) {
     await plan.secret.remove();
     return console.log(`Removed the ${plan.name} sign-in saved by ${login}.`);
   }
-  if (!key) return console.log(`clue saves nothing for ${providerName(provider)}. Unset ${env} to stop using it.`);
+  if (!key) return console.log(`orbit saves nothing for ${providerName(provider)}. Unset ${env} to stop using it.`);
   await key.remove();
   console.log(`Removed the key saved by ${login}.`);
   if (antInstalled()) console.log(style.muted("To sign out of ant too, run `ant auth logout`."));
 }
 
 const page = (text: string) =>
-  new Response(`<!doctype html><meta charset="utf-8"><title>clue</title><p>${text}</p>`, {
+  new Response(`<!doctype html><meta charset="utf-8"><title>orbit</title><p>${text}</p>`, {
     headers: { "content-type": "text/html; charset=utf-8" },
   });
 
@@ -121,7 +121,7 @@ export function listen(signIn: SignIn, state: () => string, name: string) {
             return page("The sign-in didn't finish. You can close this tab.");
           }
           resolve(url.searchParams.get("code") ?? "");
-          return page(`Signed in to ${name}. You can close this tab and go back to clue.`);
+          return page(`Signed in to ${name}. You can close this tab and go back to orbit.`);
         },
       });
       return { server, redirect: signIn.redirectUri(server.port!), code };
@@ -159,7 +159,7 @@ async function loginPlan(provider: ProviderId) {
     const where = await secret.write(JSON.stringify(tokens));
     console.log(`${style.green("Signed in")} to ${name}. Saved in ${where}.`);
     if (process.env[env])
-      console.log(style.muted(`Note: clue uses ${env} from your environment first, before this sign-in.`));
+      console.log(style.muted(`Note: orbit uses ${env} from your environment first, before this sign-in.`));
   } catch (error) {
     console.error(style.red(`The sign-in failed: ${(error as Error).message}.`));
     process.exitCode = 1;

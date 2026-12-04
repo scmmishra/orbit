@@ -1,4 +1,4 @@
-// Builds clue as one native executable per platform.
+// Builds orbit as one native executable per platform.
 //   bun scripts/build.ts            this machine only
 //   bun scripts/build.ts --all      macOS and Linux, arm64 and x64
 //   bun scripts/build.ts --aot      this machine only, compiled to machine code (Bun canary)
@@ -15,7 +15,7 @@ const PROFILE = join(DIST, "launch.order");
 const ALL = ["bun-darwin-arm64", "bun-darwin-x64", "bun-linux-arm64", "bun-linux-x64"];
 const native = `bun-${process.platform}-${process.arch}`;
 const targets = process.argv.includes("--all") ? ALL : [native];
-// `clue upgrade` refuses anything but a release, so it never replaces a local build.
+// `orbit upgrade` refuses anything but a release, so it never replaces a local build.
 const channel = process.argv.includes("--all") ? "release" : "local";
 
 mkdirSync(DIST, { recursive: true });
@@ -26,7 +26,7 @@ if (process.argv.includes("--aot")) {
     console.error("--aot builds for this machine only.");
     process.exit(1);
   }
-  const outfile = join(DIST, "clue");
+  const outfile = join(DIST, "orbit");
   const proc = Bun.spawnSync(
     [
       process.execPath,
@@ -34,7 +34,7 @@ if (process.argv.includes("--aot")) {
       join(ROOT, "src/main.ts"),
       "--minify",
       `--define=BUILD_CHANNEL=${JSON.stringify(channel)}`,
-      // A project's .env or bunfig.toml must never configure clue itself.
+      // A project's .env or bunfig.toml must never configure orbit itself.
       "--no-compile-autoload-dotenv",
       "--no-compile-autoload-bunfig",
       "--outfile",
@@ -61,7 +61,7 @@ async function build(target: string, outfile: string, bytecodeOrder: string | fa
       outfile,
       bytecodeOrder,
       jitPolicy: 8,
-      // A project's .env or bunfig.toml must never configure clue itself.
+      // A project's .env or bunfig.toml must never configure orbit itself.
       autoloadDotenv: false,
       autoloadBunfig: false,
     },
@@ -72,15 +72,15 @@ async function build(target: string, outfile: string, bytecodeOrder: string | fa
   }
 }
 
-// Records which functions one launch uses, in a PTY, as a user would start clue.
+// Records which functions one launch uses, in a PTY, as a user would start orbit.
 async function recordProfile(binary: string) {
   const terminal = new Bun.Terminal({ cols: 100, rows: 30, data() {} });
   const proc = Bun.spawn([binary], {
     env: {
       ...process.env,
-      CLUE_BENCH_READY: "1",
+      ORBIT_BENCH_READY: "1",
       BUN_BYTECODE_ORDER_OUT: PROFILE,
-      CLUE_HOME: join(DIST, ".profile-home"),
+      ORBIT_HOME: join(DIST, ".profile-home"),
     },
     terminal,
   });
@@ -88,14 +88,14 @@ async function recordProfile(binary: string) {
   terminal.close();
 }
 
-const nativeOut = join(DIST, "clue");
+const nativeOut = join(DIST, "orbit");
 await build(native, nativeOut, false);
 await recordProfile(nativeOut);
 const profile = existsSync(PROFILE) ? PROFILE : false;
 
 for (const target of targets) {
-  // Release builds are named by platform; a local build is just dist/clue.
-  const outfile = targets.length === 1 ? nativeOut : join(DIST, `clue-${target.replace("bun-", "")}`);
+  // Release builds are named by platform; a local build is just dist/orbit.
+  const outfile = targets.length === 1 ? nativeOut : join(DIST, `orbit-${target.replace("bun-", "")}`);
   await build(target, outfile, profile);
   console.log(`built ${outfile}${profile ? " (with launch profile)" : ""}`);
 }

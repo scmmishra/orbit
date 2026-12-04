@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { walk, WALK_CONCURRENCY } from "../src/walk";
 
 function tree(files: string[]) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "clue-walk-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "orbit-walk-")));
   for (const file of files) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), "");

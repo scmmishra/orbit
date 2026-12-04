@@ -134,7 +134,7 @@ async function runScripted(scripts: Event[][]) {
     process.env.ANTHROPIC_BASE_URL = base;
     process.env.ANTHROPIC_API_KEY = key;
   };
-  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-turn-rows-"))), "anthropic");
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "orbit-turn-rows-"))), "anthropic");
   session.ephemeral = true;
   const started: string[] = [];
   const ends: ToolRecord[] = [];

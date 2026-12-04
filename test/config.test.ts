@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { settingsProblems } from "../src/config";
 import { commandIsRoutine } from "../src/core/permissions/permissions";
 
-const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "clue-config-")));
+const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "orbit-config-")));
 
 function setup(settings?: string | object) {
   const home = folder();
@@ -15,11 +15,11 @@ function setup(settings?: string | object) {
   const run = async (args: string[], env: Record<string, string> = {}) => {
     const clean: Record<string, string | undefined> = {
       ...process.env,
-      CLUE_HOME: home,
+      ORBIT_HOME: home,
       ANTHROPIC_API_KEY: "sk-ant-test",
       ...env,
     };
-    for (const name of ["CLUE_MODEL", "CLUE_EFFORT", "CLUE_PERMISSION_MODE", "VISUAL", "EDITOR"])
+    for (const name of ["ORBIT_MODEL", "ORBIT_EFFORT", "ORBIT_PERMISSION_MODE", "VISUAL", "EDITOR"])
       if (!(name in env)) delete clean[name];
     const proc = Bun.spawn(["bun", join(import.meta.dir, "../src/main.ts"), ...args], {
       cwd: folder(),
@@ -92,14 +92,14 @@ test.each([
   expect(settingsProblems(text).join(" ")).toContain(expected);
 });
 
-test("a bad CLUE_PERMISSION_MODE fails like a bad --permission-mode", async () => {
+test("a bad ORBIT_PERMISSION_MODE fails like a bad --permission-mode", async () => {
   const { run } = setup();
   const { stderr, code } = await run(["ask", "hi"], {
-    CLUE_PERMISSION_MODE: "yolo",
+    ORBIT_PERMISSION_MODE: "yolo",
     ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
   });
   expect(code).not.toBe(0);
-  expect(stderr).toContain("CLUE_PERMISSION_MODE must be one of ask, auto, full-access");
+  expect(stderr).toContain("ORBIT_PERMISSION_MODE must be one of ask, auto, full-access");
 });
 
 test("config path prints the settings file", async () => {
@@ -111,14 +111,14 @@ test("config path prints the settings file", async () => {
 
 test("config show says where each value comes from", async () => {
   const { run } = setup({ effort: "high" });
-  const { stdout, code } = await run(["config", "show"], { CLUE_MODEL: "claude-sonnet-5-5" });
+  const { stdout, code } = await run(["config", "show"], { ORBIT_MODEL: "claude-sonnet-5-5" });
   expect(code).toBe(0);
   const row = (key: string) =>
     stdout
       .split("\n")
       .find((line) => line.startsWith(`${key} `))
       ?.split(/\s{2,}/);
-  expect(row("model")).toEqual(["model", "claude-sonnet-5-5", "CLUE_MODEL"]);
+  expect(row("model")).toEqual(["model", "claude-sonnet-5-5", "ORBIT_MODEL"]);
   expect(row("effort")).toEqual(["effort", "high", "settings.json"]);
   expect(row("permission_mode")).toEqual(["permission_mode", "auto", "default"]);
   expect(row("bell")).toEqual(["bell", "true", "default"]);
@@ -137,7 +137,7 @@ test("config show --json gives scripts the same data", async () => {
 
 test("a value the environment overrides with something invalid isn't credited to it", async () => {
   const { run } = setup();
-  const { stdout } = await run(["config", "show", "--json"], { CLUE_EFFORT: "bogus" });
+  const { stdout } = await run(["config", "show", "--json"], { ORBIT_EFFORT: "bogus" });
   expect(JSON.parse(stdout).settings.effort).toEqual({ value: "medium", source: "default" });
 });
 
@@ -167,7 +167,7 @@ test.each([
   [["config", "set", "effort", "hihg"], "effort must be one of"],
   [["config", "set", "bell", "maybe"], "bell must be true or false"],
   [["config", "set", "modle", "x"], "modle isn't a setting"],
-  [["config", "set", "permission", "x"], "Use clue config edit"],
+  [["config", "set", "permission", "x"], "Use orbit config edit"],
   [["config", "set", "constructor", "x"], "constructor isn't a setting"],
   [["config", "set", "effort"], "Usage:"],
   [["config", "set"], "Usage:"],
@@ -183,7 +183,7 @@ test("config set won't overwrite a file it can't read", async () => {
   const { run, file } = setup("{ nope");
   const { stderr, code } = await run(["config", "set", "bell", "false"]);
   expect(code).toBe(2);
-  expect(stderr).toContain("Fix it with clue config edit");
+  expect(stderr).toContain("Fix it with orbit config edit");
   expect(readFileSync(file, "utf8")).toBe("{ nope");
 });
 
@@ -234,7 +234,7 @@ test("config edit says so when the editor can't start", async () => {
 test.each([[["config"]], [["config", "nope"]]])("%j prints the usage", async (args) => {
   const { stderr, code } = await setup().run(args);
   expect(code).toBe(2);
-  expect(stderr).toContain("clue config show");
+  expect(stderr).toContain("orbit config show");
 });
 
 test("the config command takes its own flags", async () => {
@@ -243,14 +243,14 @@ test("the config command takes its own flags", async () => {
   expect(() => JSON.parse(stdout)).not.toThrow();
 });
 
-test("clue ask warns about broken settings on stderr, and keeps stdout clean", async () => {
+test("orbit ask warns about broken settings on stderr, and keeps stdout clean", async () => {
   const { run } = setup("{ nope");
   const { stderr } = await run(["ask", "--json", "hi"], { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" });
   expect(stderr).toContain("isn't valid JSON");
 });
 
 test("a shell command that changes settings is never routine", () => {
-  expect(commandIsRoutine("clue config set permission_mode full-access")).toBe(false);
+  expect(commandIsRoutine("orbit config set permission_mode full-access")).toBe(false);
 });
 
 test("config unset removes a setting and keeps the others", async () => {
@@ -307,6 +307,6 @@ test("config unset won't overwrite a file it can't read", async () => {
   const { run, file } = setup("{ nope");
   const { stderr, code } = await run(["config", "unset", "bell"]);
   expect(code).toBe(2);
-  expect(stderr).toContain("Fix it with clue config edit");
+  expect(stderr).toContain("Fix it with orbit config edit");
   expect(readFileSync(file, "utf8")).toBe("{ nope");
 });

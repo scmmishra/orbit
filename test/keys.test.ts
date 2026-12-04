@@ -99,7 +99,7 @@ test("the keys that were already understood are unchanged", () => {
   expect(one("\x1b[1;5C")).toEqual({ name: "right", meta: true });
 });
 
-test("clue asks for both key reports, and turns them back off", () => {
+test("orbit asks for both key reports, and turns them back off", () => {
   expect(keyModes(false)).toEqual({
     on: term.kittyKeysOn + term.modifyKeysOn,
     off: term.kittyKeysOff + term.modifyKeysOff,
@@ -110,7 +110,7 @@ test("clue asks for both key reports, and turns them back off", () => {
   expect(term.modifyKeysOff).toBe("\x1b[>4;0m");
 });
 
-test("inside tmux, clue leaves the kitty protocol alone", () => {
+test("inside tmux, orbit leaves the kitty protocol alone", () => {
   expect(keyModes(true)).toEqual({ on: term.modifyKeysOn, off: term.modifyKeysOff });
 });
 

@@ -81,7 +81,7 @@ export class Screen {
     else this.flush();
   }
 
-  // Reports clue's state to the terminal. It moves nothing on screen, so it needs no redraw.
+  // Reports orbit's state to the terminal. It moves nothing on screen, so it needs no redraw.
   status(status: ProgramStatus, unattendedMs = 0) {
     this.out.write(statusReport(status) + (this.bell && shouldRing(status, unattendedMs) ? "\x07" : ""));
   }
@@ -335,7 +335,7 @@ export class Keyboard {
     process.stdin.setRawMode(true);
     process.stdin.setEncoding("utf8");
     process.stdout.write(term.bracketedPasteOn + this.modes.on);
-    // These modes outlive clue, so any way out has to turn them off.
+    // These modes outlive orbit, so any way out has to turn them off.
     process.once("exit", () => this.stop());
     process.stdin.on("data", (data: string) => {
       clearTimeout(this.pendingTimer);

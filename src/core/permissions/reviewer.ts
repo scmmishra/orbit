@@ -61,7 +61,7 @@ function resultText(content: ToolResultBlock["content"]) {
   return content.map((block) => (block.type === "text" ? block.text : `[${block.type}]`)).join("\n");
 }
 
-// Text blocks that start with < are clue's own, such as the <context> block, not the user's words.
+// Text blocks that start with < are orbit's own, such as the <context> block, not the user's words.
 export function reviewContext(messages: readonly Message[], prompt: string): ReviewContext {
   const requests: string[] = [];
   const calls = new Map<string, RecentCall>();

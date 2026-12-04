@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { CLUE_HOME, paths } from "./config";
+import { ORBIT_HOME, paths } from "./config";
 import {
   providerName,
   providerSignIn,
@@ -13,31 +13,31 @@ import {
 } from "./core";
 import { storedSecret, type Secret } from "./secrets";
 
-// What the host knows of each provider's credentials: where they come from, in the order clue
+// What the host knows of each provider's credentials: where they come from, in the order orbit
 // checks them, and how the user sets them up.
 //
 // Anthropic:
 // 1. ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN in the environment.
 // 2. A profile saved by `ant auth login`, which the SDK reads by itself.
-// 3. A key saved by `clue login`.
+// 3. A key saved by `orbit login`.
 //
 // OpenAI:
 // 1. OPENAI_API_KEY in the environment, which the provider reads.
-// 2. A ChatGPT sign-in saved by `clue login openai`. clue refreshes its token before it expires.
+// 2. A ChatGPT sign-in saved by `orbit login openai`. orbit refreshes its token before it expires.
 //
 // Google:
 // 1. GEMINI_API_KEY in the environment.
-// 2. A Google AI plan sign-in saved by `clue login google`. It needs an OAuth client that Google
-//    approved for its plan scope. clue has none of its own yet, so the sign-in exists only when
-//    CLUE_GOOGLE_CLIENT_ID and CLUE_GOOGLE_CLIENT_SECRET name one.
+// 2. A Google AI plan sign-in saved by `orbit login google`. It needs an OAuth client that Google
+//    approved for its plan scope. orbit has none of its own yet, so the sign-in exists only when
+//    ORBIT_GOOGLE_CLIENT_ID and ORBIT_GOOGLE_CLIENT_SECRET name one.
 //
-// clue saves keys and sign-ins in the OS keychain, else in a private file under its home.
+// orbit saves keys and sign-ins in the OS keychain, else in a private file under its home.
 
 // Where a provider's credential comes from.
 // - env: the provider's variable in the environment.
 // - ant-profile: a profile `ant auth login` saved.
-// - saved-key: a key `clue login` saved.
-// - plan: a sign-in to the provider's plan, saved by `clue login <provider>`.
+// - saved-key: a key `orbit login` saved.
+// - plan: a sign-in to the provider's plan, saved by `orbit login <provider>`.
 export type AuthSource = "env" | "ant-profile" | "saved-key" | "plan" | "none";
 
 // A sign-in to a provider's own plan. The provider knows its protocol. The host keeps its tokens.
@@ -50,7 +50,7 @@ type Plan = {
   signIn(): Promise<SignIn>;
 };
 
-// A provider has a plan sign-in, a key that `clue login` saves, or only its variable.
+// A provider has a plan sign-in, a key that `orbit login` saves, or only its variable.
 type HostProvider = {
   // The variable that holds the provider's API key.
   env: string;
@@ -80,7 +80,7 @@ export class MissingCredentials extends Error {
 const REFRESH_MARGIN_MS = 5 * 60_000;
 
 // A plan sign-in's tokens, kept in `secret` as JSON. They stay in memory once read, and are read
-// again before a refresh, since another clue may have refreshed them already. A refresh token
+// again before a refresh, since another orbit may have refreshed them already. A refresh token
 // works once, so one refresh at a time runs in this process.
 export class PlanTokens {
   private tokens: SignInTokens | null = null;
@@ -120,7 +120,7 @@ export class PlanTokens {
     try {
       next = await (await this.signIn()).refresh(saved);
     } catch (error) {
-      // Another clue may have spent the same refresh token a moment before, and saved new tokens.
+      // Another orbit may have spent the same refresh token a moment before, and saved new tokens.
       const after = await this.read();
       if (after && after.refresh !== saved.refresh && this.fresh(after)) return after;
       const { plan, login } = HOSTS[this.provider];
@@ -135,15 +135,15 @@ export class PlanTokens {
 
 // A plan whose tokens are kept under `secretName`, in the keychain or in a file of that name.
 function plan(provider: ProviderId, name: string, secretName: string, client?: OAuthClient): Plan {
-  const secret = storedSecret(secretName, join(CLUE_HOME, `${secretName}.json`));
+  const secret = storedSecret(secretName, join(ORBIT_HOME, `${secretName}.json`));
   const signIn = () => providerSignIn(provider, client)!;
   return { name, secret, signIn, tokens: new PlanTokens(provider, secret, signIn) };
 }
 
 // The OAuth client for Google's plan sign-in, read when asked, so a test may set it.
 function googleClient(): OAuthClient | null {
-  const id = process.env.CLUE_GOOGLE_CLIENT_ID;
-  const secret = process.env.CLUE_GOOGLE_CLIENT_SECRET;
+  const id = process.env.ORBIT_GOOGLE_CLIENT_ID;
+  const secret = process.env.ORBIT_GOOGLE_CLIENT_SECRET;
   return id && secret ? { id, secret } : null;
 }
 
@@ -193,7 +193,7 @@ async function anthropicCredential(): Promise<Credential> {
 }
 
 // Anthropic's credential is found once per process. A failed search is forgotten, so a later
-// `clue login` takes effect.
+// `orbit login` takes effect.
 let anthropicFound: Promise<Credential> | null = null;
 function anthropicOnce() {
   if (anthropicFound) return anthropicFound;
@@ -206,14 +206,14 @@ function anthropicOnce() {
 export const HOSTS: Record<ProviderId, HostProvider> = {
   anthropic: {
     env: "ANTHROPIC_API_KEY",
-    login: "clue login",
+    login: "orbit login",
     key: anthropicKey,
     source: anthropicSource,
     credential: anthropicOnce,
   },
   openai: {
     env: "OPENAI_API_KEY",
-    login: "clue login openai",
+    login: "orbit login openai",
     plan: plan("openai", "ChatGPT", "openai-chatgpt"),
     source: async () => (process.env.OPENAI_API_KEY ? "env" : (await signedIn("openai")) ? "plan" : "none"),
     // An API key goes to OPENAI_BASE_URL when it is set. A ChatGPT token goes only to ChatGPT.
@@ -226,7 +226,7 @@ export const HOSTS: Record<ProviderId, HostProvider> = {
   google: {
     env: "GEMINI_API_KEY",
     get login() {
-      return googleClient() ? "clue login google" : undefined;
+      return googleClient() ? "orbit login google" : undefined;
     },
     get plan() {
       return googlePlanOf(googleClient());
@@ -249,7 +249,7 @@ export const HOSTS: Record<ProviderId, HostProvider> = {
   },
 };
 
-// The credential clue gives the core for a provider.
+// The credential orbit gives the core for a provider.
 export const credential = (provider: ProviderId) => HOSTS[provider].credential();
 
 export const antInstalled = () => Bun.which("ant") !== null;

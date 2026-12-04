@@ -2,7 +2,7 @@ import type { Effort } from "../settings";
 import type { Credential, Message, ServerTool, Spend, StreamEvent, ToolDefinition } from "./types";
 
 // What a model provider implements. A provider owns everything about its API: how a request is
-// built and sent, how its replies, usage and errors map to clue's types, its models and prices,
+// built and sent, how its replies, usage and errors map to orbit's types, its models and prices,
 // and its own features, such as server tools or prompt caching.
 
 // What each kind of token costs, in dollars per million tokens.

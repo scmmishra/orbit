@@ -161,7 +161,7 @@ function streamText(text: string, index: number) {
   ];
 }
 
-// Requests for a summary, which clue sends to compact a conversation, and how they stop.
+// Requests for a summary, which orbit sends to compact a conversation, and how they stop.
 export const compactions: Body[] = [];
 export const compactionStop = { value: "end_turn" };
 
@@ -309,7 +309,7 @@ export function startMockApi(port = 0, delay = DELAY) {
           wantsPush
             ? { command: promptText.includes("push slowly") ? "sleep 26.5" : "deploy-preview --dry-run" }
             : wantsWrite
-              ? { path: "note.txt", content: "from clue" }
+              ? { path: "note.txt", content: "from orbit" }
               : wantsSubagent
                 ? {
                     task: "the child task",
@@ -367,7 +367,7 @@ export function startMockApi(port = 0, delay = DELAY) {
           { status: 400 },
         );
       const answer =
-        "## Done\n\nThe package is called **clue**. It uses:\n\n- `@anthropic-ai/sdk`\n- `@modelcontextprotocol/sdk`\n\n| Field | Value |\n|---|---|\n| name | clue |\n| version | 0.1.0 |\n";
+        "## Done\n\nThe package is called **orbit**. It uses:\n\n- `@anthropic-ai/sdk`\n- `@modelcontextprotocol/sdk`\n\n| Field | Value |\n|---|---|\n| name | orbit |\n| version | 0.1.0 |\n";
       return sse(
         [
           { type: "message_start", message: message([], "") },

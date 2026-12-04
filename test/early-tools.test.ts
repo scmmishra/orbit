@@ -49,7 +49,7 @@ let restore = () => {};
 afterEach(() => restore());
 
 function project() {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-early-")));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orbit-early-")));
   for (const name of ["a.ts", "b.ts", "c.ts"]) writeFileSync(join(cwd, name), `export const ${name[0]} = 1;\n`);
   mkdirSync(join(cwd, "sub"));
   writeFileSync(join(cwd, "sub", "AGENTS.md"), "Use tabs in sub.\n");

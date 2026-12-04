@@ -111,7 +111,7 @@ test("the input has the same blue bar", () => {
 });
 
 test("the header is one grey", () => {
-  expect(header()).toBe(style.muted(`clue ${VERSION}${dot}/help for commands`));
+  expect(header()).toBe(style.muted(`orbit ${VERSION}${dot}/help for commands`));
 });
 
 test("a finished tool run has a blue dot, and grey branches, labels and notes", () => {

@@ -1,4 +1,4 @@
-// Compares two clue builds on the same machine, for CI. A shared runner is too slow and too noisy
+// Compares two orbit builds on the same machine, for CI. A shared runner is too slow and too noisy
 // for absolute budgets, but it slows both builds alike, so the ratio between them holds.
 //   bun benchmarks/compare.ts --base <binary> --head <binary> [--rounds 8] [--runs 10] [--out results.json]
 // The builds take turns, in a different order each round. A wait counts as a regression only when
@@ -29,8 +29,8 @@ const ROUNDS = Number(flag("rounds", "8"));
 const RUNS = Number(flag("runs", "10"));
 const out = process.argv.includes("--out") ? resolve(flag("out")) : null;
 
-// Both builds read the same clue home and the same seeded session.
-const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-compare-")));
+// Both builds read the same orbit home and the same seeded session.
+const home = realpathSync(mkdtempSync(join(tmpdir(), "orbit-compare-")));
 const project = join(home, "project");
 mkdirSync(project, { recursive: true });
 seedSession(benchCore(home), project, 120);
@@ -38,17 +38,17 @@ seedSession(benchCore(home), project, 120);
 const server = startMockApi();
 const env = {
   ...process.env,
-  CLUE_HOME: home,
+  ORBIT_HOME: home,
   ANTHROPIC_BASE_URL: server.url.origin,
   ANTHROPIC_API_KEY: "sk-ant-bench",
 };
 
-// The time clue reports to its ready prompt, run in a pseudo-terminal the way a person starts it.
+// The time orbit reports to its ready prompt, run in a pseudo-terminal the way a person starts it.
 async function readyMs(command: string[]) {
   let output = "";
   const decoder = new TextDecoder();
   const terminal = new Bun.Terminal({ cols: 120, rows: 40, data: (_t, data) => (output += decoder.decode(data)) });
-  const proc = Bun.spawn(command, { cwd: project, env: { ...env, CLUE_BENCH_READY: "1" }, terminal });
+  const proc = Bun.spawn(command, { cwd: project, env: { ...env, ORBIT_BENCH_READY: "1" }, terminal });
   const code = await proc.exited;
   // On Linux the output can land just after the process exits, so wait for it before closing the PTY.
   const ready = /ready ([\d.]+)ms/;
@@ -62,7 +62,7 @@ async function readyMs(command: string[]) {
   return Number(match[1]);
 }
 
-// clue's own time from sending the prompt to the first streamed token, against the local stand-in API.
+// orbit's own time from sending the prompt to the first streamed token, against the local stand-in API.
 async function firstTokenMs(binary: string) {
   const proc = Bun.spawn([binary, "ask", "--json", "what is this package?"], {
     cwd: project,
@@ -80,7 +80,7 @@ async function firstTokenMs(binary: string) {
 const WAITS = {
   "Start to ready prompt": (binary: string) => readyMs([binary]),
   "Resume a 120-prompt session": (binary: string) => readyMs([binary, "-c"]),
-  "First token, clue's own time": firstTokenMs,
+  "First token, orbit's own time": firstTokenMs,
 };
 type Wait = keyof typeof WAITS;
 type Build = keyof typeof builds;

@@ -9,12 +9,12 @@ import {
   type Session,
   type Usage,
 } from "../core";
-import type { ClueSettings } from "../config";
+import type { OrbitSettings } from "../config";
 import { describeError } from "../errors";
 
 // One request without the interactive shell. The answer goes to stdout;
 // progress and diagnostics go to stderr. Exits nonzero when the request fails.
-export async function runAsk(core: Core, prompt: string, settings: ClueSettings, session: Session, json: boolean) {
+export async function runAsk(core: Core, prompt: string, settings: OrbitSettings, session: Session, json: boolean) {
   // Load the provider, its client and the credential while the rest starts.
   void core
     .provider(session.provider)
@@ -23,7 +23,7 @@ export async function runAsk(core: Core, prompt: string, settings: ClueSettings,
   const mcp = new McpManager(core, session.cwd);
   mcp.startAll();
   const progress = (text: string) => {
-    if (process.stderr.isTTY || process.env.CLUE_PROGRESS) process.stderr.write(`${text}\n`);
+    if (process.stderr.isTTY || process.env.ORBIT_PROGRESS) process.stderr.write(`${text}\n`);
   };
   let answer = "";
   let current = "";
@@ -85,7 +85,7 @@ export async function runAsk(core: Core, prompt: string, settings: ClueSettings,
   } catch (error) {
     const message = describeError(error, session.provider);
     if (json) process.stdout.write(`${JSON.stringify({ error: message, session_id: session.id })}\n`);
-    else process.stderr.write(`clue: ${message}\n`);
+    else process.stderr.write(`orbit: ${message}\n`);
     code = 1;
   }
   await core.processes.stopAll();

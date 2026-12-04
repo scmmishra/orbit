@@ -7,7 +7,7 @@ import { McpManager } from "../src/core/mcp/manager";
 import { testCore } from "./core";
 
 const project = (servers: Record<string, object>) => {
-  const cwd = mkdtempSync(join(tmpdir(), "clue-mcp-approval-"));
+  const cwd = mkdtempSync(join(tmpdir(), "orbit-mcp-approval-"));
   writeFileSync(join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: servers }));
   return cwd;
 };

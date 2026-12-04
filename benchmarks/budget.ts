@@ -1,4 +1,4 @@
-// The longest clue may take, in milliseconds, from process start to a ready prompt.
+// The longest orbit may take, in milliseconds, from process start to a ready prompt.
 // Compared with the p90 inside the process, so one slow run doesn't fail the check.
 // `bun run bench:check` enforces them locally. CI machines are too slow for these limits.
 export const BUDGETS_MS = { launch: 10, resume: 15 };

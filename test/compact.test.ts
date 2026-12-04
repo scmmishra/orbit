@@ -22,7 +22,7 @@ const record = (kept = 0, at = 5000): CompactionRecord => ({
   model: "claude-opus-5-5",
   at,
 });
-const session = () => Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-compact-"))), "anthropic");
+const session = () => Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "orbit-compact-"))), "anthropic");
 const summaryMessage = (summary = "Summary."): Message => ({
   role: "user",
   content: [{ type: "text", text: summaryText(summary) }],
@@ -40,7 +40,7 @@ const result = (id: string, text = "contents"): Message => ({
 // Text of about this many tokens.
 const tokens = (count: number) => "x".repeat(count * 4);
 
-test("requests leave compaction to clue", () => {
+test("requests leave compaction to orbit", () => {
   const request = provider.buildRequest(options([{ role: "user", content: "hi" }])) as any;
   expect(request.context_management).toBeUndefined();
   expect(request.compaction).toBeUndefined();
@@ -48,7 +48,7 @@ test("requests leave compaction to clue", () => {
   expect(request.fallbacks).toBe("default");
 });
 
-test("clue compacts at 80% of the window left after the longest reply", () => {
+test("orbit compacts at 80% of the window left after the longest reply", () => {
   expect(compactAt("claude-opus-5-5")).toBe(748_800);
   expect(compactAt("claude-sonnet-5-5")).toBe(748_800);
   // A pair compacts where its executor does.
@@ -108,7 +108,7 @@ test("a later compaction folds the earlier summary into its own", () => {
   expect(current.messages).toEqual([summaryMessage(), { role: "user", content: "second" }]);
 });
 
-// A session file as clue wrote it before it had its own message types: Anthropic API messages.
+// A session file as orbit wrote it before it had its own message types: Anthropic API messages.
 function oldSession(...records: object[]) {
   const current = session();
   const header = { t: "session", id: current.id, cwd: current.cwd, created: 1, version: "0.16.2" };

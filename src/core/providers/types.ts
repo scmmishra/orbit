@@ -1,8 +1,8 @@
-// clue's own types for what passes between the core and a model provider. The loop, sessions,
+// orbit's own types for what passes between the core and a model provider. The loop, sessions,
 // compaction and tools use only these. Each provider maps them to and from its API.
 
 // Messages. Each block may carry `native`: what only the session's provider reads, such as a
-// thinking block's signature, or a field of its API that clue has no name for. A provider gets
+// thinking block's signature, or a field of its API that orbit has no name for. A provider gets
 // back every block it made with `native` as it was, so it can send the block back unchanged.
 
 export type TextBlock = { type: "text"; text: string; native?: unknown };
@@ -10,7 +10,7 @@ export type TextBlock = { type: "text"; text: string; native?: unknown };
 export type ThinkingBlock = { type: "thinking"; text: string; native?: unknown };
 // An image, base64 encoded.
 export type ImageBlock = { type: "image"; mediaType: string; data: string; native?: unknown };
-// A call of one of clue's tools. Calls in one reply may run in parallel.
+// A call of one of orbit's tools. Calls in one reply may run in parallel.
 export type ToolCallBlock = { type: "tool_call"; id: string; name: string; input: unknown; native?: unknown };
 // The tools a provider may run itself. A provider maps its own tools to these names, and keeps any
 // other in an opaque block.
@@ -78,7 +78,7 @@ export type Usage = {
 // without known prices.
 export type Spend = { usage: Usage; cost: number | null };
 
-// Why a reply ended. A turn record stores the reason its last reply gave, and `clue ask --json`
+// Why a reply ended. A turn record stores the reason its last reply gave, and `orbit ask --json`
 // prints it, so the names stay as they were.
 // - end_turn: the model finished.
 // - tool_use: the model waits for the results of its tool calls.
@@ -116,7 +116,7 @@ export type StreamEvent =
   | ({ type: "usage" } & Spend)
   | { type: "done"; reply: Reply };
 
-// The parts of a failed model call that clue acts on.
+// The parts of a failed model call that orbit acts on.
 // - aborted: the caller's signal stopped it.
 // - broken_tool_input: a tool input arrived as JSON that doesn't parse. Asking again may work.
 // - auth: the provider refused the credential.

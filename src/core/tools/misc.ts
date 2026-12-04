@@ -81,7 +81,7 @@ export const askUser: Tool<{
   async run(input, context) {
     if (!context.interactive)
       return {
-        content: "No one can answer: clue is running non-interactively. Decide yourself and say what you assumed.",
+        content: "No one can answer: orbit is running non-interactively. Decide yourself and say what you assumed.",
         isError: true,
       };
     const answer = await context.ask({
@@ -101,7 +101,7 @@ const modelList = (provider: ProviderId) => subagentModels(provider).map(modelLa
 // The family of the provider's fast model, such as haiku, which suits a simple search.
 const fastFamily = (provider: ProviderId) => modelLabel(PROVIDERS[provider].quickModel).split(" ")[0];
 
-// The model id for a subagent's `model` field, or null when clue can't run a subagent on it.
+// The model id for a subagent's `model` field, or null when orbit can't run a subagent on it.
 export function subagentModel(name: string, provider: ProviderId) {
   const id = resolveModel(name);
   return subagentModels(provider).includes(id) ? id : null;

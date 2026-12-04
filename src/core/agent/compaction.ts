@@ -1,6 +1,6 @@
 import type { AssistantBlock, Message, UserBlock } from "../providers/types";
 
-// clue compacts a conversation itself. A summary replaces the older messages, and the latest ones
+// orbit compacts a conversation itself. A summary replaces the older messages, and the latest ones
 // stay word for word, so Claude still has the exact state of the work it was doing.
 
 // About how much of the latest conversation a compaction keeps, in tokens.

@@ -5,23 +5,23 @@ import { checkSetting, isSetting, loadSettings, paths, settingsProblems } from "
 import { isObject, readJson, type JsonObject } from "../core";
 
 const USAGE = `Usage:
-  clue config show [--json]         the settings in use, and where each comes from
-  clue config path                  the path of settings.json
-  clue config edit [editor]         open settings.json, then check it
-  clue config set <key> <value>     change one setting
-  clue config unset <key>           go back to the default`;
+  orbit config show [--json]        the settings in use, and where each comes from
+  orbit config path                 the path of settings.json
+  orbit config edit [editor]        open settings.json, then check it
+  orbit config set <key> <value>    change one setting
+  orbit config unset <key>          go back to the default`;
 
 const SHOWN = ["model", "effort", "permission_mode", "bell", "permission"];
 const ENV: Record<string, string> = {
-  model: "CLUE_MODEL",
-  effort: "CLUE_EFFORT",
-  permission_mode: "CLUE_PERMISSION_MODE",
+  model: "ORBIT_MODEL",
+  effort: "ORBIT_EFFORT",
+  permission_mode: "ORBIT_PERMISSION_MODE",
 };
 // `set` handles single values. permission holds nested rules, which order and shape matter for.
 const EDIT_ONLY = new Set(["permission"]);
 
 function stop(message: string, code = 2): never {
-  process.stderr.write(`clue: ${message}\n`);
+  process.stderr.write(`orbit: ${message}\n`);
   process.exit(code);
 }
 
@@ -53,7 +53,7 @@ function show(json: boolean) {
   const valueWidth = Math.max(...rows.map(({ key, value }) => displayed(key, value).length));
   for (const { key, value, source } of rows)
     console.log(`${key.padEnd(keyWidth)}  ${displayed(key, value).padEnd(valueWidth)}  ${source}`);
-  for (const problem of problems) process.stderr.write(`clue: ${problem}\n`);
+  for (const problem of problems) process.stderr.write(`orbit: ${problem}\n`);
 }
 
 const fileProblems = () => (existsSync(paths.settings) ? settingsProblems(readFileSync(paths.settings, "utf8")) : []);
@@ -65,9 +65,9 @@ function readForWriting(): JsonObject {
   try {
     parsed = JSON.parse(readFileSync(paths.settings, "utf8"));
   } catch {
-    stop("settings.json isn't valid JSON. Fix it with clue config edit.");
+    stop("settings.json isn't valid JSON. Fix it with orbit config edit.");
   }
-  return isObject(parsed) ? parsed : stop("settings.json isn't a JSON object. Fix it with clue config edit.");
+  return isObject(parsed) ? parsed : stop("settings.json isn't a JSON object. Fix it with orbit config edit.");
 }
 
 function write(settings: object) {
@@ -78,9 +78,9 @@ function write(settings: object) {
 }
 
 function set(args: string[]) {
-  if (args.length !== 2) stop(`Usage: clue config set <key> <value>`);
+  if (args.length !== 2) stop(`Usage: orbit config set <key> <value>`);
   const [key, text] = args;
-  if (EDIT_ONLY.has(key)) stop(`${key} holds nested settings. Use clue config edit.`);
+  if (EDIT_ONLY.has(key)) stop(`${key} holds nested settings. Use orbit config edit.`);
   const value = key === "bell" && (text === "true" || text === "false") ? text === "true" : text;
   const problem = checkSetting(key, value);
   if (problem) stop(problem);
@@ -91,7 +91,7 @@ function set(args: string[]) {
 }
 
 function unset(args: string[]) {
-  if (args.length !== 1) stop("Usage: clue config unset <key>");
+  if (args.length !== 1) stop("Usage: orbit config unset <key>");
   const [key] = args;
   if (!isSetting(key)) stop(`${key} isn't a setting`);
   const settings = readForWriting();
@@ -110,7 +110,7 @@ async function edit(chosen?: string) {
   if (code === null) stop(`Could not open ${editor}.`, 1);
   if (code !== 0) stop(`${editor} exited with status ${code}.`, 1);
   const problems = fileProblems();
-  if (problems.length) stop(problems.join("\nclue: "), 1);
+  if (problems.length) stop(problems.join("\norbit: "), 1);
 }
 
 export async function runConfig(args: string[]) {

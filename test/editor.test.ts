@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { CLUE_HOME, paths } from "../src/config";
+import { ORBIT_HOME, paths } from "../src/config";
 import { Session } from "../src/core/sessions/session";
 import { Editor, splitRows } from "../src/ui/editor";
 import { sessionEntries } from "../src/ui/replay";
@@ -117,7 +117,7 @@ test("tool results are still not prompts", () => {
 });
 
 test.each([
-  ["plain text", "hello world from clue", 8],
+  ["plain text", "hello world from orbit", 8],
   ["an exact multiple", "abcdefgh", 4],
   ["wide characters", "日本語のテキストです", 6],
   ["wide characters at an odd width", "日本語のテキストです", 5],
@@ -146,7 +146,7 @@ test("an emoji isn't split across rows", () => {
 });
 
 function withHistory(text: string, check: (editor: Editor) => void) {
-  mkdirSync(CLUE_HOME, { recursive: true });
+  mkdirSync(ORBIT_HOME, { recursive: true });
   writeFileSync(paths.history, text);
   try {
     check(new Editor([]));

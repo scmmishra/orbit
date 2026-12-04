@@ -8,8 +8,8 @@ import type { TurnRecord } from "../src/core/sessions/session";
 import { testCore } from "./core";
 
 const MINUTE = 60_000;
-const here = realpathSync(mkdtempSync(join(tmpdir(), "clue-usage-here-")));
-const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), "clue-usage-elsewhere-")));
+const here = realpathSync(mkdtempSync(join(tmpdir(), "orbit-usage-here-")));
+const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), "orbit-usage-elsewhere-")));
 
 const turn = (overrides: Partial<TurnRecord> = {}): TurnRecord => ({
   prompt: "fix the bug",
@@ -24,7 +24,7 @@ const turn = (overrides: Partial<TurnRecord> = {}): TurnRecord => ({
   ...overrides,
 });
 
-// Writes a session file the way clue does: one JSON record per line.
+// Writes a session file the way orbit does: one JSON record per line.
 function writeSession(cwd: string, id: string, records: object[]) {
   const dir = join(testCore.paths.sessions, projectKey(cwd));
   mkdirSync(dir, { recursive: true });
@@ -156,7 +156,7 @@ test("a duration is hours, days or weeks", () => {
   expect(parseDuration("1y")).toBeNull();
 });
 
-test("clue usage prints the report without color codes when piped", async () => {
+test("orbit usage prints the report without color codes when piped", async () => {
   writeSession(here, "j", [{ t: "turn", turn: turn() }]);
   const child = Bun.spawn(["bun", join(import.meta.dir, "../src/main.ts"), "usage"], {
     env: { ...process.env },

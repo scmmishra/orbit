@@ -4,7 +4,7 @@ import { CLAUDE_MODELS } from "./models";
 
 type ApiTool = Anthropic.Beta.Messages.BetaToolUnion;
 
-// clue's tools as the API takes them, then the API's own server tools: web search and web fetch.
+// orbit's tools as the API takes them, then the API's own server tools: web search and web fetch.
 export function apiTools(tools: ToolDefinition[], model: string): ApiTool[] {
   const client: ApiTool[] = tools.map((tool) => ({
     name: tool.name,

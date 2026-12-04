@@ -33,9 +33,9 @@ export const PAIR_EFFORTS = ["medium", "high", "xhigh", "max"] as const;
 export const pairEffort = <E extends string>(model: string, effort: E): E | "medium" =>
   advisorOf(model) && effort === "low" ? "medium" : effort;
 
-// The longest reply clue asks for. A request keeps room for it, so it isn't part of the usable window.
+// The longest reply orbit asks for. A request keeps room for it, so it isn't part of the usable window.
 export const MAX_OUTPUT_TOKENS = 64_000;
-// For a model clue doesn't know: where clue compacts, the Anthropic API's old default.
+// For a model orbit doesn't know: where orbit compacts, the Anthropic API's old default.
 export const DEFAULT_COMPACT_AT = 150_000;
 
 // Where a conversation compacts on this model: 80% of the window left after the longest reply,

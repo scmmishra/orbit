@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { buildContext, prefetchGitStatus } from "../src/core/agent/context";
 
 function repo() {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "clue-context-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "orbit-context-")));
   Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: dir });
   return dir;
 }
@@ -27,5 +27,5 @@ test("a stale prefetched git status is ignored, and git status runs again", asyn
 });
 
 test("prefetching outside a repository starts nothing", () => {
-  expect(prefetchGitStatus(realpathSync(mkdtempSync(join(tmpdir(), "clue-context-"))))).toBeNull();
+  expect(prefetchGitStatus(realpathSync(mkdtempSync(join(tmpdir(), "orbit-context-"))))).toBeNull();
 });

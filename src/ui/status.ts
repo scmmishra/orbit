@@ -1,6 +1,6 @@
 import type { TurnRecord } from "../core";
 
-// Program Status Protocol (OSC 7501): tells the terminal whether clue is idle,
+// Program Status Protocol (OSC 7501): tells the terminal whether orbit is idle,
 // working, waiting on the user, finished or failed. Terminals that don't know the
 // sequence ignore it. https://www.superlogical.com/rex/docs/build/program-status
 
@@ -26,7 +26,7 @@ export function shouldRing(status: ProgramStatus, unattendedMs: number) {
 
 // Each report replaces the terminal's record, so every report repeats `app`.
 export function statusReport(status: ProgramStatus) {
-  return `\x1b]7501;${status === "clear" ? "state=clear" : `${FIELDS[status]}:app=clue`}\x1b\\`;
+  return `\x1b]7501;${status === "clear" ? "state=clear" : `${FIELDS[status]}:app=orbit`}\x1b\\`;
 }
 
 // null is a turn that ended in an error, with no record. The protocol reports an interrupt as idle.

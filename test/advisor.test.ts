@@ -176,7 +176,7 @@ test("web searches count once, from the top level", () => {
   expect(responseCost("claude-opus-5-5", usage)).toBeCloseTo(0.01);
 });
 
-test("an iteration whose model clue doesn't know leaves the cost unknown", () => {
+test("an iteration whose model orbit doesn't know leaves the cost unknown", () => {
   const unknown = { iterations: [{ type: "advisor_message", model: "claude-unknown", input_tokens: 1 }] };
   expect(responseCost(PAIR, unknown)).toBeNull();
 });
@@ -243,7 +243,7 @@ beforeAll(() => {
 afterAll(() => server.stop(true));
 
 async function advisorTurn(prompt: string, mode = "") {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-advisor-")));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orbit-advisor-")));
   const proc = Bun.spawn(["bun", join(import.meta.dir, "agent-advisor.ts"), cwd, prompt, mode], {
     env: { ...process.env, ANTHROPIC_BASE_URL: server.url.origin, ANTHROPIC_API_KEY: "sk-ant-test" },
     stdout: "pipe",

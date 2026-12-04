@@ -55,7 +55,7 @@ export function removeServer(file: string, name: string) {
 
 // Project servers start only after the user approves them, per project folder. An approval
 // covers one config: "approved:<hash>". When .mcp.json changes the server, such as after a
-// git pull, it needs approval again. A plain "approved" from an older clue counts as none.
+// git pull, it needs approval again. A plain "approved" from an older orbit counts as none.
 type Approval = "rejected" | `approved:${string}`;
 type Approvals = Record<string, Record<string, Approval | "approved">>;
 type Approvable = Pick<ServerEntry, "name" | "config">;

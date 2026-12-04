@@ -1,11 +1,11 @@
 {
-  "name": "clue",
+  "name": "orbit",
   "version": "0.16.2",
   "description": "A coding agent for the terminal that uses Claude's API natively",
   "private": true,
   "type": "module",
   "bin": {
-    "clue": "./src/main.ts"
+    "orbit": "./src/main.ts"
   },
   "exports": {
     "./core": "./src/core/index.ts"

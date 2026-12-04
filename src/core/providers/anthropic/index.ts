@@ -14,6 +14,6 @@ const info = {
   load: (credential) => import("./provider").then(({ AnthropicProvider }) => new AnthropicProvider(credential)),
 } satisfies ProviderInfo;
 
-// Sessions saved before clue had its own message types are all Anthropic's, so only this provider
+// Sessions saved before orbit had its own message types are all Anthropic's, so only this provider
 // reads them.
 export const anthropic = { ...info, legacy };

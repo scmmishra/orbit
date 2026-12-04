@@ -86,7 +86,7 @@ type ShellFiles = Pick<CorePaths, "home" | "shellEnv" | "shellSnapshot">;
 
 async function captureState(paths: ShellFiles): Promise<ShellState> {
   try {
-    // clue wrote this file itself, in the shape below.
+    // orbit wrote this file itself, in the shape below.
     const cached = JSON.parse(readFileSync(paths.shellEnv, "utf8")) as Partial<ShellState> & { stamp?: string };
     if (
       cached.startup &&
@@ -97,7 +97,7 @@ async function captureState(paths: ShellFiles): Promise<ShellState> {
     }
   } catch {}
   try {
-    const marker = "__CLUE_ENV__";
+    const marker = "__ORBIT_ENV__";
     const dump = DUMP_DEFINITIONS[SHELL_NAME];
     const proc = Bun.spawn([SHELL, "-ilc", `printf '${marker}'; env -0; printf '${marker}'; ${dump ?? ""}`], {
       stdout: "pipe",

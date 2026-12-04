@@ -29,7 +29,7 @@ test("steer text is the text that rides along with tool results", () => {
 });
 
 function steered() {
-  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-steer-"))), "anthropic");
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "orbit-steer-"))), "anthropic");
   const messages: Message[] = [
     { role: "user", content: "fix it" },
     { role: "assistant", content: [{ type: "tool_call", id: "a", name: "read_file", input: {} }] },

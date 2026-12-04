@@ -44,7 +44,7 @@ jobs:
 
       - name: Compare the head with the base
         working-directory: head
-        run: bun benchmarks/compare.ts --base ../base/dist/clue --head dist/clue --out "$RUNNER_TEMP/performance.json"
+        run: bun benchmarks/compare.ts --base ../base/dist/orbit --head dist/orbit --out "$RUNNER_TEMP/performance.json"
 
       - uses: actions/upload-artifact@v4
         if: always()

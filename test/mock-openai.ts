@@ -1,6 +1,6 @@
 // A stand-in for OpenAI's Responses API and its sign-in, for tests without credentials. It answers
 // on both the API's paths and the ChatGPT backend's, and checks a request the way the API does where
-// clue depends on it: reasoning comes back unchanged, and an item id needs its reasoning.
+// orbit depends on it: reasoning comes back unchanged, and an item id needs its reasoning.
 
 import { COMPACT_PROMPT } from "../src/core/agent/prompt";
 
@@ -95,7 +95,7 @@ export function startMockOpenAI() {
     return new Response(events.map(encode).join(""), { headers: { "content-type": "text/event-stream" } });
   }
 
-  // Checks the input the way the API does, for what clue depends on. Returns the API's refusal.
+  // Checks the input the way the API does, for what orbit depends on. Returns the API's refusal.
   function check(input: Item[]) {
     let sawReasoning = false;
     const calls = new Set<string>();
@@ -159,7 +159,7 @@ export function startMockOpenAI() {
       ]);
     if (prompt.includes("broken arguments") && !answered)
       return stream([think("Reading."), call(0, "read_file", null, '{"path":"package.json"')]);
-    if (answered) return stream([think("Done reading."), say("The package is called clue.")]);
+    if (answered) return stream([think("Done reading."), say("The package is called orbit.")]);
     if (prompt.includes("in parallel"))
       return stream([
         think("Reading both."),

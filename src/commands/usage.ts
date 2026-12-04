@@ -1,7 +1,7 @@
 import { cost, modelLabel, readRecords, sessionFiles, type Core, type TurnRecord, type Usage } from "../core";
 import { homePath, money, style, tokens as formatTokens, truncate } from "../ui/ansi";
 
-// `clue usage`: what clue cost across sessions, how much input came from the cache, and where
+// `orbit usage`: what orbit cost across sessions, how much input came from the cache, and where
 // the money went. It reads the session files, so it sees every session, indexed or not.
 
 // The prompt cache's default lifetime. A longer gap between prompts means the next one writes

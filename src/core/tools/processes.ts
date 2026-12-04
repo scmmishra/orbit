@@ -83,7 +83,7 @@ export class Processes {
     const { shell, script, env: userEnv } = await this.shellEnv.prepare(command);
     const env = {
       ...userEnv,
-      AI_AGENT: "clue",
+      AI_AGENT: "orbit",
       PAGER: "cat",
       GIT_PAGER: "cat",
       NO_COLOR: "1",

@@ -104,7 +104,7 @@ export function awaitsServerTool(content: Anthropic.Beta.Messages.BetaContentBlo
   return content.some((block) => block.type === "server_tool_use" && !answered.has(block.id));
 }
 
-// The API's stop reasons in clue's terms. clue sets no stop sequences. A reply cut off by the
+// The API's stop reasons in orbit's terms. orbit sets no stop sequences. A reply cut off by the
 // context window is cut off like one at the output limit.
 function stopOf(reason: string | null): Stop {
   if (reason === "tool_use" || reason === "max_tokens" || reason === "refusal" || reason === "pause_turn")
@@ -123,9 +123,9 @@ function strictJson(text: string): Record<string, unknown> | null {
   }
 }
 
-// Turns the API's stream events into clue's, for one reply.
+// Turns the API's stream events into orbit's, for one reply.
 class StreamReader {
-  // The blocks of the reply, by index. `call` is set on a call clue streams.
+  // The blocks of the reply, by index. `call` is set on a call orbit streams.
   private blocks = new Map<number, { type: string; id?: string; call: boolean; json: string }>();
   // The usage the stream reported so far: message_start's, then each message_delta's fields on top.
   private usage: Anthropic.Beta.Messages.BetaUsage | null = null;
@@ -407,7 +407,7 @@ export class AnthropicProvider implements Provider {
     return (this.sdk ??= import("@anthropic-ai/sdk").then((module) => module.default));
   }
 
-  // The SDK's errors in clue's terms. Others, such as the host's missing credentials, pass as they are.
+  // The SDK's errors in orbit's terms. Others, such as the host's missing credentials, pass as they are.
   private async modelError(error: unknown) {
     const Sdk = await this.loadSdk();
     if (!(error instanceof Sdk.AnthropicError)) return error;

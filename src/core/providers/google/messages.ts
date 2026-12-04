@@ -1,7 +1,7 @@
 import { isObject } from "../../fs";
 import type { AssistantBlock, AssistantMessage, ImageBlock, Message, TextBlock, UserBlock } from "../types";
 
-// clue's messages to and from the Interactions API's steps. A reply is a list of steps, such as a
+// orbit's messages to and from the Interactions API's steps. A reply is a list of steps, such as a
 // thought, a model output and function calls. Requests set `store: false`, so the API keeps nothing
 // between them, and the next request sends every step back. A thought step carries the signature of
 // the model's reasoning, and goes back unchanged, as aistudio.google.com/docs/thinking asks.
@@ -22,7 +22,7 @@ export const textOf = (content: unknown) =>
         .join("")
     : "";
 
-// What a search looked for, as clue's web_search input.
+// What a search looked for, as orbit's web_search input.
 export function searchInput(step: Step): { query?: string } {
   const queries = Array.isArray(step.queries) ? step.queries : [];
   const args = isObject(step.arguments) ? step.arguments : {};
@@ -30,8 +30,8 @@ export function searchInput(step: Step): { query?: string } {
   return typeof query === "string" ? { query } : {};
 }
 
-// One step of a reply as clue's block. A thought and a search keep their whole step, which goes
-// back unchanged. A model output whose content is all text keeps only the fields clue has no name for.
+// One step of a reply as orbit's block. A thought and a search keep their whole step, which goes
+// back unchanged. A model output whose content is all text keeps only the fields orbit has no name for.
 export function fromStep(step: Step, callId: string): AssistantBlock {
   switch (step.type) {
     case "thought":
@@ -68,7 +68,7 @@ const contentOf = (blocks: (TextBlock | ImageBlock)[]) =>
   );
 
 // A user message's steps: its text and images as one user input, and each tool result as a
-// function result. A result names the function, which clue's result doesn't, so `names` gives it
+// function result. A result names the function, which orbit's result doesn't, so `names` gives it
 // by call id.
 function userSteps(content: string | UserBlock[], names: Map<string, string>): Step[] {
   if (typeof content === "string") return [{ type: "user_input", content: [{ type: "text", text: content }] }];

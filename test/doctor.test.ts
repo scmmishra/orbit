@@ -16,12 +16,12 @@ afterAll(() => server.stop(true));
 const main = join(import.meta.dir, "../src/main.ts");
 
 async function run(env: Record<string, string> = {}) {
-  const home = mkdtempSync(join(tmpdir(), "clue-doctor-"));
+  const home = mkdtempSync(join(tmpdir(), "orbit-doctor-"));
   const proc = Bun.spawn(["bun", main, "doctor"], {
     cwd: home,
     env: {
       ...process.env,
-      CLUE_HOME: home,
+      ORBIT_HOME: home,
       ANTHROPIC_BASE_URL: server.url.origin,
       ANTHROPIC_API_KEY: "test",
       OPENAI_API_KEY: "test",
@@ -45,13 +45,13 @@ test("a working setup passes and exits 0", async () => {
 test("a model on OpenAI is checked against OpenAI, with each provider's credentials listed", async () => {
   const openai = startMockOpenAI();
   try {
-    const home = mkdtempSync(join(tmpdir(), "clue-doctor-openai-"));
+    const home = mkdtempSync(join(tmpdir(), "orbit-doctor-openai-"));
     writeFileSync(join(home, "settings.json"), '{ "model": "sol" }');
     const proc = Bun.spawn(["bun", main, "doctor"], {
       cwd: home,
       env: {
         ...process.env,
-        CLUE_HOME: home,
+        ORBIT_HOME: home,
         ANTHROPIC_API_KEY: "test",
         OPENAI_API_KEY: "test",
         OPENAI_BASE_URL: `${openai.url.origin}/v1`,
@@ -72,9 +72,9 @@ test("a model on OpenAI is checked against OpenAI, with each provider's credenti
 test("a model on Google is checked against Google, and a missing key names its variable", async () => {
   const google = startMockGoogle();
   try {
-    const home = mkdtempSync(join(tmpdir(), "clue-doctor-google-"));
+    const home = mkdtempSync(join(tmpdir(), "orbit-doctor-google-"));
     writeFileSync(join(home, "settings.json"), '{ "model": "neon" }');
-    const env = { ...process.env, CLUE_HOME: home, ANTHROPIC_API_KEY: "test", OPENAI_API_KEY: "test" };
+    const env = { ...process.env, ORBIT_HOME: home, ANTHROPIC_API_KEY: "test", OPENAI_API_KEY: "test" };
     const doctor = async (extra: Record<string, string>) => {
       const proc = Bun.spawn(["bun", main, "doctor"], { cwd: home, env: { ...env, ...extra }, stdout: "pipe" });
       return { stdout: Bun.stripANSI(await new Response(proc.stdout).text()), code: await proc.exited };
@@ -98,14 +98,14 @@ test("an API that can't be reached fails and exits 1", async () => {
   expect(stdout).toContain("✗ api");
 }, 20_000);
 
-test("broken settings are a warning, and clue doctor still exits 0", async () => {
-  const home = mkdtempSync(join(tmpdir(), "clue-doctor-settings-"));
+test("broken settings are a warning, and orbit doctor still exits 0", async () => {
+  const home = mkdtempSync(join(tmpdir(), "orbit-doctor-settings-"));
   writeFileSync(join(home, "settings.json"), "{ broken");
   const proc = Bun.spawn(["bun", main, "doctor"], {
     cwd: home,
     env: {
       ...process.env,
-      CLUE_HOME: home,
+      ORBIT_HOME: home,
       ANTHROPIC_BASE_URL: server.url.origin,
       ANTHROPIC_API_KEY: "test",
       OPENAI_API_KEY: "test",
@@ -119,7 +119,7 @@ test("broken settings are a warning, and clue doctor still exits 0", async () =>
 }, 20_000);
 
 test("a terminal that answers the key query is reported", async () => {
-  const home = mkdtempSync(join(tmpdir(), "clue-doctor-term-"));
+  const home = mkdtempSync(join(tmpdir(), "orbit-doctor-term-"));
   let output = "";
   const terminal = new Bun.Terminal({
     cols: 120,
@@ -135,7 +135,7 @@ test("a terminal that answers the key query is reported", async () => {
     env: {
       ...process.env,
       TMUX: "",
-      CLUE_HOME: home,
+      ORBIT_HOME: home,
       ANTHROPIC_BASE_URL: server.url.origin,
       ANTHROPIC_API_KEY: "test",
       OPENAI_API_KEY: "test",

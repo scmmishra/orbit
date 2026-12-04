@@ -5,7 +5,7 @@ import { sessionRow } from "../src/ui/picker";
 const meta = (overrides: Partial<SessionMeta> = {}) =>
   ({
     id: "mvw6xkyk-hukv",
-    cwd: "/Users/someone/code/projects/clue",
+    cwd: "/Users/someone/code/projects/orbit",
     name: null,
     title: "fix the flaky spec",
     updated: Date.now(),
@@ -18,7 +18,7 @@ test("a row leads with the ID, and leaves out the folder, which every row shares
   const text = row(meta());
   expect(text.trim().startsWith("mvw6xkyk-hukv")).toBe(true);
   expect(text).toContain("fix the flaky spec");
-  expect(text).not.toContain("clue");
+  expect(text).not.toContain("orbit");
 });
 
 test("a named session leads with its name", () => {
