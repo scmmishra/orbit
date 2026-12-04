@@ -98,12 +98,12 @@ const turn = (cost: number): TurnRecord =>
     stop: "end_turn",
   }) as TurnRecord;
 
-test("/cost shows what was spent after a rewind to the first prompt", () => {
+test("/usage shows what was spent after a rewind to the first prompt", () => {
   const text = usageReport([], [], [turn(1.5)]).join("\n");
   expect(Bun.stripANSI(text)).toContain("$1.50");
 });
 
-test("spending outside a turn counts toward the session and /cost", () => {
+test("spending outside a turn counts toward the session and /usage", () => {
   const session = Session.create(realpathSync(mkdtempSync(join(tmpdir(), "clue-spend-"))));
   session.append({ t: "spend", usage: turn(0).usage, cost: 0.75, model: "claude-opus-5-5", at: 1 });
   expect(session.spent).toBe(0.75);

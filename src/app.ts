@@ -58,7 +58,6 @@ const COMMANDS: Command[] = [
   { name: "compact", description: "replace the conversation with a summary" },
   { name: "undo", description: "restore the files changed in the last turn" },
   { name: "usage", description: "context, tokens and cost of this session" },
-  { name: "cost", description: "same as /usage" },
   { name: "exit", description: "quit clue" },
 ];
 
@@ -908,7 +907,6 @@ export class App {
         return this.compact();
       case "undo":
         return this.print(undoReport(this.agent.undo.undo(args[0] === "force"), this.cwd));
-      case "cost":
       case "usage":
         return this.print(
           usageReport(

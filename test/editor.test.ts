@@ -412,7 +412,7 @@ test("the selection marker moves with the arrow keys", async () => {
   expect(rowsOf(editor).slice(0, 2)).toEqual(["  README.md", "› src/"]);
 });
 
-const COMMANDS = ["compact", "cost", "effort", "exit", "help", "mcp", "model", "new", "paste", "rename", "resume"].map(
+const COMMANDS = ["compact", "copy", "effort", "exit", "help", "mcp", "model", "new", "paste", "rename", "resume"].map(
   (name) => ({ name, description: `about ${name}` }),
 );
 const editorWith = (text: string, history: string[] = []) => {
@@ -428,14 +428,14 @@ test("up and down move through the command list, not history", () => {
   editor.handle({ name: "down" });
   expect(editor.text).toBe("/");
   expect(editor.handle({ name: "enter" })).toBe("submit");
-  expect(editor.text).toBe("/cost");
+  expect(editor.text).toBe("/copy");
 });
 
 test("the command list wraps at both ends", () => {
   const editor = editorWith("/co");
   editor.handle({ name: "up" });
   editor.handle({ name: "enter" });
-  expect(editor.text).toBe("/cost");
+  expect(editor.text).toBe("/copy");
 });
 
 test("ctrl+n and ctrl+p move through the command list too", () => {
@@ -444,7 +444,7 @@ test("ctrl+n and ctrl+p move through the command list too", () => {
   editor.handle({ name: "n", ctrl: true });
   editor.handle({ name: "p", ctrl: true });
   editor.handle({ name: "enter" });
-  expect(editor.text).toBe("/cost");
+  expect(editor.text).toBe("/copy");
 });
 
 test("the list scrolls so the selection stays visible", () => {

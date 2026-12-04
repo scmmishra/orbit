@@ -10,6 +10,7 @@ All notable changes to clue are listed here. The release workflow publishes the 
 - `/copy <request>` is gone, with the `copy` setting. `/copy` still copies the whole last reply.
 - clue no longer uses OpenRouter. Claude Haiku reviews actions in `auto` mode, and the `review` setting is gone. `OPENROUTER_API_KEY` has no effect, and `clue doctor` no longer shows a reviewer row.
 - Fast mode is gone: `/fast`, `--fast` and the `fast` setting. The status line and reply footers no longer mark fast replies, and `clue usage` no longer has a fast mode line. Sessions keep the cost they recorded.
+- `/cost` is gone. Use `/usage`, which it was an alias for.
 
 ## 0.16.2
 

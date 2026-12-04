@@ -826,20 +826,16 @@ test("shift+tab doesn't accept a pick in the file picker", async () => {
   expect(clue.wasSent("@notes.md go")).toBe(true);
 }, 25_000);
 
-test.each(["/usage", "/cost"])(
-  "%s reports context and cost after a reply",
-  async (command) => {
-    const clue = await startClue();
-    await clue.type("hello");
-    await clue.type(ENTER);
-    await clue.turns(1);
-    await clue.type(command);
-    await clue.type(ENTER);
-    await clue.seen("before compaction");
-    await clue.seen("across 1 prompt");
-  },
-  25_000,
-);
+test("/usage reports context and cost after a reply", async () => {
+  const clue = await startClue();
+  await clue.type("hello");
+  await clue.type(ENTER);
+  await clue.turns(1);
+  await clue.type("/usage");
+  await clue.type(ENTER);
+  await clue.seen("before compaction");
+  await clue.seen("across 1 prompt");
+}, 25_000);
 
 test("/undo removes what the turn wrote and leaves the conversation alone", async () => {
   const cwd = scratch("clue-undo-");
