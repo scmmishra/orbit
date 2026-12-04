@@ -3,16 +3,9 @@
 // parse flags, read settings, and hand off. Everything slow loads afterwards.
 
 import { existsSync } from "node:fs";
-import {
-  loadSettings,
-  PERMISSION_MODES,
-  settingsWarnings,
-  VERSION,
-  EFFORTS,
-  type Effort,
-  type PermissionMode,
-  type Settings,
-} from "./config";
+import { loadSettings, settingsWarnings, type ClueSettings } from "./config";
+import { EFFORTS, PERMISSION_MODES, type Effort, type PermissionMode } from "./core/settings";
+import { VERSION } from "./core/version";
 import {
   latestSessionFile,
   nameFormatProblem,
@@ -99,8 +92,8 @@ function fail(message: string): never {
   process.exit(2);
 }
 
-function settingsFrom(flags: Parsed["flags"]): Settings {
-  const overrides: Partial<Settings> = {};
+function settingsFrom(flags: Parsed["flags"]): ClueSettings {
+  const overrides: Partial<ClueSettings> = {};
   const envMode = process.env.CLUE_PERMISSION_MODE;
   if (envMode && !PERMISSION_MODES.includes(envMode as PermissionMode))
     fail(`CLUE_PERMISSION_MODE must be one of ${PERMISSION_MODES.join(", ")}`);

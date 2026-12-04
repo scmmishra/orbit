@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
-import { ensureDir, paths } from "../../config";
+import { paths } from "../../config";
+import { ensureDir } from "../fs";
 
 // The session index: one SQLite database, with full-text search over prompts. Transcripts stay
 // in JSONL, and the index only points at them. It can list a session whose file is gone.

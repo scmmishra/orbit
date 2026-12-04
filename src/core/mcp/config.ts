@@ -1,6 +1,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CLUE_HOME, ensureDir, paths, readJson } from "../../config";
+import { CLUE_HOME, paths } from "../../config";
+import { ensureDir, readJson } from "../fs";
 
 export type ServerConfig = {
   type?: "stdio" | "http" | "sse";

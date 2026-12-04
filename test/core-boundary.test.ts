@@ -16,17 +16,12 @@ const ALLOWED = [/^prompts\/[^/]+$/, /^package\.json$/];
 // Each one goes as the core takes over its part. The list must end empty.
 const KNOWN = [
   "src/core/agent/context.ts -> src/config",
-  "src/core/agent/loop.ts -> src/config",
   "src/core/mcp/config.ts -> src/config",
   "src/core/mcp/manager.ts -> src/config",
-  "src/core/permissions/permissions.ts -> src/config",
   "src/core/providers/anthropic.ts -> src/auth",
-  "src/core/providers/anthropic.ts -> src/config",
   "src/core/sessions/lookup.ts -> src/config",
   "src/core/sessions/session-index.ts -> src/config",
-  "src/core/sessions/session.ts -> src/config",
   "src/core/skills.ts -> src/config",
-  "src/core/tools/misc.ts -> src/config",
   "src/core/tools/shell.ts -> src/config",
 ];
 

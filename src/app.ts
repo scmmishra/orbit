@@ -20,7 +20,8 @@ import {
 import { getClient, MissingCredentials, preconnect, warmCache } from "./core/providers/anthropic";
 import { mcpCommand } from "./commands/mcp";
 import { lastReply } from "./copy";
-import { EFFORTS, PERMISSION_MODES, type Effort, type PermissionMode, type Settings } from "./config";
+import type { ClueSettings } from "./config";
+import { EFFORTS, PERMISSION_MODES, type Effort, type PermissionMode } from "./core/settings";
 import { McpManager } from "./core/mcp/manager";
 import { Permissions } from "./core/permissions/permissions";
 import { nameProblem, sessionFile } from "./core/sessions/lookup";
@@ -74,7 +75,7 @@ type Mode = "idle" | "picker" | "command" | "turn";
 const blank = (): LiveFrame => ({ lines: [] });
 
 export type AppOptions = {
-  settings: Settings;
+  settings: ClueSettings;
   session: Session;
   resumed: boolean;
   // Sent as the first message once the prompt is ready.
@@ -123,7 +124,7 @@ export class App {
   private warming: AbortController | null = null;
   // A resumed session warms the cache on the first key, so reading a session costs nothing.
   private warmOnKey = false;
-  private settings: Settings;
+  private settings: ClueSettings;
   private branch: string | null = null;
   // The message waiting for the turn to end. Only one can wait.
   private queued: Steer | null = null;

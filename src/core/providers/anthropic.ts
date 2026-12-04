@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Effort } from "../../config";
+import type { Effort } from "../settings";
 import { resolveAuth } from "../../auth";
 import type { MessageParam } from "../sessions/session";
 import { toolDefinitions } from "../tools";

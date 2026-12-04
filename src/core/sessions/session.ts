@@ -1,7 +1,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { existsSync, openSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { ensureDir, VERSION } from "../../config";
+import { ensureDir } from "../fs";
+import { VERSION } from "../version";
 import { realFolder, sessionFile } from "./lookup";
 import { indexSession } from "./session-index";
 

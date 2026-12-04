@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { isRuleValue, type PermissionMode, type PermissionRules, type RuleValue } from "../../config";
+import { isRuleValue, type PermissionMode, type PermissionRules, type RuleValue } from "../settings";
 import { parseCommand } from "./shell-command";
 import { fieldOf, type Tool } from "../tools/types";
 

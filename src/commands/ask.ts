@@ -2,7 +2,7 @@ import { prefetchGitStatus } from "../core/agent/context";
 import { Agent, type AgentEvents } from "../core/agent/loop";
 import { modelLabel } from "../core/agent/models";
 import { getClient } from "../core/providers/anthropic";
-import type { Settings } from "../config";
+import type { ClueSettings } from "../config";
 import { McpManager } from "../core/mcp/manager";
 import { Permissions } from "../core/permissions/permissions";
 import type { Session, Usage } from "../core/sessions/session";
@@ -12,7 +12,7 @@ import { describeError } from "../errors";
 
 // One request without the interactive shell. The answer goes to stdout;
 // progress and diagnostics go to stderr. Exits nonzero when the request fails.
-export async function runAsk(prompt: string, settings: Settings, session: Session, json: boolean) {
+export async function runAsk(prompt: string, settings: ClueSettings, session: Session, json: boolean) {
   // Overlap the two slow startup steps: git status, and loading the SDK and credentials.
   if (session.isEmpty) prefetchGitStatus(session.cwd);
   void getClient().catch(() => {});

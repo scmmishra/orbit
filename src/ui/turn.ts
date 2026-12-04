@@ -4,7 +4,7 @@ import type { ConfirmAnswer, AgentEvents } from "../core/agent/loop";
 import { modelLabel } from "../core/agent/models";
 import type { SubagentInfo, ToolRecord, TurnRecord } from "../core/sessions/session";
 import type { Question } from "../core/tools/types";
-import { VERSION } from "../config";
+import { VERSION } from "../core/version";
 import {
   columns,
   duration,

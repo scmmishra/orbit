@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { CLUE_HOME, ensureDir, paths } from "../config";
+import { CLUE_HOME, paths } from "../config";
+import { ensureDir } from "../core/fs";
 import type { PromptImage } from "../core/sessions/session";
 import { columns, rows, style, width } from "./ansi";
 import { FilePicker, MAX_ROWS, mentionText, type RecentPaths } from "./file-mention";

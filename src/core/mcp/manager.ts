@@ -7,7 +7,9 @@ import type {
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ensureDir, paths, VERSION } from "../../config";
+import { paths } from "../../config";
+import { ensureDir } from "../fs";
+import { VERSION } from "../version";
 import { approvalOf, loadServers, transportOf, type ServerEntry } from "./config";
 
 // Connects MCP servers in the background. Their tools never enter the request's
