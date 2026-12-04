@@ -27,16 +27,19 @@ The AOT workflow builds clue with Bun's ahead-of-time compiler, which is only in
 
 ### Providers
 
-A provider is one model API, such as Anthropic's. `src/core/providers/` holds what every provider shares, and one folder per provider.
+A provider is one model API: Anthropic's Messages API or OpenAI's Responses API. `src/core/providers/` holds what every provider shares, and one folder per provider.
 
 - `types.ts` holds clue's own types: messages and their blocks, tool definitions, stream events, stop reasons, usage, credentials and `ModelError`. The loop, sessions, compaction, tools and the app use only these.
 - Every block has a `native` slot. A provider keeps there what clue has no name for, such as a thinking signature, and gets it back unchanged. A block clue can't read at all is `opaque`. Only the provider that made it reads `native`.
 - `provider.ts` is the interface. `stream()` sends one request and yields clue's events, ending with the reply. The provider builds the request, retries what it can before the reply starts, and turns its API's errors into a `ModelError`. `conversation()` holds what the provider keeps between requests, such as Anthropic's message thread. `quick()` asks a fast model for a short JSON answer, for the permission reviewer. `warmCache()` is optional.
-- `registry.ts` lists the providers, and is the only file that imports a provider's folder. Each entry gives its model table, short names, the fast model and a `load()` that imports its code on the first model call.
-- `models.ts` reads every provider's model table: labels, prices, context windows and pairs.
-- A provider's folder is the only place that imports its SDK. Features only one API has, such as Anthropic's advisor, web tools and prompt caching, stay in its folder. A provider maps its server tools to clue's names (`web_search`, `web_fetch`, `advisor`) and keeps any other in an opaque block.
+- `registry.ts` lists the providers, and is the only file that imports a provider's folder. Each entry gives its name for the user, its model table, short names, its model prefix, the default and fast models, the web tools it has, a `load()` that imports its code on the first model call, and an optional `signIn()`.
+- `models.ts` reads every provider's model table: labels, prices, long-prompt rates, context windows and pairs. Each model belongs to one provider. `providerOf()` finds it from the table, then from the prefix, else it is Anthropic's.
+- `sse.ts` reads a server-sent event stream, and `oauth.ts` holds PKCE, a random state, a token request and a token's claims. A provider that needs them imports them from there.
+- A provider's folder is the only place that imports its SDK. Features only one API has, such as Anthropic's advisor and prompt caching, stay in its folder. A provider maps its server tools to clue's names (`web_search`, `web_fetch`, `advisor`) and keeps any other in an opaque block. The OpenAI folder uses `fetch` and no SDK.
+- The system prompt and the tool definitions depend on the provider: `systemPrompt(provider)` names only the web tools it has, and `toolDefinitions(provider)` offers the subagent only its models. Anthropic's are the same as before OpenAI was added.
 - The host gives a credential for a provider id. The provider asks for it before each request and makes a new client when it changes. `connect()` loads the client and opens the connection while the user types.
-- A session's header names its provider, and the session keeps it for its life. Sessions from before clue had its own types hold Anthropic's messages in `message` records and name no provider. They load as Anthropic sessions, and the Anthropic folder converts them as they load. `test/old-session.test.ts` keeps one such file.
+- A sign-in is split in two. The provider's `signIn()` knows the protocol: the authorize URL, the code exchange and the refresh. It does no terminal I/O and stores nothing. The host opens the browser, takes the redirect, keeps the tokens in the keychain or a private file, and refreshes them before they expire. `src/commands/login.ts` and `PlanTokens` in `src/auth.ts` are the host's half for ChatGPT.
+- A session's header names its provider, and the session keeps it for its life. A new session takes the provider of the chosen model. A subagent runs on its parent's provider. Sessions from before clue had its own types hold Anthropic's messages in `message` records and name no provider. They load as Anthropic sessions, and the Anthropic folder converts them as they load. `test/old-session.test.ts` keeps one such file.
 
 ## Syntax highlighting
 
