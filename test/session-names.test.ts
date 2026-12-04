@@ -24,7 +24,7 @@ const unique = (() => {
 
 // A session with one saved message, optionally named.
 function saved(cwd: string, name?: string) {
-  const session = Session.create(testCore, cwd);
+  const session = Session.create(testCore, cwd, "anthropic");
   if (name) session.rename(name);
   session.appendMessage({ role: "user", content: "hello" });
   session.append({
@@ -70,7 +70,7 @@ test("a rename only appends to the session file", () => {
 });
 
 test("naming a session before its first message writes no file", () => {
-  const session = Session.create(testCore, folder());
+  const session = Session.create(testCore, folder(), "anthropic");
   session.rename(unique());
   expect(session.name).not.toBeNull();
   expect(Bun.file(session.file).size).toBe(0);
@@ -79,7 +79,7 @@ test("naming a session before its first message writes no file", () => {
 test("a held name is saved with the first message, and can be found before the first turn ends", () => {
   const name = unique();
   const cwd = folder();
-  const session = Session.create(testCore, cwd);
+  const session = Session.create(testCore, cwd, "anthropic");
   session.rename(name);
   session.appendMessage({ role: "user", content: "hello" });
   expect(Session.load(testCore, session.file)!.name).toBe(name);
@@ -88,7 +88,7 @@ test("a held name is saved with the first message, and can be found before the f
 
 test("a subagent's session stays out of the index", () => {
   const name = unique();
-  const session = new Session(testCore, "sub", folder());
+  const session = new Session(testCore, "sub", folder(), "anthropic");
   session.ephemeral = true;
   session.rename(name);
   session.appendMessage({ role: "user", content: "hello" });

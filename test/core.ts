@@ -1,4 +1,4 @@
-import { SYSTEM_PROMPT } from "../src/core/agent/prompt";
+import { systemPrompt } from "../src/core/agent/prompt";
 import { Core } from "../src/core/host";
 import type { ModelRequest } from "../src/core/providers/provider";
 import type { Credential } from "../src/core/providers/types";
@@ -12,10 +12,10 @@ export const testCredential = async (): Promise<Credential> => ({
   ...(process.env.ANTHROPIC_BASE_URL && { baseUrl: process.env.ANTHROPIC_BASE_URL }),
 });
 
-// A model request with clue's system prompt and tools, as the loop sends one.
+// A model request with clue's system prompt and tools, as the loop sends one on Anthropic.
 export const modelRequest = (fields: Pick<ModelRequest, "model" | "effort" | "messages"> & Partial<ModelRequest>) => ({
-  system: SYSTEM_PROMPT,
-  tools: toolDefinitions({ subagent: fields.subagent }),
+  system: systemPrompt("anthropic"),
+  tools: toolDefinitions("anthropic", { subagent: fields.subagent }),
   ...fields,
 });
 

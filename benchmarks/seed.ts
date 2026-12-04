@@ -4,7 +4,7 @@ import { Session } from "../src/core/sessions/session";
 
 // A long session to resume: `turns` prompts, each with text and two tool calls.
 export function seedSession(core: Core, project: string, turns: number) {
-  const session = Session.create(core, project);
+  const session = Session.create(core, project, "anthropic");
   for (let index = 0; index < turns; index++) {
     session.appendMessage({ role: "user", content: `Change number ${index}: update the handler and run the tests` });
     session.appendMessage({

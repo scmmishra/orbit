@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import {
   advisorOf,
   Agent,
+  KNOWN_MODELS,
   apiModel,
   compactAt,
   discoverSkills,
@@ -11,7 +12,6 @@ import {
   EFFORTS,
   encodeImage,
   gitBranch,
-  KNOWN_MODELS,
   McpManager,
   modelLabel,
   msSince,
@@ -22,6 +22,9 @@ import {
   pairEffort,
   PERMISSION_MODES,
   Permissions,
+  providerModels,
+  providerName,
+  providerOf,
   resolveModel,
   Session,
   sessionFile,
@@ -37,7 +40,7 @@ import {
   type TurnRecord,
 } from "./core";
 import { describeError } from "./errors";
-import { MissingCredentials } from "./auth";
+import { CREDENTIAL_SOURCES, MissingCredentials } from "./auth";
 import { mcpCommand } from "./commands/mcp";
 import { lastReply } from "./copy";
 import type { ClueSettings } from "./config";
@@ -171,6 +174,8 @@ export class App {
     this.warmOnKey = false;
     this.warming?.abort();
     this.session = session;
+    // A session keeps its provider, so a resumed one may run on another model than the one chosen.
+    this.settings.model = session.modelFor(this.settings.model);
     if (process.cwd() !== session.cwd) process.chdir(session.cwd);
     this.branch = gitBranch(session.cwd);
     this.skillCache = null;
@@ -244,11 +249,12 @@ export class App {
     this.mcp.startAll();
     this.noticeProjectServers();
     void this.connect().catch((error) => {
-      if (error instanceof MissingCredentials)
-        this.print([
-          `  ${style.orange("No Claude credentials yet.")} ${style.muted("Run `clue login` in another terminal, or set ANTHROPIC_API_KEY.")}`,
-          "",
-        ]);
+      if (!(error instanceof MissingCredentials)) return;
+      const { env, login } = CREDENTIAL_SOURCES[error.provider];
+      this.print([
+        `  ${style.orange(`No ${providerName(error.provider)} credentials yet.`)} ${style.muted(`Run \`${login}\` in another terminal, or set ${env}.`)}`,
+        "",
+      ]);
     });
     this.warmOnKey = this.options.resumed;
 
@@ -438,13 +444,14 @@ export class App {
       if ("problem" in result) this.print([`  ${style.orange(result.problem)} ${style.muted("Nothing changed.")}`, ""]);
       else {
         const size = `${before ? `${tokens(before)} tokens into ` : ""}a ${tokens(result.summaryTokens)} token summary`;
+        const reads = `${providerName(this.session.provider)} reads files again when it needs them.`;
         const note = result.kept
-          ? "Recent messages stay as they were. Older images and file contents are gone, and Claude reads files again when it needs them."
-          : "Images and file contents are gone. Claude reads files again when it needs them.";
+          ? `Recent messages stay as they were. Older images and file contents are gone, and ${reads}`
+          : `Images and file contents are gone. ${reads}`;
         this.print([`  ${style.muted(`Compacted ${size}.`)}`, `  ${style.faint(note)}`, ""]);
       }
     } catch (error) {
-      this.print([`  ${style.red(describeError(error))}`, ""]);
+      this.print([`  ${style.red(describeError(error, this.session.provider))}`, ""]);
     }
     this.screen.status("idle");
   }
@@ -570,6 +577,18 @@ export class App {
   }
 
   private setModel(model: string, effort?: Effort) {
+    const provider = providerOf(model);
+    if (provider !== this.session.provider) {
+      // A session keeps the provider its file names. A session with no file yet starts again on the new one.
+      if (this.session.started)
+        return this.print([
+          `  ${style.muted(`This session runs on ${providerName(this.session.provider)}. /new starts one that can use ${modelLabel(model)}.`)}`,
+          "",
+        ]);
+      const next = Session.create(this.core, this.cwd, provider);
+      if (this.session.name) next.rename(this.session.name);
+      this.load(next);
+    }
     this.settings.model = model;
     this.print([
       `  Model is now ${style.bold(modelLabel(model))} ${style.faint(`(${modelDetail(model)}). The next request starts a fresh cache.`)}`,
@@ -757,7 +776,7 @@ export class App {
     try {
       turn = await this.agent.runTurn(prompt, this.turn.signal, images);
     } catch (error) {
-      view.notice(describeError(error), "error");
+      view.notice(describeError(error, this.session.provider), "error");
     }
     if (turn) view.finish(turn);
     else {
@@ -847,7 +866,9 @@ export class App {
         return;
       case "model": {
         if (args[0]) return this.setModel(resolveModel(args.join(" ")));
-        const options = KNOWN_MODELS.map((id) => {
+        // Once its file exists, a session can switch only between its provider's models.
+        const models = this.session.started ? providerModels(this.session.provider) : KNOWN_MODELS;
+        const options = models.map((id) => {
           const advisor = advisorOf(id);
           return {
             value: id,
@@ -912,7 +933,7 @@ export class App {
         return say(`Session is now ${style.bold(name)}.`);
       }
       case "new":
-        if (this.load(Session.create(this.core, this.cwd))) this.mcp.startAll();
+        if (this.load(Session.create(this.core, this.cwd, providerOf(this.settings.model)))) this.mcp.startAll();
         this.agent.prefetchGitStatus();
         return say(style.muted("New session. Earlier sessions stay in /resume."));
       case "mcp":

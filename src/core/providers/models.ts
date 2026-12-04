@@ -1,9 +1,10 @@
 import type { ModelInfo } from "./provider";
-import { PROVIDERS } from "./registry";
+import { DEFAULT_PROVIDER, PROVIDERS, type ProviderId } from "./registry";
 import type { Usage } from "./types";
 
 // Every provider's models: what each is called, its context window and what it costs.
 
+const PROVIDER_IDS = Object.keys(PROVIDERS) as ProviderId[];
 const PROVIDER_LIST = Object.values(PROVIDERS);
 const MODELS: Record<string, ModelInfo> = Object.assign({}, ...PROVIDER_LIST.map((provider) => provider.models));
 const ALIASES: Record<string, string> = Object.assign({}, ...PROVIDER_LIST.map((provider) => provider.aliases));
@@ -11,6 +12,16 @@ const ALIASES: Record<string, string> = Object.assign({}, ...PROVIDER_LIST.map((
 export const KNOWN_MODELS = Object.keys(MODELS);
 
 export const modelInfo = (id: string): ModelInfo | null => MODELS[id] ?? null;
+
+// The provider that serves a model: the one that lists it, else the one whose prefix it has.
+// A model no provider claims goes to the default provider, which reports whether it exists.
+export function providerOf(id: string): ProviderId {
+  const owner = PROVIDER_IDS.find((provider) => Object.hasOwn(PROVIDERS[provider].models, id));
+  return owner ?? PROVIDER_IDS.find((provider) => id.startsWith(PROVIDERS[provider].prefix)) ?? DEFAULT_PROVIDER;
+}
+
+// A provider's models, in the order /model lists them.
+export const providerModels = (provider: ProviderId) => Object.keys(PROVIDERS[provider].models);
 
 // The model id the API takes: the executor of a pair, or the model itself.
 export const apiModel = (id: string) => MODELS[id]?.executor ?? id;
@@ -42,33 +53,38 @@ export const modelLabel = (id: string) => {
   return id.slice(prefix.length);
 };
 
-// Accepts short names like "opus" or "sonnet-5.5" as well as full model ids.
+// A name as resolveModel compares it: lower case, with dashes for spaces and dots.
+const normal = (name: string) => name.trim().toLowerCase().replace(/\s+/g, "-").replace(/\./g, "-");
+const BY_NORMAL = new Map(KNOWN_MODELS.map((id) => [normal(id), id]));
+
+// Accepts short names like "opus", "sonnet-5.5" or "sol" as well as full model ids.
 export function resolveModel(name: string) {
-  const wanted = name.trim().toLowerCase().replace(/\s+/g, "-").replace(/\./g, "-");
-  if (MODELS[wanted]) return wanted;
-  if (ALIASES[wanted]) return ALIASES[wanted];
+  const wanted = normal(name);
+  const exact = BY_NORMAL.get(wanted) ?? ALIASES[wanted];
+  if (exact) return exact;
   for (const { prefix } of PROVIDER_LIST) {
     const prefixed = wanted.startsWith(prefix) ? wanted : `${prefix}${wanted}`;
-    if (MODELS[prefixed]) return prefixed;
-    const family = KNOWN_MODELS.find((id) => id.startsWith(prefixed));
+    if (BY_NORMAL.has(prefixed)) return BY_NORMAL.get(prefixed)!;
+    const family = KNOWN_MODELS.find((id) => normal(id).startsWith(prefixed));
     if (family) return family;
   }
-  return name.trim();
+  // A model whose family isn't in its id, such as "luna" for gpt-6-luna, is found by its label.
+  return KNOWN_MODELS.find((id) => normal(MODELS[id].label).startsWith(wanted)) ?? name.trim();
 }
 
 export const emptyUsage = (): Usage => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, webSearches: 0 });
 
 // The price of one request's usage on a model. A long prompt, counted with its cache tokens,
-// takes the higher rate card on models that have one.
+// takes the long prompt's rates on models that have them.
 export function cost(model: string, usage: Usage): number | null {
   const info = MODELS[model];
   if (!info) return null;
   const prompt = usage.input + usage.cacheRead + usage.cacheWrite;
-  const card = info.longPrompt && prompt > info.longPrompt.over ? info.longPrompt.multiplier : 1;
+  const rates = info.longPrompt && prompt > info.longPrompt.over ? info.longPrompt : info;
   const tokens =
-    usage.input * info.input +
-    usage.output * info.output +
-    usage.cacheRead * info.cacheRead +
-    usage.cacheWrite * info.cacheWrite;
-  return (tokens * card) / 1_000_000 + usage.webSearches * info.webSearch;
+    usage.input * rates.input +
+    usage.output * rates.output +
+    usage.cacheRead * rates.cacheRead +
+    usage.cacheWrite * rates.cacheWrite;
+  return tokens / 1_000_000 + usage.webSearches * info.webSearch;
 }

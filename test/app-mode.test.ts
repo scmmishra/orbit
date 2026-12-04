@@ -35,7 +35,7 @@ type Inside = {
 
 // An App with one message in its session, and a screen that draws nothing.
 function app() {
-  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-app-mode-"))));
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-app-mode-"))), "anthropic");
   session.ephemeral = true;
   session.appendMessage({ role: "user", content: "fix it" });
   const inside = new App({ core: testCore, settings: loadSettings(), session, resumed: false }) as unknown as Inside;

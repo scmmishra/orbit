@@ -94,8 +94,8 @@ export const CLAUDE_MODELS: Record<string, ClaudeModel> = {
     cacheRead: 0.01,
     cacheWrite: 0.125,
     webSearch: WEB_SEARCH,
-    // $0.50 / $2.50 for a prompt over 100K tokens.
-    longPrompt: { over: 100_000, multiplier: 5 },
+    // Five times the rates for a prompt over 100K tokens.
+    longPrompt: { over: 100_000, input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 },
     progressNotes: false,
     dynamicWebTools: false,
     fallbacks: false,

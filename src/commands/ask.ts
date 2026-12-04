@@ -83,7 +83,7 @@ export async function runAsk(core: Core, prompt: string, settings: ClueSettings,
     } else process.stdout.write(`${final}\n`);
     if (turn.stop === "interrupted" || turn.stop === "refusal") code = 1;
   } catch (error) {
-    const message = describeError(error);
+    const message = describeError(error, session.provider);
     if (json) process.stdout.write(`${JSON.stringify({ error: message, session_id: session.id })}\n`);
     else process.stderr.write(`clue: ${message}\n`);
     code = 1;

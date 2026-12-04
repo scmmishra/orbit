@@ -14,6 +14,13 @@ All notable changes to clue are listed here. The release workflow publishes the 
 - The `install_skill` tool is gone. To add a skill, put its folder in `~/.clue/skills/` or another skills folder clue reads. A `permission.install_skill` rule now shows as "isn't a tool" in `clue doctor`.
 - Sessions now save messages in clue's own format, and their first line names the model provider. clue 0.16.2 and older can't read the messages of a session this version writes. Sessions from older versions open as before.
 - `clue ask --json` reports `max_tokens` as the stop reason when a reply fills the context window. It reported the API's `model_context_window_exceeded` before. Other stop reasons the API adds report as `end_turn`.
+- clue runs OpenAI's GPT models through the Responses API: sol 6.2 (`gpt-6.2-sol`), astra 6.2, terra 6.1 and luna 6. Set `OPENAI_API_KEY` to bill per token, or run `clue login openai` to sign in with a ChatGPT plan in the browser. clue keeps the sign-in in the OS keychain, else in `~/.clue/openai-chatgpt.json`, and refreshes its token before it expires. A session on a ChatGPT plan costs $0 in `clue usage`. `OPENAI_API_KEY` comes first when both are set.
+- Each model belongs to one provider, and a session keeps the provider it started on. Once a session has started, `/model` lists only its provider's models, and picking another provider's model asks you to run `/new`. `--model` with another provider's model fails when it resumes a session. A subagent runs on its parent's provider.
+- On OpenAI, there is no advisor, and the only web tool is OpenAI's web search, shown as `web_search`. The system prompt names only the web tools the session's provider has.
+- Messages that name the provider, such as a declined request or missing credentials, name the session's provider. Anthropic's wording is unchanged.
+- **Breaking.** `clue login` and `clue logout` take a provider: `clue login openai`. With no provider they work on Anthropic, as before.
+- **Breaking.** `clue doctor` shows a credentials line for each provider, named "Claude credentials" and "OpenAI credentials", in place of "credentials". It fails only when the provider of the model in your settings has none.
+- **Breaking.** For programs that import `clue/core`: `Session.create` and the `Session` constructor take a provider id.
 
 ## 0.16.2
 

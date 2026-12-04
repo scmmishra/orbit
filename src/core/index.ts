@@ -32,11 +32,14 @@ export {
   modelLabel,
   PAIR_EFFORTS,
   pairEffort,
+  providerModels,
+  providerOf,
   resolveModel,
 } from "./providers/models";
 
 // The providers, and what a model call reports, in clue's terms.
-export { DEFAULT_PROVIDER, type ProviderId } from "./providers/registry";
+export { DEFAULT_PROVIDER, providerName, providerSignIn, type ProviderId } from "./providers/registry";
+export type { SignIn, SignInTokens } from "./providers/provider";
 export {
   ModelError,
   type AssistantMessage,

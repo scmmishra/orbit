@@ -32,7 +32,7 @@ const turnAt = (prompt: string, transcript: number | undefined, startedAt: numbe
 
 // Three prompts and replies. The second prompt's turn record is missing, as after a crash.
 function sessionWithGap() {
-  const session = Session.create(testCore, folder());
+  const session = Session.create(testCore, folder(), "anthropic");
   ["one", "two", "three"].forEach((text, index) => {
     session.appendMessage({ role: "user", content: text });
     session.appendMessage({ role: "assistant", content: [{ type: "text", text: `reply ${index}` }] });
@@ -65,7 +65,7 @@ test("rewinding past a gap drops the right turn", () => {
 });
 
 test("a session from before turn positions pairs prompts in order", () => {
-  const session = Session.create(testCore, folder());
+  const session = Session.create(testCore, folder(), "anthropic");
   session.appendMessage({ role: "user", content: "one" });
   session.appendMessage({ role: "assistant", content: [{ type: "text", text: "reply" }] });
   session.append({ t: "turn", turn: turnAt("one", undefined, 100) });
@@ -77,7 +77,7 @@ test("a session from before turn positions pairs prompts in order", () => {
 });
 
 test("a session's title never comes from a steering or clue's own message", () => {
-  const session = Session.create(testCore, folder());
+  const session = Session.create(testCore, folder(), "anthropic");
   session.appendMessage({
     role: "user",
     content: [
@@ -93,7 +93,7 @@ test("a session's title never comes from a steering or clue's own message", () =
 test("the context size ignores a turn older than the last compaction", () => {
   const turn = { ...turnAt("one", 0, 100), context: 160_000 };
   const compaction = { at: 500, usage, cost: 0, model: "m" } as never;
-  const session = Session.create(testCore, folder());
+  const session = Session.create(testCore, folder(), "anthropic");
   expect(session.lastContextSize).toBeUndefined();
   session.append({ t: "turn", turn });
   expect(session.lastContextSize).toBe(160_000);
@@ -104,7 +104,7 @@ test("the context size ignores a turn older than the last compaction", () => {
 
 test("rewind finds a turn's file edits after a crash left a tool call open", async () => {
   const cwd = folder();
-  const session = Session.create(testCore, cwd);
+  const session = Session.create(testCore, cwd, "anthropic");
   session.appendMessage({ role: "user", content: "before the crash" });
   session.appendMessage({
     role: "assistant",

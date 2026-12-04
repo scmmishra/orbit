@@ -7,6 +7,7 @@ import { Agent, Core, listSessions, McpManager, ModelError, Permissions, resolve
 import type { AnthropicProvider } from "../src/core/providers/anthropic/provider";
 import { modelRequest } from "./core";
 import { startMockApi } from "./mock-api";
+import { startMockOpenAI } from "./mock-openai";
 
 // Two hosts in one process, each with its own home, credential and API server. Comet will run
 // several agents like this, so nothing one host does may reach the other.
@@ -30,13 +31,13 @@ function host() {
   return { core, home, asked, received: server.received };
 }
 
-function agent(core: Core, cwd: string) {
-  const session = Session.create(core, cwd);
+function agent(core: Core, cwd: string, model = "claude-opus-5-5") {
+  const session = Session.create(core, cwd, model.startsWith("gpt-") ? "openai" : "anthropic");
   return new Agent({
     core,
     cwd,
     session,
-    settings: { model: "claude-opus-5-5", effort: "medium" },
+    settings: { model, effort: "medium" },
     permissions: new Permissions("full-access", {}, cwd),
     mcp: new McpManager(core, cwd),
     skills: () => [],
@@ -157,4 +158,39 @@ test("a new credential from the host reaches the next request", async () => {
   current = 1;
   await provider.checkModel("claude-opus-5-5", 5000);
   expect(two.map((server) => server.received.length)).toEqual([1, 1]);
+});
+
+test("two hosts on two providers in one process share nothing", async () => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-project-")));
+  writeFileSync(join(cwd, "package.json"), '{ "name": "shared" }\n');
+  const a = host();
+  const openai = startMockOpenAI();
+  const b = { home: realpathSync(mkdtempSync(join(tmpdir(), "clue-host-"))), asked: [] as string[] };
+  const coreB = new Core({
+    home: b.home,
+    credential: async (provider) => {
+      b.asked.push(provider);
+      return { type: "api_key", key: "sk-test", baseUrl: `${openai.url.origin}/v1` };
+    },
+  });
+  try {
+    const agentA = agent(a.core, cwd);
+    const agentB = agent(coreB, cwd, "gpt-6.2-sol");
+    const [turnA, turnB] = await Promise.all([
+      agentA.runTurn("read the package", new AbortController().signal),
+      agentB.runTurn("read the package", new AbortController().signal),
+    ]);
+    expect([turnA.stop, turnB.stop]).toEqual(["end_turn", "end_turn"]);
+    // Each host asked only for its own provider's credential, and reached only its own server.
+    expect(new Set(a.asked)).toEqual(new Set(["anthropic"]));
+    expect(new Set(b.asked)).toEqual(new Set(["openai"]));
+    expect(a.received).toEqual(["/v1/messages", "/v1/messages"]);
+    expect(openai.received.map((entry) => entry.path)).toEqual(["/v1/responses", "/v1/responses"]);
+    expect(listSessions(a.core).map((meta) => meta.id)).toEqual([agentA.session.id]);
+    expect(listSessions(coreB).map((meta) => meta.id)).toEqual([agentB.session.id]);
+    for (const file of filesIn(a.home)) expect(readFileSync(file, "latin1")).not.toContain(agentB.session.id);
+    for (const file of filesIn(b.home)) expect(readFileSync(file, "latin1")).not.toContain(agentA.session.id);
+  } finally {
+    openai.stop(true);
+  }
 });

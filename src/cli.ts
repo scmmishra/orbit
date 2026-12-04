@@ -11,6 +11,8 @@ import {
   nameFormatProblem,
   pairEffort,
   PERMISSION_MODES,
+  providerName,
+  providerOf,
   realFolder,
   resolveModel,
   resolveSession,
@@ -100,8 +102,10 @@ export async function run({ command, positional, flags }: Parsed) {
   }
 
   if (command === "login" || command === "logout") {
+    const provider = positional[0] ?? "anthropic";
+    if (provider !== "anthropic" && provider !== "openai") fail(`clue ${command} takes anthropic or openai.`);
     const { login, logout } = await import("./commands/login");
-    return command === "login" ? login() : logout();
+    return command === "login" ? login(provider) : logout(provider);
   }
 
   if (command === "mcp") {
@@ -133,7 +137,7 @@ export async function run({ command, positional, flags }: Parsed) {
     const prompt = [positional.join(" "), await readStdin()].filter(Boolean).join("\n\n");
     if (!prompt) fail("clue ask needs a prompt, as arguments or on stdin.");
     if (flags.resume !== undefined) fail("clue ask starts a new session. Use clue -r <id> to continue one.");
-    const session = Session.create(core, process.cwd());
+    const session = Session.create(core, process.cwd(), providerOf(settings.model));
     const { runAsk } = await import("./commands/ask");
     return runAsk(core, prompt, settings, session, flags.json === true);
   }
@@ -172,7 +176,10 @@ export async function run({ command, positional, flags }: Parsed) {
     session = openSession(core, existing);
     resumed = true;
   }
-  session ??= Session.create(core, process.cwd());
+  // A resumed session keeps its provider, so a model asked for by name must be one of its provider's.
+  if (session && resumed && typeof flags.model === "string" && providerOf(settings.model) !== session.provider)
+    fail(`this session runs on ${providerName(session.provider)}, and ${settings.model} isn't one of its models.`);
+  session ??= Session.create(core, process.cwd(), providerOf(settings.model));
   if (name && !existing) session.rename(name);
   if (session.cwd !== process.cwd()) process.chdir(session.cwd);
   const prompt = positional.join(" ");

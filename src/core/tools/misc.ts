@@ -1,4 +1,5 @@
-import { advisorOf, KNOWN_MODELS, modelInfo, modelLabel, resolveModel } from "../providers/models";
+import { advisorOf, modelLabel, providerModels, resolveModel } from "../providers/models";
+import { PROVIDERS, type ProviderId } from "../providers/registry";
 import { EFFORTS } from "../settings";
 import { checkFields, type Tool } from "./types";
 
@@ -93,27 +94,31 @@ export const askUser: Tool<{
   },
 };
 
-// A subagent works without the advisor, so it takes a single model, not a pair.
-const SUBAGENT_MODELS = KNOWN_MODELS.filter((id) => !advisorOf(id));
+// A subagent runs on its parent's provider and works without the advisor, so it takes a single
+// model of that provider, not a pair.
+const subagentModels = (provider: ProviderId) => providerModels(provider).filter((id) => !advisorOf(id));
+const modelList = (provider: ProviderId) => subagentModels(provider).map(modelLabel).join(", ");
+// The family of the provider's fast model, such as haiku, which suits a simple search.
+const fastFamily = (provider: ProviderId) => modelLabel(PROVIDERS[provider].quickModel).split(" ")[0];
 
 // The model id for a subagent's `model` field, or null when clue can't run a subagent on it.
-export function subagentModel(name: string) {
+export function subagentModel(name: string, provider: ProviderId) {
   const id = resolveModel(name);
-  return modelInfo(id) && !advisorOf(id) ? id : null;
+  return subagentModels(provider).includes(id) ? id : null;
 }
 
 export const subagent: Tool<{ task: string; description: string; model?: string; effort?: string }> = {
   name: "subagent",
-  description:
-    "Hand a self-contained task to another agent with a fresh context, such as a broad search across the codebase or researching one question. It has the same tools except subagent and ask_user_question. You get back only its final answer, so say exactly what to return. The agent uses your model and effort. To use a different model, set model. For example, use haiku for a simple search.",
-  schema: {
+  description: (provider) =>
+    `Hand a self-contained task to another agent with a fresh context, such as a broad search across the codebase or researching one question. It has the same tools except subagent and ask_user_question. You get back only its final answer, so say exactly what to return. The agent uses your model and effort. To use a different model, set model. For example, use ${fastFamily(provider)} for a simple search.`,
+  schema: (provider) => ({
     type: "object",
     properties: {
       description: { type: "string", description: "Three to six words for the transcript." },
       task: { type: "string", description: "The complete task, with everything the agent needs to know." },
       model: {
         type: "string",
-        description: `The model for the agent: ${SUBAGENT_MODELS.map(modelLabel).join(", ")}. A family name, such as haiku, selects its newest model. Default: your model.`,
+        description: `The model for the agent: ${modelList(provider)}. A family name, such as ${fastFamily(provider)}, selects its newest model. Default: your model.`,
       },
       effort: {
         type: "string",
@@ -123,22 +128,23 @@ export const subagent: Tool<{ task: string; description: string; model?: string;
     },
     required: ["description", "task"],
     additionalProperties: false,
-  },
+  }),
   kind: "subagent",
   label: (input, done) => `${done ? "Subagent finished" : "Subagent"}: ${input.description}`,
   validate(input) {
     const problem = checkFields(input, { task: "string", description: "string", model: "string?", effort: "string?" });
     if (problem) return problem;
-    const { model, effort } = input as { model?: string; effort?: string };
-    if (model && !subagentModel(model))
-      return `Unknown model "${model}". Use one of these: ${SUBAGENT_MODELS.map(modelLabel).join(", ")}.`;
+    const { effort } = input as { effort?: string };
     if (effort && !(EFFORTS as readonly string[]).includes(effort))
       return `Unknown effort "${effort}". Use one of these: ${EFFORTS.join(", ")}.`;
     return null;
   },
-  run: (input, context) =>
-    context.subagent(input.task, input.description, context.signal, {
-      model: input.model ? (subagentModel(input.model) ?? undefined) : undefined,
-      effort: input.effort,
-    }),
+  // The model is checked here, since only the session knows its provider.
+  async run(input, context) {
+    const provider = context.session.provider;
+    const model = input.model ? subagentModel(input.model, provider) : undefined;
+    if (model === null)
+      return { content: `Unknown model "${input.model}". Use one of these: ${modelList(provider)}.`, isError: true };
+    return context.subagent(input.task, input.description, context.signal, { model, effort: input.effort });
+  },
 };

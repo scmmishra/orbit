@@ -3,7 +3,8 @@ import { dirname } from "node:path";
 import { ensureDir } from "../fs";
 import { VERSION } from "../version";
 import type { Core } from "../host";
-import { DEFAULT_PROVIDER, PROVIDERS, type ProviderId } from "../providers/registry";
+import { providerOf } from "../providers/models";
+import { PROVIDERS, type ProviderId } from "../providers/registry";
 import type { Message, Spend, ToolResultBlock, Usage } from "../providers/types";
 import { realFolder, sessionFile } from "./lookup";
 
@@ -229,14 +230,27 @@ export class Session {
     private core: Core,
     readonly id: string,
     readonly cwd: string,
-    readonly provider: ProviderId = DEFAULT_PROVIDER,
+    readonly provider: ProviderId,
     readonly created = Date.now(),
   ) {
     this.file = sessionFile(core, { id, cwd });
   }
 
-  static create(core: Core, cwd: string) {
-    return new Session(core, newSessionId(), realFolder(cwd));
+  static create(core: Core, cwd: string, provider: ProviderId) {
+    return new Session(core, newSessionId(), realFolder(cwd), provider);
+  }
+
+  // The session's file names its provider. Until it exists, a new session can take another.
+  get started() {
+    return this.sink !== null || existsSync(this.file);
+  }
+
+  // The model to run this session on when the user chose `model`: that one if the session's
+  // provider serves it, else the last one the session ran on, else its provider's default.
+  modelFor(model: string) {
+    const { defaultModel } = PROVIDERS[this.provider];
+    if (providerOf(model) === this.provider) return model;
+    return this.turns.findLast((turn) => providerOf(turn.model) === this.provider)?.model ?? defaultModel;
   }
 
   // Loads a session file. Returns null when the file is missing or unreadable, or its provider

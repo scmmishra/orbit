@@ -1,21 +1,25 @@
 import type { Effort } from "../settings";
-import type { Credential, Message, Spend, StreamEvent, ToolDefinition } from "./types";
+import type { Credential, Message, ServerTool, Spend, StreamEvent, ToolDefinition } from "./types";
 
 // What a model provider implements. A provider owns everything about its API: how a request is
 // built and sent, how its replies, usage and errors map to clue's types, its models and prices,
 // and its own features, such as server tools or prompt caching.
 
-// One model the provider serves. Prices are in dollars per million tokens.
-export type ModelInfo = {
-  label: string;
+// What each kind of token costs, in dollars per million tokens.
+export type Rates = {
   input: number;
   output: number;
   cacheRead: number;
   cacheWrite: number;
+};
+
+// One model the provider serves, with the rates of a prompt that isn't long.
+export type ModelInfo = Rates & {
+  label: string;
   // Dollars per web search a server tool runs.
   webSearch: number;
-  // A prompt over `over` tokens bills every token at `multiplier` times the rates above.
-  longPrompt?: { over: number; multiplier: number };
+  // A prompt over `over` tokens bills every token at these rates instead.
+  longPrompt?: Rates & { over: number };
   // The context window, in tokens.
   context: number;
   // A pair: `executor` does the work, and asks `advisor`, a stronger model, on hard steps.
@@ -66,17 +70,43 @@ export interface Provider {
   checkModel(model: string, timeoutMs: number): Promise<void>;
 }
 
+// The tokens a sign-in gives. The host keeps them, refreshes them before `expiresAt`, a time in
+// milliseconds, and gives `access` to the provider as an oauth credential for `account`.
+export type SignInTokens = { access: string; refresh: string; expiresAt: number; account?: string };
+
+// A provider's sign-in to its own plan, by OAuth with PKCE in the browser. It keeps nothing, and
+// makes no requests but to the sign-in server. The host opens the page, listens on the loopback
+// address for the browser's redirect, and keeps the tokens.
+export interface SignIn {
+  // The ports the redirect may come back on, in the order to try them.
+  ports: number[];
+  redirectUri(port: number): string;
+  // The page that asks the user to sign in, and what the host holds until the redirect.
+  authorize(redirectUri: string): { url: string; state: string; verifier: string };
+  // Tokens for the code that the redirect carries.
+  exchange(code: string, verifier: string, redirectUri: string, signal?: AbortSignal): Promise<SignInTokens>;
+  refresh(tokens: SignInTokens, signal?: AbortSignal): Promise<SignInTokens>;
+}
+
 // What the core knows of a provider before its code loads.
 export type ProviderInfo = {
+  // What the user calls the model in notices, such as "Claude declined this request".
+  name: string;
   // Its models by id, in the order /model lists them.
   models: Record<string, ModelInfo>;
+  // The model a session on this provider uses when it knows no other.
+  defaultModel: string;
   // Short names for some of its models, such as "sonnet+opus".
   aliases: Record<string, string>;
   // What its model ids start with. A short name may leave it out.
   prefix: string;
   // The fast model that quick requests use.
   quickModel: string;
+  // The web tools it runs itself on every model, in the order the system prompt names them.
+  webTools: Exclude<ServerTool, "advisor">[];
   // Loads its code. The provider asks `credential` before each request, and makes a new client
   // when the answer changes.
   load(credential: () => Promise<Credential>): Promise<Provider>;
+  // Loads its sign-in, for a provider that has one.
+  signIn?(): Promise<SignIn>;
 };
