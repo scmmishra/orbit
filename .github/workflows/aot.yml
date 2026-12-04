@@ -2,12 +2,11 @@ name: AOT
 
 # Checks that orbit still builds and runs with Bun's ahead-of-time compiler, which is
 # only in Bun canary. Canary changes daily and can't be pinned, so this is a separate
-# workflow from CI: a bad canary fails here without blocking a merge. It also runs
+# workflow from CI and doesn't run on pull requests. It runs on pushes to main, and
 # weekly to catch a canary that breaks orbit between changes.
 on:
   push:
     branches: [main]
-  pull_request:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:

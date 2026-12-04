@@ -15,7 +15,7 @@ bun run bench:tools  # each tool on its own, outside the agent loop
 
 CI runs the type check, the tests and a build on macOS and Linux for every push and pull request. It also installs that build with `install.sh`.
 
-The AOT workflow builds orbit with Bun's ahead-of-time compiler, which is only in Bun canary, on macOS and Linux. It runs `bun check --aot`, then the benchmarks against the build, and lists the regular expressions that can't be compiled ahead of time in the run's summary. Canary changes daily, so this workflow is separate from CI and also runs weekly.
+The AOT workflow builds orbit with Bun's ahead-of-time compiler, which is only in Bun canary, on macOS and Linux. It runs `bun check --aot`, then the benchmarks against the build, and lists the regular expressions that can't be compiled ahead of time in the run's summary. Canary changes daily, so this workflow is separate from CI. It runs on pushes to `main` and weekly, not on pull requests.
 
 ## Core
 
