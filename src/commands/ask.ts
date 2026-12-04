@@ -7,7 +7,7 @@ import { McpManager } from "../core/mcp/manager";
 import { Permissions } from "../core/permissions/permissions";
 import type { Session, Usage } from "../core/sessions/session";
 import { stopAllProcesses } from "../core/tools/shell";
-import { discoverSkills } from "../core/tools/skills";
+import { discoverSkills } from "../core/skills";
 import { describeError } from "../errors";
 
 // One request without the interactive shell. The answer goes to stdout;

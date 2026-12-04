@@ -28,7 +28,7 @@ import { Session, type PromptImage, type TurnRecord } from "./core/sessions/sess
 import { encodeImage } from "./core/tools/files";
 import { display } from "./core/tools/files";
 import { stopAllProcesses, warmShellEnv } from "./core/tools/shell";
-import { discoverSkills, type Skill } from "./core/tools/skills";
+import { discoverSkills, type Skill } from "./core/skills";
 import type { Question } from "./core/tools/types";
 import { duration, homePath, style, tokens } from "./ui/ansi";
 import { Editor, type Command } from "./ui/editor";

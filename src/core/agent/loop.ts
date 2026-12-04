@@ -14,7 +14,7 @@ import {
   type Usage,
 } from "../sessions/session";
 import { findTool } from "../tools";
-import type { Skill } from "../tools/skills";
+import type { Skill } from "../skills";
 import { clip, type Question, type SubagentChoice, type ToolContext, type ToolOutput } from "../tools/types";
 import { keptCount } from "./compaction";
 import { buildContext } from "./context";

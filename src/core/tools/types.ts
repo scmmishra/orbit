@@ -2,7 +2,7 @@ import type { UndoStack } from "../agent/undo";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Session, SubagentInfo } from "../sessions/session";
 import type { McpManager } from "../mcp/manager";
-import type { Skill } from "./skills";
+import type { Skill } from "../skills";
 
 export type ToolResultContent =
   string | Array<Anthropic.Beta.Messages.BetaTextBlockParam | Anthropic.Beta.Messages.BetaImageBlockParam>;

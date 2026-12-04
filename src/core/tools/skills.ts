@@ -1,54 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { homedir } from "node:os";
-import { paths } from "../../config";
 import { checkFields, type Tool } from "./types";
-
-export type Skill = { name: string; description: string; dir: string };
-
-const skillDirs = (cwd: string) => [
-  join(cwd, ".clue", "skills"),
-  paths.skills,
-  join(cwd, ".claude", "skills"),
-  join(homedir(), ".claude", "skills"),
-  join(cwd, ".agents", "skills"),
-  join(homedir(), ".agents", "skills"),
-];
-
-function frontmatter(text: string): Record<string, string> {
-  const match = text.match(/^---\n([\s\S]*?)\n---/);
-  if (!match) return {};
-  try {
-    const parsed = Bun.YAML.parse(match[1]) as Record<string, unknown>;
-    return Object.fromEntries(Object.entries(parsed ?? {}).map(([key, value]) => [key, String(value)]));
-  } catch {
-    return {};
-  }
-}
-
-// Skills from every known folder. The first folder that defines a name wins.
-export function discoverSkills(cwd: string): Skill[] {
-  const found = new Map<string, Skill>();
-  for (const root of skillDirs(cwd)) {
-    if (!existsSync(root)) continue;
-    let entries: string[] = [];
-    try {
-      entries = readdirSync(root);
-    } catch {
-      continue;
-    }
-    for (const entry of entries.sort()) {
-      const dir = join(root, entry);
-      const file = join(dir, "SKILL.md");
-      if (!existsSync(file)) continue;
-      const fields = frontmatter(readFileSync(file, "utf8"));
-      const name = fields.name || entry;
-      if (found.has(name)) continue;
-      found.set(name, { name, description: (fields.description || "No description.").slice(0, 300), dir });
-    }
-  }
-  return [...found.values()];
-}
 
 function listResources(dir: string, base = dir, out: string[] = []) {
   for (const entry of readdirSync(dir)) {

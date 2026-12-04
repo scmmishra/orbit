@@ -25,9 +25,9 @@ const KNOWN = [
   "src/core/sessions/lookup.ts -> src/config",
   "src/core/sessions/session-index.ts -> src/config",
   "src/core/sessions/session.ts -> src/config",
+  "src/core/skills.ts -> src/config",
   "src/core/tools/misc.ts -> src/config",
   "src/core/tools/shell.ts -> src/config",
-  "src/core/tools/skills.ts -> src/config",
 ];
 
 function crossings() {
