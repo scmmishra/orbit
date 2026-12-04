@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { contextTokens } from "../src/core/agent/loop";
+import { contextTokens } from "../src/core/providers/anthropic/provider";
 import { Session, type TurnRecord } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
 import { testCore } from "./core";

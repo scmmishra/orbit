@@ -2,17 +2,17 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { keptCount, KEEP_RECENT_TOKENS } from "../src/core/agent/compaction";
-import { compactAt, cost, DEFAULT_COMPACT_AT } from "../src/core/agent/models";
+import { keptCount, KEEP_RECENT_TOKENS, withSummaryRequest } from "../src/core/agent/compaction";
 import { COMPACT_PROMPT } from "../src/core/agent/prompt";
-import { AnthropicProvider, withSummaryRequest } from "../src/core/providers/anthropic/provider";
+import { AnthropicProvider } from "../src/core/providers/anthropic/provider";
+import { compactAt, cost, DEFAULT_COMPACT_AT } from "../src/core/providers/models";
 import { Session, summaryText, type CompactionRecord, type MessageParam } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
-import { testClient, testCore } from "./core";
+import { modelRequest, testClient, testCore } from "./core";
 
 const provider = new AnthropicProvider(testClient);
 
-const options = (messages: MessageParam[]) => ({ model: "claude-opus-5-5", effort: "medium" as const, messages });
+const options = (messages: MessageParam[]) => modelRequest({ model: "claude-opus-5-5", effort: "medium", messages });
 const record = (kept = 0, at = 5000): CompactionRecord => ({
   summary: summaryText("Summary."),
   kept,

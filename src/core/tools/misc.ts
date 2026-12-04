@@ -1,4 +1,4 @@
-import { advisorOf, KNOWN_MODELS, modelInfo, modelLabel, resolveModel } from "../agent/models";
+import { advisorOf, KNOWN_MODELS, modelInfo, modelLabel, resolveModel } from "../providers/models";
 import { EFFORTS } from "../settings";
 import { checkFields, type Tool } from "./types";
 

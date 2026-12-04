@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { join } from "node:path";
-import type { AnthropicProvider } from "./providers/anthropic/provider";
+import type { Provider } from "./providers/provider";
+import { PROVIDERS, type ProviderId } from "./providers/registry";
 import { SessionIndex } from "./sessions/session-index";
 import { Processes } from "./tools/processes";
 import { ShellEnv } from "./tools/shell-env";
@@ -43,7 +44,7 @@ export class Core {
   readonly sessionIndex: SessionIndex;
   readonly shellEnv: ShellEnv;
   readonly processes: Processes;
-  private loadedProvider: Promise<AnthropicProvider> | null = null;
+  private providers = new Map<ProviderId, Promise<Provider>>();
 
   constructor(host: CoreHost) {
     this.paths = corePaths(host.home);
@@ -53,11 +54,11 @@ export class Core {
     this.processes = new Processes(this.shellEnv);
   }
 
-  // The model provider. Its module loads on the first model call, not when the Core is built, so
-  // a launch never pays for it. A host may call this early to load it while the user types.
-  provider() {
-    return (this.loadedProvider ??= import("./providers/anthropic/provider").then(
-      ({ AnthropicProvider }) => new AnthropicProvider(this.client),
-    ));
+  // A model provider, one per host. Its code loads on the first model call, not when the Core is
+  // built, so a launch never pays for it. A host may call this early to load it while the user types.
+  provider(id: ProviderId = "anthropic") {
+    let provider = this.providers.get(id);
+    if (!provider) this.providers.set(id, (provider = PROVIDERS[id].load(this.client)));
+    return provider;
   }
 }

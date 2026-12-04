@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { modelLabel } from "../agent/models";
+import { modelLabel } from "../providers/models";
 import reviewPrompt from "../../../prompts/review.yaml";
 
 // Reviews an action that auto mode doesn't treat as routine: Claude Haiku at low effort.

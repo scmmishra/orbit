@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 
-// The layer between the loop and the SDK for message threads.
+// The layer between the provider and the SDK for message threads.
 // https://platform.claude.com/docs/en/build-with-claude/message-threads
 //
 // The session stays the source of truth. The thread is a copy the API holds for a few minutes, so
@@ -169,7 +169,7 @@ export class MessageThread {
     };
   }
 
-  // Whether the loop should send a request the API refused with a thread error again.
+  // Whether the provider should send a request the API refused with a thread error again.
   // `prepare()` already dropped the reply, so the request goes out again as a create, or
   // without a thread once threads are off. Once off, no request can be refused for its thread.
   recover(error: unknown) {
@@ -187,7 +187,7 @@ export class MessageThread {
     return true;
   }
 
-  // Whether the loop should send a refused request again without a thread. A refusal without a
+  // Whether the provider should send a refused request again without a thread. A refusal without a
   // thread error code may still be about the thread, so the next request tests it once. If that
   // request goes through, threads turn off. If it fails too, the thread wasn't the cause.
   retryUnthreaded(error: unknown) {

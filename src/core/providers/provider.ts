@@ -1,0 +1,68 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import type { Effort } from "../settings";
+import type { MessageParam } from "../sessions/session";
+import type { Spend, StreamEvent, ToolDefinition } from "./types";
+
+// What a model provider implements. A provider owns everything about its API: how a request is
+// built and sent, how its replies, usage and errors map to clue's types, its models and prices,
+// and its own features, such as server tools or prompt caching.
+
+// One model the provider serves. Prices are in dollars per million tokens.
+export type ModelInfo = {
+  label: string;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  // Dollars per web search a server tool runs.
+  webSearch: number;
+  // A prompt over `over` tokens bills every token at `multiplier` times the rates above.
+  longPrompt?: { over: number; multiplier: number };
+  // The context window, in tokens.
+  context: number;
+  // A pair: `executor` does the work, and asks `advisor`, a stronger model, on hard steps.
+  executor?: string;
+  advisor?: string;
+};
+
+// What a provider keeps for one conversation between its requests, such as Anthropic's message
+// thread. Only the provider that made it reads it.
+export type Conversation = object;
+
+export type ModelRequest = {
+  model: string;
+  effort: Effort;
+  // The system prompt. Each provider puts it where its API takes it.
+  system: string;
+  tools: ToolDefinition[];
+  messages: MessageParam[];
+  // A subagent's request. A subagent works alone, without a pair's advisor.
+  subagent?: boolean;
+  conversation?: Conversation;
+};
+
+export interface Provider {
+  // Loads the client and opens its connection, so the first request waits for neither.
+  connect(): Promise<void>;
+  // Starts what the provider keeps for one conversation. `revision` goes up each time the
+  // conversation changes other than by an addition at its end.
+  conversation(revision: () => number): Conversation;
+  // One request, streamed. A failure throws a ModelError.
+  stream(request: ModelRequest, signal: AbortSignal): AsyncIterable<StreamEvent>;
+  // Caches a conversation without a reply, so the next request reads it. Null when there is
+  // nothing to cache. Only a provider whose cache a request must write has it.
+  warmCache?(request: ModelRequest, signal: AbortSignal): Promise<Spend | null>;
+  // Asks the API whether it serves a model. Throws a ModelError when it doesn't.
+  checkModel(model: string, timeoutMs: number): Promise<void>;
+}
+
+// What the core knows of a provider before its code loads.
+export type ProviderInfo = {
+  // Its models by id, in the order /model lists them.
+  models: Record<string, ModelInfo>;
+  // Short names for some of its models, such as "sonnet+opus".
+  aliases: Record<string, string>;
+  // What its model ids start with. A short name may leave it out.
+  prefix: string;
+  load(client: () => Promise<Anthropic>): Promise<Provider>;
+};

@@ -1,26 +1,39 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Effort } from "../../settings";
+import advisorPrompt from "../../../../prompts/advisor.md" with { type: "text" };
+import { isObject } from "../../fs";
 import type { MessageParam } from "../../sessions/session";
-import { toolDefinitions } from "../../tools";
-import { advisorOf, apiModel, MAX_OUTPUT_TOKENS, modelInfo, modelLabel, pairEffort } from "../../agent/models";
-import { advisorGuidance, SYSTEM_PROMPT } from "../../agent/prompt";
-import type { MessageThread } from "./thread";
+import { advisorOf, apiModel, cost, emptyUsage, MAX_OUTPUT_TOKENS, modelLabel, pairEffort } from "../models";
+import type { ModelRequest, Provider } from "../provider";
+import { ModelError, type Reply, type Spend, type Stop, type StreamEvent, type Usage } from "../types";
+import { CLAUDE_MODELS } from "./models";
+import { MessageThread, threadErrorCode } from "./thread";
+import { apiTools } from "./tools";
 
-// Requests to Claude through the Anthropic API, with the client the host gives. Another provider,
-// such as Codex, would be a sibling of this module.
+// Requests to Claude through the Anthropic API, with the client the host gives.
+
+type Sdk = typeof import("@anthropic-ai/sdk").default;
+type ApiRequest = Anthropic.Beta.Messages.MessageCreateParamsStreaming;
+type ApiMessage = Anthropic.Beta.Messages.BetaMessage;
+type ApiUsage = {
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  cache_read_input_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
+  server_tool_use?: { web_search_requests?: number | null } | null;
+  iterations?: ({ type: string } & ApiUsage)[] | null;
+};
 
 // The advisor's output per call, thinking included, and its calls per request.
 const ADVISOR_MAX_TOKENS = 4096;
 const ADVISOR_MAX_USES = 5;
-
-export type RequestOptions = {
-  model: string;
-  effort: Effort;
-  messages: MessageParam[];
-  subagent?: boolean;
-};
+// Rejected optional features one request may drop before it gives up.
+const MAX_FEATURE_RETRIES = 3;
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// Added after the system prompt when a pair's executor can ask its advisor, such as "Opus 5.5".
+// The text is fixed for each pair, so a pair's requests keep the same cached prefix.
+export const advisorGuidance = (advisor: string) => advisorPrompt.trimEnd().replaceAll("{{advisor}}", advisor);
 
 // An advisor's answer in the history. The API accepts one only with the advisor beta.
 const holdsAdvice = (messages: MessageParam[]) =>
@@ -29,42 +42,188 @@ const holdsAdvice = (messages: MessageParam[]) =>
       Array.isArray(message.content) && message.content.some((block) => block.type === "advisor_tool_result"),
   );
 
-// The conversation with a request at its end. A last user message, such as tool results, takes it
-// as one more block, so the roles still alternate.
-export function withSummaryRequest(messages: MessageParam[], prompt: string): MessageParam[] {
-  const request = { type: "text" as const, text: prompt };
-  const last = messages.at(-1);
-  if (last?.role !== "user") return [...messages, { role: "user", content: [request] }];
-  const content = typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : last.content;
-  return [...messages.slice(0, -1), { ...last, content: [...content, request] }];
+function addUsage(total: Usage, usage: ApiUsage) {
+  total.input += usage.input_tokens ?? 0;
+  total.output += usage.output_tokens ?? 0;
+  total.cacheRead += usage.cache_read_input_tokens ?? 0;
+  total.cacheWrite += usage.cache_creation_input_tokens ?? 0;
+  total.webSearches += usage.server_tool_use?.web_search_requests ?? 0;
 }
 
-export class AnthropicProvider {
+// What one response cost in tokens: the executor's requests. An advisor's are priced in
+// responseCost but not counted here.
+export function responseUsage(usage: ApiUsage) {
+  const total = emptyUsage();
+  addUsage(total, usage);
+  return total;
+}
+
+// What one response cost. Each request in it is priced on its own rate card, at its own model's
+// rates. The top-level usage is the sum of the executor's requests. When the iterations list
+// those, each is priced alone, since a long-prompt card applies per request. Advisor calls are
+// only in the iterations, never in the top-level usage.
+export function responseCost(model: string, usage: ApiUsage): number | null {
+  const iterations = usage.iterations ?? [];
+  const requests = iterations.some((entry) => entry.type === "message")
+    ? iterations.filter((entry) => entry.type === "message")
+    : [usage];
+  const extra = iterations.filter((entry) => entry.type === "advisor_message");
+  let total = (usage.server_tool_use?.web_search_requests ?? 0) * (CLAUDE_MODELS[model]?.webSearch ?? 0);
+  for (const entry of [...requests, ...extra]) {
+    const counts = emptyUsage();
+    addUsage(counts, entry);
+    // Web searches are counted once, from the top level.
+    counts.webSearches = 0;
+    const own = (entry as { model?: unknown }).model;
+    const price = cost(typeof own === "string" ? own : model, counts);
+    if (price === null) return null;
+    total += price;
+  }
+  return total;
+}
+
+const spendOf = (model: string, usage: ApiUsage): Spend => ({
+  usage: responseUsage(usage),
+  cost: responseCost(model, usage),
+});
+
+// The size of the context in a response. A response can take several requests, such as around an
+// advisor call, and the last `message` entry is the latest.
+export function contextTokens(usage: Anthropic.Beta.Messages.BetaUsage) {
+  const last = usage.iterations?.findLast((entry) => entry.type === "message") ?? usage;
+  return (last.input_tokens ?? 0) + (last.cache_read_input_tokens ?? 0) + (last.cache_creation_input_tokens ?? 0);
+}
+
+// A server tool call with no result block yet. The next user message must then hold only tool results.
+export function awaitsServerTool(content: Anthropic.Beta.Messages.BetaContentBlock[]) {
+  const answered = new Set(content.flatMap((block) => ("tool_use_id" in block ? [block.tool_use_id] : [])));
+  return content.some((block) => block.type === "server_tool_use" && !answered.has(block.id));
+}
+
+// The API's stop reasons in clue's terms. clue sets no stop sequences. A reply cut off by the
+// context window is cut off like one at the output limit.
+function stopOf(reason: string | null): Stop {
+  if (reason === "tool_use" || reason === "max_tokens" || reason === "refusal" || reason === "pause_turn") return reason;
+  if (reason === "model_context_window_exceeded") return "max_tokens";
+  return "end_turn";
+}
+
+// A tool input as streamed, or null when it isn't a JSON object.
+function strictJson(text: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(text || "{}");
+    return isObject(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+// Dynamic web tools run searches from code the model writes. The searches are the part clue
+// shows, so the code execution itself stays out of clue's events.
+const isCodeExecution = (name: string | undefined) => name === "code_execution";
+
+// Turns the API's stream events into clue's, for one reply.
+class StreamReader {
+  private blocks = new Map<number, { type: string; id?: string; name?: string; json: string }>();
+  // The usage the stream reported so far: message_start's, then each message_delta's fields on top.
+  private usage: Anthropic.Beta.Messages.BetaUsage | null = null;
+
+  constructor(private model: string) {}
+
+  *read(event: Anthropic.Beta.Messages.BetaRawMessageStreamEvent): Generator<StreamEvent> {
+    if (event.type === "message_start") {
+      this.usage = structuredClone(event.message.usage);
+      yield { type: "usage", ...spendOf(this.model, this.usage) };
+    } else if (event.type === "message_delta" && this.usage) {
+      for (const [key, value] of Object.entries(event.usage))
+        if (value !== null && value !== undefined) Object.assign(this.usage, { [key]: value });
+      yield { type: "usage", ...spendOf(this.model, this.usage) };
+    } else if (event.type === "content_block_start") {
+      const block = event.content_block;
+      const entry = {
+        type: block.type,
+        id: (block as { id?: string }).id,
+        name: (block as { name?: string }).name,
+        json: "",
+      };
+      this.blocks.set(event.index, entry);
+      if (block.type === "tool_use") yield { type: "call_start", id: block.id, name: block.name, server: false };
+      else if (block.type === "server_tool_use" && !isCodeExecution(block.name)) {
+        yield { type: "call_start", id: block.id, name: block.name, server: true };
+        // With dynamic web tools the whole input arrives here and no deltas follow.
+        const input = (block as { input?: unknown }).input;
+        if (isObject(input) && Object.keys(input).length) {
+          entry.json = JSON.stringify(input);
+          yield { type: "call_input", id: block.id, json: entry.json };
+        }
+      } else if (block.type === "web_search_tool_result" || block.type === "web_fetch_tool_result") {
+        yield { type: "server_result", id: block.tool_use_id };
+      } else if ((block.type as string) === "advisor_tool_result") {
+        const answer = block as unknown as { tool_use_id: string; content?: { type?: string; error_code?: string } };
+        const failed = answer.content?.type === "advisor_tool_result_error";
+        yield {
+          type: "server_result",
+          id: answer.tool_use_id,
+          error: failed ? (answer.content?.error_code ?? "error") : undefined,
+        };
+      }
+    } else if (event.type === "content_block_delta") {
+      const block = this.blocks.get(event.index);
+      const delta = event.delta;
+      if (delta.type === "text_delta") yield { type: "text", delta: delta.text };
+      else if (delta.type === "thinking_delta") yield { type: "thinking", delta: delta.thinking };
+      else if (delta.type === "input_json_delta" && block?.id && !isCodeExecution(block.name)) {
+        block.json += delta.partial_json;
+        yield { type: "call_input", id: block.id, json: block.json };
+      }
+    } else if (event.type === "content_block_stop") {
+      const block = this.blocks.get(event.index);
+      if (block?.type === "text") yield { type: "text_end" };
+      else if (
+        block?.id &&
+        (block.type === "tool_use" || block.type === "server_tool_use") &&
+        !isCodeExecution(block.name)
+      )
+        yield { type: "call_end", id: block.id, input: strictJson(block.json) };
+    }
+  }
+}
+
+export class AnthropicProvider implements Provider {
   // Optional features that some accounts, models or proxies reject. When the API refuses one,
   // the provider drops it for the rest of its life and retries.
   private features = { progressNotes: true, fallbacks: true };
+  private sdk: Promise<Sdk> | null = null;
 
   // The host's client. The host decides the credentials, and whether to keep one client.
   constructor(readonly client: () => Promise<Anthropic>) {}
 
-  buildRequest(options: RequestOptions) {
+  async connect() {
+    await this.client();
+  }
+
+  conversation(revision: () => number) {
+    return new MessageThread(revision);
+  }
+
+  buildRequest(options: ModelRequest) {
     const model = apiModel(options.model);
-    const info = modelInfo(model);
+    const info = CLAUDE_MODELS[model];
     const betas: string[] = [];
     // Subagents work without the advisor. A summary keeps it, so its tools and system prompt match
     // the turns it summarizes and it reads their cache.
     const advisor = options.subagent ? null : advisorOf(options.model);
     // The system prompt and tool list are identical in every session on a model, so the start of
     // every request is already in Claude's cache. The breakpoint goes on the last system block.
-    const system: Anthropic.Beta.Messages.BetaTextBlockParam[] = [{ type: "text", text: SYSTEM_PROMPT }];
+    const system: Anthropic.Beta.Messages.BetaTextBlockParam[] = [{ type: "text", text: options.system }];
     if (advisor) system.push({ type: "text", text: advisorGuidance(capitalize(modelLabel(advisor))) });
     system.at(-1)!.cache_control = { type: "ephemeral" };
-    const request: Anthropic.Beta.Messages.MessageCreateParamsStreaming = {
+    const request: ApiRequest = {
       model,
       max_tokens: MAX_OUTPUT_TOKENS,
       stream: true,
       system,
-      tools: toolDefinitions(model, { subagent: options.subagent }),
+      tools: apiTools(options.tools, model),
       messages: options.messages,
       // Caches the conversation tail, so each turn reads the turns before it.
       cache_control: { type: "ephemeral" },
@@ -106,32 +265,61 @@ export class AnthropicProvider {
     return false;
   }
 
-  // A tool input that isn't valid JSON, such as one with a raw tab inside a string. Strict tools
-  // should not produce one, but `mcp_call` isn't strict. The SDK parses each input when its block
-  // ends, and wraps the SyntaxError in an error that only names it in text.
-  toolInputBroken(error: unknown) {
-    return String((error as Error)?.message ?? "").startsWith("Unable to parse tool parameter JSON");
+  async *stream(request: ModelRequest, signal: AbortSignal): AsyncGenerator<StreamEvent> {
+    const thread = request.conversation as MessageThread | undefined;
+    const client = await this.client();
+    let featureRetries = 0;
+    while (true) {
+      const body = this.buildRequest(request);
+      const response = client.beta.messages.stream(thread ? thread.prepare(body) : body, { signal });
+      if (thread) response.on("finalMessage", (message) => thread.record(message));
+      const reader = new StreamReader(request.model);
+      let started = false;
+      try {
+        for await (const event of response) {
+          started = true;
+          yield* reader.read(event);
+        }
+        yield { type: "done", reply: this.reply(request.model, await response.finalMessage()) };
+        return;
+      } catch (error) {
+        if (started || signal.aborted) throw await this.modelError(error);
+        // The API refused the request before the reply began, so sending it again costs nothing.
+        // A thread error names fields such as `fallbacks`, and the feature check matches error
+        // text, so the thread decides alone whether such a request goes out again.
+        if (threadErrorCode(error) !== null) {
+          if (thread?.recover(error)) continue;
+          throw await this.modelError(error);
+        }
+        const Sdk = await this.loadSdk();
+        if (
+          error instanceof Sdk.BadRequestError &&
+          featureRetries < MAX_FEATURE_RETRIES &&
+          this.dropRejectedFeature(error)
+        ) {
+          featureRetries += 1;
+          continue;
+        }
+        // A proxy or account may refuse the thread without naming it.
+        if (thread?.retryUnthreaded(error)) continue;
+        throw await this.modelError(error);
+      }
+    }
   }
 
-  async stream(options: RequestOptions, signal: AbortSignal, thread?: MessageThread) {
-    const client = await this.client();
-    const request = this.buildRequest(options);
-    const response = client.beta.messages.stream(thread ? thread.prepare(request) : request, { signal });
-    if (thread) response.on("finalMessage", (message) => thread.record(message));
-    return response;
-  }
-
-  // Asks Claude to summarize the conversation. The request is a turn's with the prompt at its end,
-  // so it reads the cache the turns before it wrote.
-  async summarize(options: RequestOptions, prompt: string, signal: AbortSignal) {
-    const client = await this.client();
-    const request = this.buildRequest({ ...options, messages: withSummaryRequest(options.messages, prompt) });
-    return client.beta.messages.stream(request, { signal }).finalMessage();
+  private reply(model: string, message: ApiMessage): Reply {
+    return {
+      message: { role: "assistant", content: message.content as Anthropic.Beta.Messages.BetaContentBlockParam[] },
+      stop: stopOf(message.stop_reason),
+      ...spendOf(model, message.usage),
+      context: contextTokens(message.usage),
+      resultsOnly: awaitsServerTool(message.content),
+    };
   }
 
   // Caches a resumed conversation while the user types. max_tokens 0 runs the
   // prefill and writes the cache without generating a reply.
-  async warmCache(options: RequestOptions, signal: AbortSignal) {
+  async warmCache(options: ModelRequest, signal: AbortSignal) {
     if (options.messages.length === 0) return null;
     const client = await this.client();
     const request = this.buildRequest(options) as unknown as Record<string, unknown>;
@@ -147,10 +335,52 @@ export class AnthropicProvider {
       last.content = [{ type: "text", text: last.content, cache_control: { type: "ephemeral" } }];
     }
     messages.push({ role: "user", content: "warmup" });
-    const response = await client.beta.messages.create(
-      { ...(request as object), messages, max_tokens: 0 } as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming,
-      { signal },
-    );
-    return response.usage;
+    try {
+      const response = await client.beta.messages.create(
+        { ...(request as object), messages, max_tokens: 0 } as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming,
+        { signal },
+      );
+      return spendOf(options.model, response.usage);
+    } catch (error) {
+      throw await this.modelError(error);
+    }
+  }
+
+  async checkModel(model: string, timeoutMs: number) {
+    const client = await this.client();
+    try {
+      await client.models.retrieve(model, {}, { timeout: timeoutMs, maxRetries: 0 });
+    } catch (error) {
+      throw await this.modelError(error);
+    }
+  }
+
+  // The SDK is loaded once a request has run, so this resolves at once on an error path.
+  private loadSdk() {
+    return (this.sdk ??= import("@anthropic-ai/sdk").then((module) => module.default));
+  }
+
+  // The SDK's errors in clue's terms. Others, such as the host's missing credentials, pass as they are.
+  private async modelError(error: unknown) {
+    const Sdk = await this.loadSdk();
+    if (!(error instanceof Sdk.AnthropicError)) return error;
+    const status = error instanceof Sdk.APIError ? error.status : undefined;
+    const detail = (error as { error?: { error?: { message?: string } } }).error?.error?.message;
+    // A tool input that isn't valid JSON, such as one with a raw tab inside a string. Strict tools
+    // should not produce one, but `mcp_call` isn't strict. The SDK parses each input when its block
+    // ends, and wraps the SyntaxError in an error that only names it in text.
+    const kind =
+      error instanceof Sdk.APIUserAbortError
+        ? "aborted"
+        : error.message.startsWith("Unable to parse tool parameter JSON")
+          ? "broken_tool_input"
+          : status === 401
+            ? "auth"
+            : status === 429
+              ? "rate_limit"
+              : status !== undefined && status >= 500
+                ? "server"
+                : "other";
+    return new ModelError(kind, error.message, status, detail, { cause: error });
   }
 }

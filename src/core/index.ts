@@ -33,7 +33,10 @@ export {
   PAIR_EFFORTS,
   pairEffort,
   resolveModel,
-} from "./agent/models";
+} from "./providers/models";
+
+// What a model call reports, in clue's terms.
+export { ModelError, type ModelErrorKind, type Spend, type Usage } from "./providers/types";
 
 // Sessions: one conversation each, saved as a JSONL file under the host's home.
 export {
@@ -51,7 +54,6 @@ export {
   type SubagentInfo,
   type ToolRecord,
   type TurnRecord,
-  type Usage,
 } from "./sessions/session";
 export type { SessionMeta } from "./sessions/session-index";
 export {

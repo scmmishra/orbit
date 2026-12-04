@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 // Imported by the package's name, as another program would.
 import { Agent, Core, listSessions, McpManager, Permissions, resolveSession, Session } from "clue/core";
+import type { AnthropicProvider } from "../src/core/providers/anthropic/provider";
+import { modelRequest } from "./core";
 import { startMockApi } from "./mock-api";
 
 // Two hosts in one process, each with its own home, client and API server. Comet will run
@@ -127,10 +129,11 @@ test("a host stops only its own background commands", async () => {
 });
 
 test("a feature one host's API rejects stays on for the other host", async () => {
-  const a = await host().core.provider();
-  const b = await host().core.provider();
+  // The feature list is the Anthropic provider's own, so the test reads it there.
+  const a = (await host().core.provider()) as AnthropicProvider;
+  const b = (await host().core.provider()) as AnthropicProvider;
   expect(a.dropRejectedFeature(new Error("fallbacks: not supported"))).toBe(true);
-  const options = { model: "claude-opus-5-5", effort: "medium" as const, messages: [] };
+  const options = modelRequest({ model: "claude-opus-5-5", effort: "medium", messages: [] });
   expect((a.buildRequest(options) as { fallbacks?: string }).fallbacks).toBeUndefined();
   expect((b.buildRequest(options) as { fallbacks?: string }).fallbacks).toBe("default");
 });

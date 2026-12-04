@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import { ensureDir } from "../fs";
 import { VERSION } from "../version";
 import type { Core } from "../host";
+import type { Spend, Usage } from "../providers/types";
 import { realFolder, sessionFile } from "./lookup";
 
 // A session is an append-only JSONL file. Message records hold the exact API
@@ -12,14 +13,6 @@ import { realFolder, sessionFile } from "./lookup";
 export type MessageParam = Anthropic.Beta.Messages.BetaMessageParam;
 type Blocks = Anthropic.Beta.Messages.BetaContentBlockParam[];
 export type PromptImage = Anthropic.Beta.Messages.BetaImageBlockParam;
-
-export type Usage = {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-  webSearches: number;
-};
 
 export type ToolRecord = {
   id: string;
@@ -87,7 +80,7 @@ export type CompactionRecord = {
 };
 
 // A request outside any turn, such as warming the cache on resume.
-export type SpendRecord = { usage: Usage; cost: number | null; model: string; at: number };
+export type SpendRecord = Spend & { model: string; at: number };
 
 // Everything a session paid for: its turns, turns dropped by a rewind, compactions, and other requests.
 export const totalCost = (

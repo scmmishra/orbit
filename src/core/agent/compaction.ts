@@ -60,3 +60,13 @@ export function keptCount(messages: MessageParam[], budget = KEEP_RECENT_TOKENS)
   }
   return 0;
 }
+
+// The conversation with a request at its end. A last user message, such as tool results, takes it
+// as one more block, so the roles still alternate.
+export function withSummaryRequest(messages: MessageParam[], prompt: string): MessageParam[] {
+  const request = { type: "text" as const, text: prompt };
+  const last = messages.at(-1);
+  if (last?.role !== "user") return [...messages, { role: "user", content: [request] }];
+  const content = typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : last.content;
+  return [...messages.slice(0, -1), { ...last, content: [...content, request] }];
+}

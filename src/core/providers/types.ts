@@ -1,0 +1,95 @@
+import type Anthropic from "@anthropic-ai/sdk";
+
+// clue's own types for what passes between the core and a model provider. The loop, sessions,
+// compaction and tools use only these. Each provider maps them to and from its API.
+
+// A JSON Schema for a tool's input, which is always an object.
+export type ToolSchema = {
+  type: "object";
+  properties?: Record<string, unknown>;
+  required?: string[];
+  [key: string]: unknown;
+};
+
+// A tool the model may call, as every provider receives it.
+export type ToolDefinition = {
+  name: string;
+  description: string;
+  schema: ToolSchema;
+  // Strict sampling keeps the input valid against `schema`, on APIs that offer it.
+  strict: boolean;
+};
+
+// Tokens one or more requests used, and the web searches a server ran for them.
+export type Usage = {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  webSearches: number;
+};
+
+// What requests cost: their usage, and its price in dollars. The price is null for a model
+// without known prices.
+export type Spend = { usage: Usage; cost: number | null };
+
+// Why a reply ended. A turn record stores the reason its last reply gave, and `clue ask --json`
+// prints it, so the names stay as they were.
+// - end_turn: the model finished.
+// - tool_use: the model waits for the results of its tool calls.
+// - max_tokens: the reply hit the output limit, or the context window, and was cut off.
+// - refusal: the model declined.
+// - pause_turn: the provider paused a long server-side step. The same request goes on.
+export type Stop = "end_turn" | "tool_use" | "max_tokens" | "refusal" | "pause_turn";
+
+// One finished reply.
+export type Reply = Spend & {
+  message: { role: "assistant"; content: Anthropic.Beta.Messages.BetaContentBlockParam[] };
+  stop: Stop;
+  // Tokens in the context the reply read.
+  context: number;
+  // A server tool still waits for its result, so the next message may hold only tool results.
+  resultsOnly: boolean;
+};
+
+// What a reply streams, in order. A provider runs some tools itself, such as a web search: those
+// are server calls. `done` comes last, and only when the reply finished.
+export type StreamEvent =
+  | { type: "text"; delta: string }
+  // The text block that streamed ended.
+  | { type: "text_end" }
+  | { type: "thinking"; delta: string }
+  | { type: "call_start"; id: string; name: string; server: boolean }
+  // The call's input as it arrived so far, as JSON text.
+  | { type: "call_input"; id: string; json: string }
+  // The input is whole. Null when it isn't a JSON object.
+  | { type: "call_end"; id: string; input: Record<string, unknown> | null }
+  // A server call's result arrived. `error` names why the call failed.
+  | { type: "server_result"; id: string; error?: string }
+  // What the request has used so far, in total. A request that fails still bills this.
+  | ({ type: "usage" } & Spend)
+  | { type: "done"; reply: Reply };
+
+// The parts of a failed model call that clue acts on.
+// - aborted: the caller's signal stopped it.
+// - broken_tool_input: a tool input arrived as JSON that doesn't parse. Asking again may work.
+// - auth: the provider refused the credential.
+// - rate_limit: the provider refused for now, for too many requests.
+// - server: the provider had an error of its own.
+// - other: anything else, such as a refused request or a lost connection.
+export type ModelErrorKind = "aborted" | "broken_tool_input" | "auth" | "rate_limit" | "server" | "other";
+
+// Every error a provider's model call throws, besides the host's own, such as missing credentials.
+// `message` is the provider's whole message. `detail` is the part its API wrote, when there is one.
+export class ModelError extends Error {
+  constructor(
+    readonly kind: ModelErrorKind,
+    message: string,
+    readonly status?: number,
+    readonly detail?: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = "ModelError";
+  }
+}

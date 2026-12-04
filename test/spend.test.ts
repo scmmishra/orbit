@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cost } from "../src/core/agent/models";
+import { cost } from "../src/core/providers/models";
 import { Session, type TurnRecord } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
 import { startMockApi, usage } from "./mock-api";

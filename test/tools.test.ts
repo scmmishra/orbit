@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import type Anthropic from "@anthropic-ai/sdk";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -326,9 +325,7 @@ const STRICT_UNSUPPORTED = ["minimum", "maximum", "multipleOf", "minLength", "ma
 
 test("strict tool schemas fit what the API can compile", async () => {
   const { toolDefinitions } = await import("../src/core/tools");
-  const strict = toolDefinitions("claude-sonnet-5-5").filter(
-    (tool): tool is Anthropic.Beta.Messages.BetaTool => "strict" in tool && tool.strict === true,
-  );
+  const strict = toolDefinitions().filter((tool) => tool.strict);
   expect(strict.length).toBeGreaterThan(0);
   expect(strict.map((tool) => tool.name)).not.toContain("mcp_call");
   let optional = 0;
@@ -348,7 +345,7 @@ test("strict tool schemas fit what the API can compile", async () => {
     }
     if (schema.items) walk(schema.items as Record<string, unknown>, `${path}[]`);
   };
-  for (const tool of strict) walk(tool.input_schema as Record<string, unknown>, tool.name);
+  for (const tool of strict) walk(tool.schema, tool.name);
   expect(problems).toEqual([]);
   expect(optional).toBeLessThanOrEqual(STRICT_OPTIONAL_LIMIT);
   expect(unions).toBeLessThanOrEqual(STRICT_UNION_LIMIT);
