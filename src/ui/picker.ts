@@ -1,3 +1,4 @@
+import type { Core } from "../core/host";
 import { listSessions, realFolder } from "../core/sessions/lookup";
 import type { SessionMeta } from "../core/sessions/session-index";
 import { columns, pad, rows, style, truncate, width } from "./ansi";
@@ -31,18 +32,18 @@ export function sessionRow(meta: SessionMeta, labelWidth: number, max: number, a
 
 // The past sessions of this folder, newest first. A query searches their titles and prompts
 // through the SQLite index.
-export const sessionsIn = (cwd: string, query = "") =>
-  listSessions(query).filter((meta) => meta.cwd === realFolder(cwd));
+export const sessionsIn = (core: Core, cwd: string, query = "") =>
+  listSessions(core, query).filter((meta) => meta.cwd === realFolder(cwd));
 
 // Lists the sessions of this folder only. `clue -r <id or name>` still opens a session from another folder.
-export function pickSession(screen: Screen, keyboard: Keyboard, cwd: string): Promise<SessionMeta | null> {
+export function pickSession(core: Core, screen: Screen, keyboard: Keyboard, cwd: string): Promise<SessionMeta | null> {
   return new Promise((resolve) => {
     let query = "";
     let selected = 0;
     let offset = 0;
     let items: SessionMeta[] = [];
     const load = () => {
-      items = sessionsIn(cwd, query);
+      items = sessionsIn(core, cwd, query);
       selected = Math.min(selected, Math.max(0, items.length - 1));
     };
     load();

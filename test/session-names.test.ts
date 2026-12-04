@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { listSessions, nameProblem, projectKey, resolveSession, sessionFile } from "../src/core/sessions/lookup";
 import { Session } from "../src/core/sessions/session";
 import { sessionsIn } from "../src/ui/picker";
+import { testCore } from "./core";
 
 const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "clue-names-")));
 const unique = (() => {
@@ -15,7 +16,7 @@ const unique = (() => {
 
 // A session with one saved message, optionally named.
 function saved(cwd: string, name?: string) {
-  const session = Session.create(cwd);
+  const session = Session.create(testCore, cwd);
   if (name) session.rename(name);
   session.appendMessage({ role: "user", content: "hello" });
   session.append({
@@ -39,7 +40,7 @@ const ids = (metas: { id: string }[]) => metas.map((meta) => meta.id);
 
 test("a name survives a reload", () => {
   const session = saved(folder(), unique());
-  expect(Session.load(session.file)!.name).toBe(session.name);
+  expect(Session.load(testCore, session.file)!.name).toBe(session.name);
 });
 
 test("the last rename wins, and the id never changes", () => {
@@ -47,7 +48,7 @@ test("the last rename wins, and the id never changes", () => {
   const [first, second] = [unique(), unique()];
   session.rename(first);
   session.rename(second);
-  const loaded = Session.load(session.file)!;
+  const loaded = Session.load(testCore, session.file)!;
   expect(loaded.name).toBe(second);
   expect(loaded.id).toBe(session.id);
 });
@@ -56,12 +57,12 @@ test("a rename only appends to the session file", () => {
   const session = saved(folder());
   const before = Bun.file(session.file).size;
   session.rename(unique());
-  expect(Session.load(session.file)!.messages).toHaveLength(1);
+  expect(Session.load(testCore, session.file)!.messages).toHaveLength(1);
   expect(Bun.file(session.file).size).toBeGreaterThan(before);
 });
 
 test("naming a session before its first message writes no file", () => {
-  const session = Session.create(folder());
+  const session = Session.create(testCore, folder());
   session.rename(unique());
   expect(session.name).not.toBeNull();
   expect(Bun.file(session.file).size).toBe(0);
@@ -70,57 +71,59 @@ test("naming a session before its first message writes no file", () => {
 test("a held name is saved with the first message, and can be found before the first turn ends", () => {
   const name = unique();
   const cwd = folder();
-  const session = Session.create(cwd);
+  const session = Session.create(testCore, cwd);
   session.rename(name);
   session.appendMessage({ role: "user", content: "hello" });
-  expect(Session.load(session.file)!.name).toBe(name);
-  expect(ids(resolveSession(name, cwd))).toEqual([session.id]);
+  expect(Session.load(testCore, session.file)!.name).toBe(name);
+  expect(ids(resolveSession(testCore, name, cwd))).toEqual([session.id]);
 });
 
 test("a subagent's session stays out of the index", () => {
   const name = unique();
-  const session = new Session("sub", folder());
+  const session = new Session(testCore, "sub", folder());
   session.ephemeral = true;
   session.rename(name);
   session.appendMessage({ role: "user", content: "hello" });
-  expect(resolveSession(name, session.cwd)).toEqual([]);
+  expect(resolveSession(testCore, name, session.cwd)).toEqual([]);
 });
 
 test.each(["", "has space", "a/b", "-flag", "a".repeat(65), "naïve", "a:b"])("%j is not a valid name", (name) => {
-  expect(nameProblem(folder(), name)).toContain("A session name");
+  expect(nameProblem(testCore, folder(), name)).toContain("A session name");
 });
 
 test.each(["auth-fix", "a", "v1.2_final", "A".repeat(64)])("%s is a valid name", (name) => {
-  expect(nameProblem(folder(), name)).toBeNull();
+  expect(nameProblem(testCore, folder(), name)).toBeNull();
 });
 
 test("a name taken in this folder is refused, and says how to resume it", () => {
   const cwd = folder();
   const name = unique();
   saved(cwd, name);
-  expect(nameProblem(cwd, name)).toBe(`A session named ${name} already exists here. Resume it with clue -r ${name}.`);
+  expect(nameProblem(testCore, cwd, name)).toBe(
+    `A session named ${name} already exists here. Resume it with clue -r ${name}.`,
+  );
 });
 
 test("names compare without case, and show the capitals as typed", () => {
   const cwd = folder();
   const name = `Auth-${unique()}`;
   const session = saved(cwd, name);
-  expect(nameProblem(cwd, name.toLowerCase())).toContain("already exists");
-  expect(ids(resolveSession(name.toUpperCase(), cwd))).toEqual([session.id]);
-  expect(resolveSession(name.toUpperCase(), cwd)[0].name).toBe(name);
+  expect(nameProblem(testCore, cwd, name.toLowerCase())).toContain("already exists");
+  expect(ids(resolveSession(testCore, name.toUpperCase(), cwd))).toEqual([session.id]);
+  expect(resolveSession(testCore, name.toUpperCase(), cwd)[0].name).toBe(name);
 });
 
 test("two folders can use the same name", () => {
   const name = unique();
   saved(folder(), name);
-  expect(nameProblem(folder(), name)).toBeNull();
+  expect(nameProblem(testCore, folder(), name)).toBeNull();
 });
 
 test("a session can change the case of its own name", () => {
   const cwd = folder();
   const name = `lower-${unique()}`;
   const session = saved(cwd, name);
-  expect(nameProblem(cwd, name.toUpperCase(), session.id)).toBeNull();
+  expect(nameProblem(testCore, cwd, name.toUpperCase(), session.id)).toBeNull();
 });
 
 test("a deleted session frees its name", () => {
@@ -128,14 +131,14 @@ test("a deleted session frees its name", () => {
   const name = unique();
   const session = saved(cwd, name);
   rmSync(session.file);
-  expect(nameProblem(cwd, name)).toBeNull();
+  expect(nameProblem(testCore, cwd, name)).toBeNull();
 });
 
 test("an exact id wins over a session with that name", () => {
   const cwd = folder();
   const target = saved(cwd);
   saved(cwd, target.id);
-  expect(ids(resolveSession(target.id, cwd))).toEqual([target.id]);
+  expect(ids(resolveSession(testCore, target.id, cwd))).toEqual([target.id]);
 });
 
 test("a name wins over an id that starts with it", () => {
@@ -143,13 +146,13 @@ test("a name wins over an id that starts with it", () => {
   const target = saved(cwd);
   const prefix = target.id.slice(0, 7);
   const named = saved(cwd, prefix);
-  expect(ids(resolveSession(prefix, cwd))).toEqual([named.id]);
+  expect(ids(resolveSession(testCore, prefix, cwd))).toEqual([named.id]);
 });
 
 test("an id prefix still resolves", () => {
   const cwd = folder();
   const target = saved(cwd);
-  expect(ids(resolveSession(target.id.slice(0, -1), cwd))).toEqual([target.id]);
+  expect(ids(resolveSession(testCore, target.id.slice(0, -1), cwd))).toEqual([target.id]);
 });
 
 test("the name in this folder wins over the same name elsewhere", () => {
@@ -157,29 +160,29 @@ test("the name in this folder wins over the same name elsewhere", () => {
   const here = folder();
   saved(folder(), name);
   const mine = saved(here, name);
-  expect(ids(resolveSession(name, here))).toEqual([mine.id]);
+  expect(ids(resolveSession(testCore, name, here))).toEqual([mine.id]);
 });
 
 test("one match in another folder resolves", () => {
   const name = unique();
   const elsewhere = saved(folder(), name);
-  expect(ids(resolveSession(name, folder()))).toEqual([elsewhere.id]);
+  expect(ids(resolveSession(testCore, name, folder()))).toEqual([elsewhere.id]);
 });
 
 test("several matches in other folders are all returned, for the caller to list", () => {
   const name = unique();
   const [a, b] = [saved(folder(), name), saved(folder(), name)];
-  expect(ids(resolveSession(name, folder())).sort()).toEqual([a.id, b.id].sort());
+  expect(ids(resolveSession(testCore, name, folder())).sort()).toEqual([a.id, b.id].sort());
 });
 
 test("nothing found returns nothing", () => {
-  expect(resolveSession(unique(), folder())).toEqual([]);
+  expect(resolveSession(testCore, unique(), folder())).toEqual([]);
 });
 
 test("the picker's search finds a session by name", () => {
   const name = unique();
   const session = saved(folder(), name);
-  expect(ids(listSessions(name))).toContain(session.id);
+  expect(ids(listSessions(testCore, name))).toContain(session.id);
 });
 
 test("the picker lists only this folder's sessions, even through a symlink", () => {
@@ -188,10 +191,10 @@ test("the picker lists only this folder's sessions, even through a symlink", () 
   const other = saved(folder(), unique());
   const link = join(mkdtempSync(join(tmpdir(), "clue-link-")), "here");
   symlinkSync(here, link);
-  expect(ids(sessionsIn(here))).toEqual([mine.id]);
-  expect(ids(sessionsIn(link))).toEqual([mine.id]);
-  expect(ids(sessionsIn(here, other.name!))).toEqual([]);
-  expect(ids(sessionsIn(here, mine.name!))).toEqual([mine.id]);
+  expect(ids(sessionsIn(testCore, here))).toEqual([mine.id]);
+  expect(ids(sessionsIn(testCore, link))).toEqual([mine.id]);
+  expect(ids(sessionsIn(testCore, here, other.name!))).toEqual([]);
+  expect(ids(sessionsIn(testCore, here, mine.name!))).toEqual([mine.id]);
 });
 
 const run = async (args: string[], cwd: string, env: Record<string, string> = {}) => {
@@ -343,5 +346,5 @@ test("an index from before names is upgraded, and its sessions still resolve", a
 
 test("sessionFile still points at the file a named session writes", () => {
   const session = saved(folder(), unique());
-  expect(sessionFile(session)).toBe(session.file);
+  expect(sessionFile(testCore, session)).toBe(session.file);
 });

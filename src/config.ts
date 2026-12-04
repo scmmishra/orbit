@@ -15,17 +15,12 @@ import {
 
 export const CLUE_HOME = process.env.CLUE_HOME ?? join(homedir(), ".clue");
 
+// clue's home is also the core's home. These are the terminal app's own files in it. The core
+// works out the paths of its own files.
 export const paths = {
   settings: join(CLUE_HOME, "settings.json"),
-  mcp: join(CLUE_HOME, "mcp.json"),
-  approvals: join(CLUE_HOME, "mcp-approvals.json"),
-  mcpAuth: join(CLUE_HOME, "mcp-auth"),
-  sessions: join(CLUE_HOME, "sessions"),
-  sessionIndex: join(CLUE_HOME, "sessions", "index.db"),
   history: join(CLUE_HOME, "history"),
   credentials: join(CLUE_HOME, "credentials"),
-  skills: join(CLUE_HOME, "skills"),
-  agents: join(CLUE_HOME, "AGENTS.md"),
 };
 
 // The tools a rule can name, and "*" for all of them. A test keeps this in step with TOOLS,

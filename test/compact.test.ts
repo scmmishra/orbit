@@ -8,6 +8,7 @@ import { COMPACT_PROMPT } from "../src/core/agent/prompt";
 import { buildRequest, withSummaryRequest } from "../src/core/providers/anthropic";
 import { Session, summaryText, type CompactionRecord, type MessageParam } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
+import { testCore } from "./core";
 
 const options = (messages: MessageParam[]) => ({ model: "claude-opus-5-5", effort: "medium" as const, messages });
 const record = (kept = 0, at = 5000): CompactionRecord => ({
@@ -18,7 +19,7 @@ const record = (kept = 0, at = 5000): CompactionRecord => ({
   model: "claude-opus-5-5",
   at,
 });
-const session = () => Session.create(realpathSync(mkdtempSync(join(tmpdir(), "clue-compact-"))));
+const session = () => Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-compact-"))));
 const summaryMessage = (summary = "Summary."): MessageParam => ({
   role: "user",
   content: [{ type: "text", text: summaryText(summary) }],
@@ -87,7 +88,7 @@ test("a saved session loads with the same messages it sends", () => {
   current.append({ t: "compacted", ...record(1) });
   current.appendMessage({ role: "user", content: "second" });
   current.appendMessage({ role: "assistant", content: [thinking, { type: "text", text: "two" }] });
-  const loaded = Session.load(current.file)!;
+  const loaded = Session.load(testCore, current.file)!;
   expect(loaded.messages).toEqual(current.messages);
   // Thinking written after the summary stays, since the messages before it are sent unchanged.
   expect(loaded.messages.at(-1)).toEqual({ role: "assistant", content: [thinking, { type: "text", text: "two" }] });
@@ -120,7 +121,7 @@ test("a session the API compacted resumes from its summary, without thinking", (
   });
   current.appendMessage({ role: "user", content: "second" });
   current.appendMessage({ role: "assistant", content: [thinking, { type: "text", text: "two" }] });
-  const loaded = Session.load(current.file)!;
+  const loaded = Session.load(testCore, current.file)!;
   expect(loaded.messages).toEqual([
     summaryMessage("Old summary."),
     { role: "user", content: "second" },
@@ -142,7 +143,7 @@ test("a reply the API compacted during a turn goes on after its summary", () => 
       { type: "text", text: "Going on." },
     ],
   });
-  const loaded = Session.load(current.file)!;
+  const loaded = Session.load(testCore, current.file)!;
   expect(loaded.messages).toEqual([
     summaryMessage("Mid-turn summary."),
     { role: "assistant", content: [{ type: "text", text: "Going on." }] },

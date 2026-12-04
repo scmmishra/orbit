@@ -7,6 +7,7 @@
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { Core } from "../src/core/host";
 import { startMockApi } from "../test/mock-api";
 import { seedSession } from "./seed";
 
@@ -28,13 +29,11 @@ const ROUNDS = Number(flag("rounds", "8"));
 const RUNS = Number(flag("runs", "10"));
 const out = process.argv.includes("--out") ? resolve(flag("out")) : null;
 
-// Both builds read the same clue home and the same seeded session. Set before any clue module loads.
+// Both builds read the same clue home and the same seeded session.
 const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-compare-")));
-process.env.CLUE_HOME = home;
-const { Session } = await import("../src/core/sessions/session");
 const project = join(home, "project");
 mkdirSync(project, { recursive: true });
-seedSession(Session, project, 120);
+seedSession(new Core({ home }), project, 120);
 
 const server = startMockApi();
 const env = {

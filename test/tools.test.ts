@@ -10,11 +10,13 @@ import { editFile, encodeImage, readFile, writeFile } from "../src/core/tools/fi
 import { shell, stopAllProcesses } from "../src/core/tools/shell";
 import { subagent } from "../src/core/tools/misc";
 import type { ToolContext } from "../src/core/tools/types";
+import { testCore } from "./core";
 
 const dir = mkdtempSync(join(tmpdir(), "clue-tools-"));
 const context = (): ToolContext => ({
+  core: testCore,
   cwd: dir,
-  session: Session.create(dir),
+  session: Session.create(testCore, dir),
   signal: new AbortController().signal,
   mcp: {} as never,
   skills: () => [],

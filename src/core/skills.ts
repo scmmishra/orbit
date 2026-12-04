@@ -1,15 +1,17 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { paths } from "../config";
+import type { Core } from "./host";
 
 // Skills are folders with a SKILL.md. The context lists them, and the skill tool reads one.
 
 export type Skill = { name: string; description: string; dir: string };
 
-const skillDirs = (cwd: string) => [
+// The project's folders and the host's, then the folders other agents share. The user owns
+// ~/.claude and ~/.agents, so they stay in the real home folder whatever the host's home is.
+const skillDirs = (core: Core, cwd: string) => [
   join(cwd, ".clue", "skills"),
-  paths.skills,
+  core.paths.skills,
   join(cwd, ".claude", "skills"),
   join(homedir(), ".claude", "skills"),
   join(cwd, ".agents", "skills"),
@@ -28,9 +30,9 @@ function frontmatter(text: string): Record<string, string> {
 }
 
 // Skills from every known folder. The first folder that defines a name wins.
-export function discoverSkills(cwd: string): Skill[] {
+export function discoverSkills(core: Core, cwd: string): Skill[] {
   const found = new Map<string, Skill>();
-  for (const root of skillDirs(cwd)) {
+  for (const root of skillDirs(core, cwd)) {
     if (!existsSync(root)) continue;
     let entries: string[] = [];
     try {

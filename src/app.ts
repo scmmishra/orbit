@@ -22,13 +22,14 @@ import { mcpCommand } from "./commands/mcp";
 import { lastReply } from "./copy";
 import type { ClueSettings } from "./config";
 import { EFFORTS, PERMISSION_MODES, type Effort, type PermissionMode } from "./core/settings";
+import type { Core } from "./core/host";
 import { McpManager } from "./core/mcp/manager";
 import { Permissions } from "./core/permissions/permissions";
 import { nameProblem, sessionFile } from "./core/sessions/lookup";
 import { Session, type PromptImage, type TurnRecord } from "./core/sessions/session";
 import { encodeImage } from "./core/tools/files";
 import { display } from "./core/tools/files";
-import { stopAllProcesses, warmShellEnv } from "./core/tools/shell";
+import { stopAllProcesses } from "./core/tools/shell";
 import { discoverSkills, type Skill } from "./core/skills";
 import type { Question } from "./core/tools/types";
 import { duration, homePath, style, tokens } from "./ui/ansi";
@@ -75,6 +76,7 @@ type Mode = "idle" | "picker" | "command" | "turn";
 const blank = (): LiveFrame => ({ lines: [] });
 
 export type AppOptions = {
+  core: Core;
   settings: ClueSettings;
   session: Session;
   resumed: boolean;
@@ -137,6 +139,10 @@ export class App {
     this.screen.bell = options.settings.bell;
   }
 
+  private get core() {
+    return this.options.core;
+  }
+
   private get cwd() {
     return this.session.cwd;
   }
@@ -153,17 +159,18 @@ export class App {
     this.skillCache = null;
     if (newFolder) {
       void this.mcp?.closeAll();
-      this.mcp = new McpManager(session.cwd);
+      this.mcp = new McpManager(this.core, session.cwd);
     }
     this.permissions = new Permissions(this.settings.permission_mode, this.settings.permission, session.cwd);
     this.agent = new Agent({
+      core: this.core,
       cwd: session.cwd,
       session,
       // The same object, so the agent reads changes such as /model from here.
       settings: this.settings,
       permissions: this.permissions,
       mcp: this.mcp,
-      skills: () => (this.skillCache ??= discoverSkills(session.cwd)),
+      skills: () => (this.skillCache ??= discoverSkills(this.core, session.cwd)),
       events: this.events(),
       interactive: true,
     });
@@ -215,9 +222,9 @@ export class App {
     // Everything else happens while the user types.
     this.screen.status("idle");
     prefetchGitStatus(this.cwd);
-    this.skillCache ??= discoverSkills(this.cwd);
+    this.skillCache ??= discoverSkills(this.core, this.cwd);
     preconnect();
-    void warmShellEnv();
+    void this.core.shell.warm();
     this.mcp.startAll();
     this.noticeProjectServers();
     void getClient().catch((error) => {
@@ -661,7 +668,7 @@ export class App {
 
   // Skills whose names can be typed as a slash command.
   private skillCommands(): Command[] {
-    this.skillCache ??= discoverSkills(this.cwd);
+    this.skillCache ??= discoverSkills(this.core, this.cwd);
     return this.skillCache
       .filter((skill) => /^[\w-]+$/.test(skill.name))
       .map((skill) => ({ name: skill.name, description: `skill: ${skill.description}` }));
@@ -869,11 +876,11 @@ export class App {
         return this.announcePermissionMode(mode);
       }
       case "resume": {
-        const choice = await pickSession(this.screen, this.keyboard, this.cwd);
+        const choice = await pickSession(this.core, this.screen, this.keyboard, this.cwd);
         if (!choice) return;
         if (!existsSync(choice.cwd))
           return say(style.red(`That session's folder no longer exists: ${homePath(choice.cwd)}.`));
-        const session = Session.load(sessionFile(choice));
+        const session = Session.load(this.core, sessionFile(this.core, choice));
         if (!session) return say(style.red("That session file could not be read."));
         if (this.load(session)) this.mcp.startAll();
         this.printResumed();
@@ -888,17 +895,17 @@ export class App {
               ? `This session is ${style.bold(this.session.name)}.`
               : style.muted("This session has no name. Set one with /rename <name>."),
           );
-        const problem = nameProblem(this.cwd, name, this.session.id);
+        const problem = nameProblem(this.core, this.cwd, name, this.session.id);
         if (problem) return say(style.red(problem));
         this.session.rename(name);
         return say(`Session is now ${style.bold(name)}.`);
       }
       case "new":
-        if (this.load(Session.create(this.cwd))) this.mcp.startAll();
+        if (this.load(Session.create(this.core, this.cwd))) this.mcp.startAll();
         prefetchGitStatus(this.cwd);
         return say(style.muted("New session. Earlier sessions stay in /resume."));
       case "mcp":
-        await mcpCommand(args, this.cwd, this.mcp, (lines) => this.print(lines));
+        await mcpCommand(args, this.mcp, (lines) => this.print(lines));
         return;
       case "copy":
         return this.copy();

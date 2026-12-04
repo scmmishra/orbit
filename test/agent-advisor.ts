@@ -3,12 +3,14 @@
 import { Agent } from "../src/core/agent/loop";
 import { Permissions } from "../src/core/permissions/permissions";
 import { Session } from "../src/core/sessions/session";
+import { testCore } from "./core";
 
 const [cwd, prompt, mode] = Bun.argv.slice(2);
-const session = Session.create(cwd!);
+const session = Session.create(testCore, cwd!);
 const controller = new AbortController();
 const rows: unknown[] = [];
 const agent = new Agent({
+  core: testCore,
   cwd: cwd!,
   session,
   settings: { model: "claude-sonnet-5-5+opus-5-5", effort: "medium" },

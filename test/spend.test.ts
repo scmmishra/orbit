@@ -6,6 +6,7 @@ import { cost } from "../src/core/agent/models";
 import { Session, type TurnRecord } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
 import { startMockApi, usage } from "./mock-api";
+import { testCore } from "./core";
 
 let server: ReturnType<typeof startMockApi>;
 beforeAll(() => {
@@ -41,7 +42,8 @@ async function ask(prompt: string) {
   };
   const found = async (id: string) => {
     const code = `const { listSessions } = await import(${JSON.stringify(join(import.meta.dir, "../src/core/sessions/lookup.ts"))});
-console.log(listSessions().map((meta) => meta.id).join(" "), ${JSON.stringify(id)}.length);
+const { Core } = await import(${JSON.stringify(join(import.meta.dir, "../src/core/host.ts"))});
+console.log(listSessions(new Core({ home: process.env.CLUE_HOME })).map((meta) => meta.id).join(" "), ${JSON.stringify(id)}.length);
 process.exit(0);`;
     const proc = Bun.spawn(["bun", "-e", code], { env: { ...process.env, CLUE_HOME: home }, stdout: "pipe" });
     return new Response(proc.stdout).text();
@@ -104,7 +106,7 @@ test("/usage shows what was spent after a rewind to the first prompt", () => {
 });
 
 test("spending outside a turn counts toward the session and /usage", () => {
-  const session = Session.create(realpathSync(mkdtempSync(join(tmpdir(), "clue-spend-"))));
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-spend-"))));
   session.append({ t: "spend", usage: turn(0).usage, cost: 0.75, model: "claude-opus-5-5", at: 1 });
   expect(session.spent).toBe(0.75);
   const text = usageReport(session.turns, session.compactions, session.rewound, session.spends).join("\n");
@@ -117,7 +119,7 @@ test("token prices add up, and each web search costs a cent", () => {
 });
 
 test("the session's total counts turns, rewound turns and compactions", () => {
-  const session = Session.create(realpathSync(mkdtempSync(join(tmpdir(), "clue-spent-"))));
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-spent-"))));
   expect(session.spent).toBe(0);
   session.turns.push({ cost: 0.25 } as TurnRecord, { cost: null } as TurnRecord);
   session.rewound.push({ cost: 0.5 } as TurnRecord);

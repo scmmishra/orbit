@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { buildRequest, dropRejectedFeature } from "../src/core/providers/anthropic";
 import { Session } from "../src/core/sessions/session";
 import { requests, startMockApi, threadFaults, wire } from "./mock-api";
+import { testCore } from "./core";
 
 let server: ReturnType<typeof startMockApi>;
 const home = mkdtempSync(join(tmpdir(), "clue-test-"));
@@ -101,9 +102,9 @@ test("a torn line followed by one record keeps that record", () => {
   const header = { t: "session", id: "torn", cwd: home, created: 1, version: "0" };
   const message = (text: string) => JSON.stringify({ t: "message", message: { role: "user", content: text } });
   writeFileSync(file, `${JSON.stringify(header)}\n${message("héllo 🎉")}\n{"t":"message",\n${message("kept")}\n`);
-  expect(Session.load(file)!.messages.map((item) => item.content)).toEqual(["héllo 🎉", "kept"]);
+  expect(Session.load(testCore, file)!.messages.map((item) => item.content)).toEqual(["héllo 🎉", "kept"]);
   writeFileSync(file, `${JSON.stringify(header)}\n${message("first")}\n{"t":"mess`);
-  expect(Session.load(file)!.messages.map((item) => item.content)).toEqual(["first"]);
+  expect(Session.load(testCore, file)!.messages.map((item) => item.content)).toEqual(["first"]);
 });
 
 test("a 400 turns off only a feature it names", () => {

@@ -1,145 +1,15 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, join } from "node:path";
-import { CLUE_HOME } from "../../config";
-import { ensureDir } from "../fs";
+import type { UserShell } from "./user-shell";
 import { checkFields, fieldOf, type Tool } from "./types";
 
-// Commands run in the user's shell with this launch's environment, plus the variables, aliases
-// and functions their startup files add. Startup files run once. The result is cached until one
-// changes, so a slow .zshrc doesn't slow every command.
+// Runs commands in a pseudo-terminal, through the user's shell. A command still running after its
+// wait goes on in the background, and later calls read its output, write to it or stop it.
 
-const SHELL = process.env.SHELL || "/bin/sh";
-const SHELL_NAME = basename(SHELL);
 const IGNORE_HUP = "trap '' HUP";
-const ENV_CACHE = join(CLUE_HOME, "shell-env.json");
-const SNAPSHOT = join(CLUE_HOME, "shell-snapshot.sh");
-const MAX_SNAPSHOT_BYTES = 1_000_000;
-const USER_STARTUP_FILES = [
-  ".zshenv",
-  ".zprofile",
-  ".zshrc",
-  ".zlogin",
-  ".bash_profile",
-  ".bash_login",
-  ".bashrc",
-  ".profile",
-];
-const SYSTEM_STARTUP_FILES = [
-  "/etc/zshenv",
-  "/etc/zprofile",
-  "/etc/zshrc",
-  "/etc/zlogin",
-  "/etc/profile",
-  "/etc/bashrc",
-];
-// Prints aliases and functions as shell code. Names starting with _ are completions. A name that
-// is also a program stays out: Claude writes `grep` and `ls` for the standard tools, and an alias
-// to rg or exa would quietly change their flags and output.
-const DUMP_DEFINITIONS: Record<string, string> = {
-  zsh: 'for name in ${(k)aliases}; do (( ${+commands[$name]} )) || alias -L -- "$name"; done; for name in ${(k)functions:#_*}; do (( ${+commands[$name]} )) || functions -- "$name"; done',
-  bash: 'for name in $(compgen -a); do type -P "$name" >/dev/null || alias "$name"; done; for name in $(compgen -A function | grep -v \'^_\'); do type -P "$name" >/dev/null || declare -f "$name"; done',
-};
-// An alias takes effect on code parsed after it is defined, and `-c` parses its whole string at
-// once. So the command goes through eval, which parses it after the snapshot has loaded.
-const LOAD_DEFINITIONS: Record<string, string> = {
-  zsh: `. ${SNAPSHOT} 2>/dev/null`,
-  bash: `shopt -s expand_aliases\n. ${SNAPSHOT} 2>/dev/null`,
-};
 const DEFAULT_WAIT_MS = 120_000;
 const MAX_BUFFER = 2_000_000;
 const DRAIN_MAX_TURNS = 40;
 // How long commands get to stop on SIGTERM when clue exits.
 const EXIT_GRACE_MS = 300;
-
-let shellState: Promise<ShellState> | null = null;
-
-// A change to any of these files means the cached result may be out of date. A file that one of
-// them sources isn't covered, because finding those would mean running the shell.
-function startupStamp(zdotdir?: string) {
-  const folders = new Set([homedir(), process.env.ZDOTDIR, zdotdir].filter((folder) => folder !== undefined));
-  const files = [
-    ...[...folders].flatMap((folder) => USER_STARTUP_FILES.map((name) => join(folder, name))),
-    ...SYSTEM_STARTUP_FILES,
-  ];
-  const stamps = files.map((file) => {
-    if (!existsSync(file)) return "";
-    const { mtimeMs, size } = statSync(file);
-    return `${file}:${mtimeMs}:${size}`;
-  });
-  return stamps.join("|") + SHELL;
-}
-
-const shellCode = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
-
-// `startup` is what the startup files give a shell from CAPTURE_BASE. What this launch inherited
-// stays out of it, because the next launch can differ, such as with another AWS_PROFILE.
-type ShellState = { startup: Record<string, string>; hasSnapshot: boolean };
-
-const CAPTURE_KEEP = ["HOME", "USER", "LOGNAME", "SHELL", "TERM", "ZDOTDIR", "TMPDIR", "LANG"];
-const CAPTURE_PATH = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
-
-// The same every launch, so the cached result doesn't depend on which launch filled it.
-const captureBase = () => ({
-  ...Object.fromEntries(CAPTURE_KEEP.flatMap((key) => (process.env[key] ? [[key, process.env[key]]] : []))),
-  PATH: CAPTURE_PATH,
-});
-
-// This launch wins. On PATH, its folders come first, then the ones the startup files add.
-function commandEnv(startup: Record<string, string>) {
-  const env = { ...startup, ...process.env } as Record<string, string>;
-  const folders = [process.env.PATH, startup.PATH].flatMap((path) => path?.split(":") ?? []);
-  env.PATH = [...new Set(folders)].join(":");
-  return env;
-}
-
-async function captureState(): Promise<ShellState> {
-  try {
-    // clue wrote this file itself, in the shape below.
-    const cached = JSON.parse(readFileSync(ENV_CACHE, "utf8")) as Partial<ShellState> & { stamp?: string };
-    if (
-      cached.startup &&
-      cached.stamp === startupStamp(cached.startup.ZDOTDIR) &&
-      (!cached.hasSnapshot || existsSync(SNAPSHOT))
-    ) {
-      return { startup: cached.startup, hasSnapshot: Boolean(cached.hasSnapshot) };
-    }
-  } catch {}
-  try {
-    const marker = "__CLUE_ENV__";
-    const dump = DUMP_DEFINITIONS[SHELL_NAME];
-    const proc = Bun.spawn([SHELL, "-ilc", `printf '${marker}'; env -0; printf '${marker}'; ${dump ?? ""}`], {
-      stdout: "pipe",
-      stderr: "ignore",
-      stdin: "ignore",
-      env: captureBase(),
-      // An interactive shell takes the terminal's foreground while it starts. Without its own
-      // session it would do that to clue's terminal, and a key pressed then would suspend clue.
-      detached: true,
-    });
-    const timer = setTimeout(() => proc.kill(), 10_000);
-    const text = await new Response(proc.stdout).text();
-    clearTimeout(timer);
-    const [, body = "", definitions = ""] = text.split(marker);
-    const startup: Record<string, string> = {};
-    for (const entry of body.split("\0")) {
-      const split = entry.indexOf("=");
-      if (split > 0) startup[entry.slice(0, split)] = entry.slice(split + 1);
-    }
-    if (Object.keys(startup).length > 3) {
-      ensureDir(CLUE_HOME);
-      const hasSnapshot = Boolean(dump) && definitions.trim().length > 0 && definitions.length <= MAX_SNAPSHOT_BYTES;
-      if (hasSnapshot) writeFileSync(SNAPSHOT, definitions, { mode: 0o600 });
-      const stamp = startupStamp(startup.ZDOTDIR);
-      writeFileSync(ENV_CACHE, JSON.stringify({ stamp, startup, hasSnapshot }), { mode: 0o600 });
-      return { startup, hasSnapshot };
-    }
-  } catch {}
-  return { startup: {}, hasSnapshot: false };
-}
-
-// Starts capturing the shell environment in the background.
-export const warmShellEnv = () => (shellState ??= captureState());
 
 type Running = {
   id: string;
@@ -174,10 +44,10 @@ function plain(chunk: string) {
 // The Terminal is built here and passed in as an object. Bun's inline
 // `terminal: { ... }` option makes every spawn wait about 16 ms for the PTY to
 // close; a Terminal object costs 0.4 ms to build and spawns as fast as pipes.
-async function start(command: string, cwd: string): Promise<Running> {
-  const { startup, hasSnapshot } = await warmShellEnv();
+async function start(userShell: UserShell, command: string, cwd: string): Promise<Running> {
+  const { shell, script, env: shellEnv } = await userShell.prepare(command);
   const env = {
-    ...commandEnv(startup),
+    ...shellEnv,
     AI_AGENT: "clue",
     PAGER: "cat",
     GIT_PAGER: "cat",
@@ -215,9 +85,7 @@ async function start(command: string, cwd: string): Promise<Running> {
     // background children from it, so `npm run dev &` would die with the shell. The trap
     // makes the children ignore SIGHUP. It has to run inside the user's shell: zsh restores
     // SIGHUP for its children when it starts with the signal already ignored. stop uses SIGTERM.
-    const load = hasSnapshot ? LOAD_DEFINITIONS[SHELL_NAME] : undefined;
-    const script = load ? `${load}\neval ${shellCode(command)}` : command;
-    running.proc = Bun.spawn([SHELL, "-c", `${IGNORE_HUP}\n${script}`], { cwd, env, terminal, detached: true });
+    running.proc = Bun.spawn([shell, "-c", `${IGNORE_HUP}\n${script}`], { cwd, env, terminal, detached: true });
   } catch (error) {
     terminal.close();
     running.output = (error as Error).message;
@@ -388,7 +256,7 @@ export const shell: Tool<ShellInput> = {
     const action = input.action ?? "run";
     if (action === "run") {
       context.undo.noteShell();
-      const running = await start(input.command!, context.cwd);
+      const running = await start(context.core.shell, input.command!, context.cwd);
       const limit = Math.max(500, input.wait_ms ?? DEFAULT_WAIT_MS);
       const done = await exitedWithin(running, limit, context.signal);
       if (context.signal.aborted && !done) kill(running);

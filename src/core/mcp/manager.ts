@@ -5,10 +5,10 @@ import type {
   OAuthClientMetadata,
   OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { paths } from "../../config";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { ensureDir } from "../fs";
+import type { Core } from "../host";
 import { VERSION } from "../version";
 import { approvalOf, loadServers, transportOf, type ServerEntry } from "./config";
 
@@ -53,26 +53,26 @@ export type ServerState = {
   generation: number;
 };
 
-const authFile = (name: string) => join(paths.mcpAuth, `${name.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`);
+const authFile = (core: Core, name: string) => join(core.paths.mcpAuth, `${name.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`);
 
 type StoredAuth = { client?: OAuthClientInformationMixed; tokens?: OAuthTokens; verifier?: string };
 
-// Stores OAuth state for one server under ~/.clue/mcp-auth/.
+// Stores OAuth state for one server in its file under the host's mcp-auth folder.
 class StoredAuthProvider implements OAuthClientProvider {
   constructor(
-    private name: string,
+    private file: string,
     private onRedirect: (url: URL) => void,
   ) {}
   private read(): StoredAuth {
     try {
-      return JSON.parse(readFileSync(authFile(this.name), "utf8")) as StoredAuth;
+      return JSON.parse(readFileSync(this.file, "utf8")) as StoredAuth;
     } catch {
       return {};
     }
   }
   private write(update: Partial<StoredAuth>) {
-    ensureDir(paths.mcpAuth);
-    writeFileSync(authFile(this.name), JSON.stringify({ ...this.read(), ...update }), { mode: 0o600 });
+    ensureDir(dirname(this.file));
+    writeFileSync(this.file, JSON.stringify({ ...this.read(), ...update }), { mode: 0o600 });
   }
   get redirectUrl() {
     return `http://127.0.0.1:${CALLBACK_PORT}${CALLBACK_PATH}`;
@@ -121,8 +121,7 @@ export const plainStreams = (fetcher: typeof fetch = fetch) =>
     return fetcher(url, { ...init, headers });
   }) as typeof fetch;
 
-export const hasLogin = (name: string) => existsSync(authFile(name));
-export const forgetLogin = (name: string) => rmSync(authFile(name), { force: true });
+export const forgetLogin = (core: Core, name: string) => rmSync(authFile(core, name), { force: true });
 
 async function openBrowser(url: string) {
   const command = process.platform === "darwin" ? ["open", url] : ["xdg-open", url];
@@ -136,7 +135,10 @@ export class McpManager {
   // The first retry's delay. Each failure doubles it, up to 30 seconds.
   retryMs = 500;
 
-  constructor(private cwd: string) {}
+  constructor(
+    readonly core: Core,
+    readonly cwd: string,
+  ) {}
 
   // Moves a server to `to` when the table allows it. False means the move was refused.
   private transition(state: ServerState, to: ServerStatus) {
@@ -146,20 +148,21 @@ export class McpManager {
   }
 
   configuredNames() {
-    return loadServers(this.cwd)
+    return loadServers(this.core, this.cwd)
       .filter(
         (entry) =>
-          entry.config.enabled !== false && (entry.scope === "profile" || approvalOf(this.cwd, entry) === "approved"),
+          entry.config.enabled !== false &&
+          (entry.scope === "profile" || approvalOf(this.core, this.cwd, entry) === "approved"),
       )
       .map((entry) => entry.name);
   }
 
   // Starts every enabled, approved server. Returns at once; connections finish in the background.
   startAll() {
-    for (const entry of loadServers(this.cwd)) {
+    for (const entry of loadServers(this.core, this.cwd)) {
       const old = this.servers.get(entry.name);
       if (old) void this.close(old);
-      const approval = entry.scope === "project" ? approvalOf(this.cwd, entry) : "approved";
+      const approval = entry.scope === "project" ? approvalOf(this.core, this.cwd, entry) : "approved";
       const status: ServerStatus =
         entry.config.enabled === false
           ? "disabled"
@@ -283,7 +286,7 @@ export class McpManager {
       headers.Authorization = `Bearer ${process.env[config.bearer_token_env]}`;
     const authProvider = config.bearer_token_env
       ? undefined
-      : new StoredAuthProvider(name, (url) => {
+      : new StoredAuthProvider(authFile(this.core, name), (url) => {
           if (interactiveLogin) void openBrowser(url.toString());
         });
     const url = new URL(config.url ?? "");

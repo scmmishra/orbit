@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { buildRequest } from "../src/core/providers/anthropic";
 import { fingerprint, MessageThread, THREAD_IDLE_MS, THREADS_BETA } from "../src/core/agent/thread";
 import { Session } from "../src/core/sessions/session";
+import { testCore } from "./core";
 
 const options = {
   model: "claude-opus-5-5",
@@ -257,7 +258,7 @@ test("a server error or a dropped connection is not tested without a thread", ()
 });
 
 test("a session's revision goes up for a rewind, and not for an added message", () => {
-  const session = Session.create(mkdtempSync(join(tmpdir(), "clue-revision-")));
+  const session = Session.create(testCore, mkdtempSync(join(tmpdir(), "clue-revision-")));
   session.appendMessage({ role: "user", content: "one" });
   session.appendMessage({ role: "assistant", content: [{ type: "text", text: "two" }] });
   expect(session.revision).toBe(0);

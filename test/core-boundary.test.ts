@@ -14,16 +14,7 @@ const ALLOWED = [/^prompts\/[^/]+$/, /^package\.json$/];
 
 // Imports that still cross the boundary, as "file -> target", relative to the repository.
 // Each one goes as the core takes over its part. The list must end empty.
-const KNOWN = [
-  "src/core/agent/context.ts -> src/config",
-  "src/core/mcp/config.ts -> src/config",
-  "src/core/mcp/manager.ts -> src/config",
-  "src/core/providers/anthropic.ts -> src/auth",
-  "src/core/sessions/lookup.ts -> src/config",
-  "src/core/sessions/session-index.ts -> src/config",
-  "src/core/skills.ts -> src/config",
-  "src/core/tools/shell.ts -> src/config",
-];
+const KNOWN = ["src/core/providers/anthropic.ts -> src/auth"];
 
 function crossings() {
   const found: string[] = [];

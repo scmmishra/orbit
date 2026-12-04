@@ -3,10 +3,12 @@
 import { Agent } from "../src/core/agent/loop";
 import { Permissions } from "../src/core/permissions/permissions";
 import { Session } from "../src/core/sessions/session";
+import { testCore } from "./core";
 
 const [file, prompt] = Bun.argv.slice(2);
-const session = Session.load(file!)!;
+const session = Session.load(testCore, file!)!;
 const agent = new Agent({
+  core: testCore,
   cwd: session.cwd,
   session,
   settings: { model: "claude-opus-5-5", effort: "medium" },

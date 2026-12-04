@@ -6,6 +6,9 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Core } from "../src/core/host";
+import { latestSessionFile } from "../src/core/sessions/lookup";
+import { Session } from "../src/core/sessions/session";
 import { startMockApi } from "../test/mock-api";
 import { BUDGETS_MS, overBudget } from "./budget";
 import { seedSession } from "./seed";
@@ -18,11 +21,9 @@ const runsFlag = process.argv.indexOf("--runs");
 const RUNS = runsFlag > 0 ? Number(process.argv[runsFlag + 1]) : 30;
 const WARMUP = 3;
 
-// The benchmark's own clue home. Set before any clue module loads, so nothing touches ~/.clue.
+// The benchmark's own clue home, so nothing touches ~/.clue.
 const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-bench-")));
-process.env.CLUE_HOME = home;
-const { Session } = await import("../src/core/sessions/session");
-const { latestSessionFile } = await import("../src/core/sessions/lookup");
+const core = new Core({ home });
 const project = join(home, "project");
 mkdirSync(project, { recursive: true });
 
@@ -93,7 +94,7 @@ table("Start to ready prompt", [
 ]);
 
 // 3. Resume a long session to a ready prompt, last screen printed.
-seedSession(Session, project, 120);
+seedSession(core, project, 120);
 const check = await inPty([BINARY, "-c"], { CLUE_BENCH_READY: "1" });
 if (!Bun.stripANSI(check.output).includes("120 prompts")) throw new Error("clue -c did not resume the seeded session");
 const resumeBinary = await sample([BINARY, "-c"], { CLUE_BENCH_READY: "1" }, readyMs);
@@ -141,13 +142,13 @@ const micro = (fn: () => unknown, iterations: number) => {
   }
   return stats(samples);
 };
-const latest = latestSessionFile(project)!;
+const latest = latestSessionFile(core, project)!;
 const micros = (value: Stats) => ({ median: value.median * 1000, p90: value.p90 * 1000, min: value.min * 1000 });
 lines.push("\n### Hot paths, inside one process\n", "| | median µs | p90 µs | min µs |", "|---|---|---|---|");
 lines.push(
   row("render a Markdown reply (Bun.markdown.render)", micros(micro(() => renderMarkdown(markdown, 100), 2000))),
-  row("load the 120-prompt session file (Bun.JSONL)", micros(micro(() => Session.load(latest), 200))),
-  row("render all of it for resume", micros(micro(() => replay(Session.load(latest)!), 200))),
+  row("load the 120-prompt session file (Bun.JSONL)", micros(micro(() => Session.load(core, latest), 200))),
+  row("render all of it for resume", micros(micro(() => replay(Session.load(core, latest)!), 200))),
 );
 
 console.log(lines.join("\n"));

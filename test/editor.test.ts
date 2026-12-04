@@ -4,6 +4,7 @@ import { CLUE_HOME, paths } from "../src/config";
 import { Session } from "../src/core/sessions/session";
 import { Editor, splitRows } from "../src/ui/editor";
 import { sessionEntries } from "../src/ui/replay";
+import { testCore } from "./core";
 
 const image = (data: string) => ({
   type: "image" as const,
@@ -99,7 +100,7 @@ test("restoring in front of a draft keeps both, and new ids don't clash", () => 
 });
 
 test("a prompt with an image still shows when a session is replayed", () => {
-  const session = new Session("replay", "/tmp/project");
+  const session = new Session(testCore, "replay", "/tmp/project");
   session.ephemeral = true;
   session.appendMessage({
     role: "user",
@@ -112,7 +113,7 @@ test("a prompt with an image still shows when a session is replayed", () => {
 });
 
 test("tool results are still not prompts", () => {
-  const session = new Session("replay-tools", "/tmp/project");
+  const session = new Session(testCore, "replay-tools", "/tmp/project");
   session.ephemeral = true;
   session.appendMessage({ role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: [image("a")] }] });
   expect(sessionEntries(session).filter((entry) => entry.type === "prompt")).toEqual([]);

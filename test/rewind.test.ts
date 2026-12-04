@@ -6,6 +6,7 @@ import { CONTINUE_PROMPT, Session, type TurnRecord } from "../src/core/sessions/
 import { sessionEntries } from "../src/ui/replay";
 import { RewindPicker, rewindReport, sentAt, type RewindRow } from "../src/ui/rewind";
 import { usageReport } from "../src/ui/usage";
+import { testCore } from "./core";
 
 const usage = { input: 100, output: 10, cacheRead: 0, cacheWrite: 0, webSearches: 0 };
 const turn = (prompt: string): TurnRecord => ({
@@ -22,7 +23,7 @@ const turn = (prompt: string): TurnRecord => ({
 });
 
 function chat(prompts: string[]) {
-  const session = Session.create(realpathSync(mkdtempSync(join(tmpdir(), "clue-rewind-"))));
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-rewind-"))));
   prompts.forEach((prompt, index) => {
     session.appendMessage({
       role: "user",
@@ -73,7 +74,7 @@ test("a saved rewind loads the same way, and a new prompt follows it", () => {
   const [, two] = session.rewindPoints;
   session.append({ t: "rewind", transcript: two.transcript, turns: two.turns });
   session.appendMessage({ role: "user", content: "again" });
-  const loaded = Session.load(session.file)!;
+  const loaded = Session.load(testCore, session.file)!;
   expect(loaded.messages).toEqual(session.messages);
   expect(loaded.rewindPoints.map((point) => point.text)).toEqual(["one", "again"]);
 });

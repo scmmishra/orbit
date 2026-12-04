@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { isObject } from "../fs";
 import type { Effort, Settings } from "../settings";
+import type { Core } from "../host";
 import type { McpManager } from "../mcp/manager";
 import { approvalQuestion, Permissions } from "../permissions/permissions";
 import { reviewAction, reviewContext } from "../permissions/reviewer";
@@ -70,6 +71,7 @@ export type AgentEvents = {
 export type Steer = { text: string; images: PromptImage[] };
 
 export type AgentOptions = {
+  core: Core;
   cwd: string;
   session: Session;
   settings: Pick<Settings, "model" | "effort">;
@@ -212,6 +214,7 @@ export class Agent {
     if (session.needsContext) {
       const context = await buildContext(
         this.options.cwd,
+        this.options.core.paths.agents,
         this.options.skills(),
         this.options.mcp.configuredNames(),
         this.seenInstructions,
@@ -744,6 +747,7 @@ export class Agent {
     }
 
     const context: ToolContext = {
+      core: this.options.core,
       cwd: this.options.cwd,
       session,
       signal,
@@ -773,7 +777,7 @@ export class Agent {
     tally: Tally,
     choice: SubagentChoice = {},
   ): Promise<ToolOutput> {
-    const child = new Session(`${this.session.id}-sub`, this.options.cwd);
+    const child = new Session(this.options.core, `${this.session.id}-sub`, this.options.cwd);
     child.ephemeral = true;
     const own = this.options.settings;
     const settings = { ...own, model: choice.model ?? own.model, effort: (choice.effort as Effort) ?? own.effort };

@@ -2,8 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { paths } from "../src/config";
 import { McpManager, plainStreams } from "../src/core/mcp/manager";
+import { testCore } from "./core";
 
 const STREAM = "text/event-stream";
 type Seen = { url: string; headers: Headers; method?: string };
@@ -84,7 +84,7 @@ let cleanup = async () => {};
 afterEach(async () => {
   await cleanup();
   cleanup = async () => {};
-  rmSync(paths.mcp, { force: true });
+  rmSync(testCore.paths.mcp, { force: true });
 });
 
 async function connect(
@@ -92,9 +92,9 @@ async function connect(
   ready: (requests: { method: string }[]) => boolean,
   running: ReturnType<typeof mcpServer>,
 ) {
-  mkdirSync(join(paths.mcp, ".."), { recursive: true });
-  writeFileSync(paths.mcp, JSON.stringify({ mcpServers: { test: config } }));
-  const manager = new McpManager(mkdtempSync(join(tmpdir(), "clue-mcp-stream-")));
+  mkdirSync(join(testCore.paths.mcp, ".."), { recursive: true });
+  writeFileSync(testCore.paths.mcp, JSON.stringify({ mcpServers: { test: config } }));
+  const manager = new McpManager(testCore, mkdtempSync(join(tmpdir(), "clue-mcp-stream-")));
   cleanup = async () => {
     await manager.closeAll();
     running.server.stop(true);

@@ -3,7 +3,8 @@
 // parse flags, read settings, and hand off. Everything slow loads afterwards.
 
 import { existsSync } from "node:fs";
-import { loadSettings, settingsWarnings, type ClueSettings } from "./config";
+import { CLUE_HOME, loadSettings, settingsWarnings, type ClueSettings } from "./config";
+import { Core } from "./core/host";
 import { EFFORTS, PERMISSION_MODES, type Effort, type PermissionMode } from "./core/settings";
 import { VERSION } from "./core/version";
 import {
@@ -112,20 +113,20 @@ function settingsFrom(flags: Parsed["flags"]): ClueSettings {
 }
 
 // Loads a session by id or name, for a person at the prompt.
-function sessionByReference(reference: string): Session {
-  const matches = resolveSession(reference, realFolder(process.cwd()));
+function sessionByReference(core: Core, reference: string): Session {
+  const matches = resolveSession(core, reference, realFolder(process.cwd()));
   if (matches.length === 0) fail(`no session named ${reference} or with that id. Run clue -r to pick one.`);
   if (matches.length > 1)
     fail(
       `several sessions are named ${reference}. Resume one by id:\n${matches.map((meta) => `  ${meta.id}  ${meta.cwd}`).join("\n")}`,
     );
-  return openSession(matches[0]);
+  return openSession(core, matches[0]);
 }
 
 // A session runs in its own folder, wherever it was resumed from.
-function openSession(meta: SessionMeta): Session {
+function openSession(core: Core, meta: SessionMeta): Session {
   if (!existsSync(meta.cwd)) fail(`session ${meta.id} belongs to ${meta.cwd}, which no longer exists.`);
-  const session = Session.load(sessionFile(meta));
+  const session = Session.load(core, sessionFile(core, meta));
   if (!session) fail(`session ${meta.id} could not be read.`);
   return session;
 }
@@ -139,6 +140,7 @@ async function main() {
   const { command, positional, flags } = parse(process.argv.slice(2));
   if (flags.version || command === "version") return console.log(VERSION);
   if (flags.help || command === "help") return process.stdout.write(HELP);
+  const core = new Core({ home: CLUE_HOME });
 
   if (command === "config") {
     const { runConfig } = await import("./commands/config");
@@ -152,12 +154,12 @@ async function main() {
 
   if (command === "doctor") {
     const { doctor } = await import("./commands/doctor");
-    return doctor();
+    return doctor(core);
   }
 
   if (command === "usage") {
     const { runUsage } = await import("./commands/usage");
-    const result = runUsage(flags, realFolder(process.cwd()));
+    const result = runUsage(core, flags, realFolder(process.cwd()));
     if ("error" in result) fail(result.error!);
     const text = `${result.lines.join("\n")}\n`;
     // A report piped to a file or a pager reads better without color codes.
@@ -174,9 +176,9 @@ async function main() {
       import("./commands/mcp"),
       import("./core/mcp/manager"),
     ]);
-    const manager = new McpManager(process.cwd());
+    const manager = new McpManager(core, process.cwd());
     manager.startAll();
-    await mcpCommand(positional, process.cwd(), manager, (lines) => process.stdout.write(`${lines.join("\n")}\n`));
+    await mcpCommand(positional, manager, (lines) => process.stdout.write(`${lines.join("\n")}\n`));
     await manager.closeAll();
     process.exit(0);
   }
@@ -202,9 +204,9 @@ async function main() {
     const prompt = [positional.join(" "), await readStdin()].filter(Boolean).join("\n\n");
     if (!prompt) fail("clue ask needs a prompt, as arguments or on stdin.");
     if (flags.resume !== undefined) fail("clue ask starts a new session. Use clue -r <id> to continue one.");
-    const session = Session.create(process.cwd());
+    const session = Session.create(core, process.cwd());
     const { runAsk } = await import("./commands/ask");
-    return runAsk(prompt, settings, session, flags.json === true);
+    return runAsk(core, prompt, settings, session, flags.json === true);
   }
 
   if (!process.stdin.isTTY || !process.stdout.isTTY)
@@ -213,11 +215,11 @@ async function main() {
   let session: Session | null = null;
   let resumed = false;
   if (typeof flags.resume === "string") {
-    session = sessionByReference(flags.resume);
+    session = sessionByReference(core, flags.resume);
     resumed = true;
   } else if (flags.continue) {
-    const file = latestSessionFile(process.cwd());
-    session = file ? Session.load(file) : null;
+    const file = latestSessionFile(core, process.cwd());
+    session = file ? Session.load(core, file) : null;
     resumed = session !== null && !session.isEmpty;
     if (!session) process.stderr.write("clue: no earlier session in this folder. Starting a new one.\n");
   }
@@ -229,23 +231,24 @@ async function main() {
     const screen = new Screen();
     const keyboard = new Keyboard();
     keyboard.start();
-    const choice = await pickSession(screen, keyboard, process.cwd());
+    const choice = await pickSession(core, screen, keyboard, process.cwd());
     keyboard.stop();
     if (!choice) process.exit(0);
-    session = openSession(choice);
+    session = openSession(core, choice);
     resumed = true;
   }
   const name = typeof flags.name === "string" ? flags.name : null;
-  const existing = name ? sessionNamedIn(realFolder(process.cwd()), name) : null;
+  const existing = name ? sessionNamedIn(core, realFolder(process.cwd()), name) : null;
   if (existing) {
-    session = openSession(existing);
+    session = openSession(core, existing);
     resumed = true;
   }
-  session ??= Session.create(process.cwd());
+  session ??= Session.create(core, process.cwd());
   if (name && !existing) session.rename(name);
   if (session.cwd !== process.cwd()) process.chdir(session.cwd);
   const prompt = positional.join(" ");
   const app = new App({
+    core,
     settings,
     session,
     resumed,

@@ -3,8 +3,8 @@ import { existsSync, openSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { ensureDir } from "../fs";
 import { VERSION } from "../version";
+import type { Core } from "../host";
 import { realFolder, sessionFile } from "./lookup";
-import { indexSession } from "./session-index";
 
 // A session is an append-only JSONL file. Message records hold the exact API
 // messages, so a resume replays them byte for byte.
@@ -237,25 +237,26 @@ export class Session {
   ephemeral = false;
 
   constructor(
+    private core: Core,
     readonly id: string,
     readonly cwd: string,
     readonly created = Date.now(),
   ) {
-    this.file = sessionFile({ id, cwd });
+    this.file = sessionFile(core, { id, cwd });
   }
 
-  static create(cwd: string) {
-    return new Session(newSessionId(), realFolder(cwd));
+  static create(core: Core, cwd: string) {
+    return new Session(core, newSessionId(), realFolder(cwd));
   }
 
   // Loads a session file. Returns null when the file is missing or unreadable.
-  static load(file: string): Session | null {
+  static load(core: Core, file: string): Session | null {
     if (!existsSync(file)) return null;
     let session: Session | null = null;
     const text = readFileSync(file, "utf8");
     for (const record of parseRecords(text)) {
       if (record.t === "session") {
-        session = new Session(record.id, record.cwd, record.created);
+        session = new Session(core, record.id, record.cwd, record.created);
         session.records.push(record);
         continue;
       }
@@ -453,7 +454,7 @@ export class Session {
   }
 
   private touchIndex(prompt = "") {
-    indexSession({
+    this.core.sessionIndex.add({
       id: this.id,
       cwd: this.cwd,
       name: this.name,

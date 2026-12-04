@@ -7,6 +7,7 @@ import { loadSettings } from "../src/config";
 import { Session, type TurnRecord } from "../src/core/sessions/session";
 import { pickSession } from "../src/ui/picker";
 import type { Key, KeyHandler } from "../src/ui/screen";
+import { testCore } from "./core";
 
 process.env.ANTHROPIC_API_KEY ??= "sk-ant-test";
 
@@ -34,10 +35,10 @@ type Inside = {
 
 // An App with one message in its session, and a screen that draws nothing.
 function app() {
-  const session = Session.create(realpathSync(mkdtempSync(join(tmpdir(), "clue-app-mode-"))));
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-app-mode-"))));
   session.ephemeral = true;
   session.appendMessage({ role: "user", content: "fix it" });
-  const inside = new App({ settings: loadSettings(), session, resumed: false }) as unknown as Inside;
+  const inside = new App({ core: testCore, settings: loadSettings(), session, resumed: false }) as unknown as Inside;
   inside.load(session);
   for (const name of ["commit", "refresh", "setRenderer", "status", "flush", "animate"]) inside.screen[name] = () => {};
   inside.idle();
@@ -127,7 +128,12 @@ test("ctrl+c cancels the /resume list", async () => {
   let handler: KeyHandler = () => {};
   const screen = { setRenderer() {}, refresh() {}, flush() {} };
   const keyboard = { set: (next: KeyHandler) => (handler = next) };
-  const choice = pickSession(screen as never, keyboard as never, mkdtempSync(join(tmpdir(), "clue-app-resume-")));
+  const choice = pickSession(
+    testCore,
+    screen as never,
+    keyboard as never,
+    mkdtempSync(join(tmpdir(), "clue-app-resume-")),
+  );
   handler(CTRL_C);
   expect(await choice).toBeNull();
 });
