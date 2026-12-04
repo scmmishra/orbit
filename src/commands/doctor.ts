@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOSTS, type AuthSource } from "../auth";
+import { HOSTS, setUp, type AuthSource } from "../auth";
 import { CLUE_HOME, loadSettings, paths, settingsWarnings } from "../config";
 import { McpManager, providerName, providerOf, resolveModel, type Core, type ProviderId } from "../core";
 import { VERSION } from "../version";
@@ -48,11 +48,10 @@ async function credentialChecks(core: Core) {
   const checks: Check[] = [];
   for (const provider of Object.keys(HOSTS) as ProviderId[]) {
     const name = `${providerName(provider)} credentials`;
-    const { env, login, source: find } = HOSTS[provider];
-    const source = await find();
+    const source = await HOSTS[provider].source();
     if (source !== "none") checks.push(ok(name, sourceLabel(provider, source)));
-    else if (provider === used) return [...checks, fail(name, `None found. Run \`${login}\`, or set ${env}.`)];
-    else checks.push(ok(name, `none. \`${login}\` or ${env} sets them up.`));
+    else if (provider === used) return [...checks, fail(name, `None found. ${setUp(provider)}.`)];
+    else checks.push(ok(name, `none. ${setUp(provider)} to use it.`));
   }
   try {
     const provider = await core.provider(used);

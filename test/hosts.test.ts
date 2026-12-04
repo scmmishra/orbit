@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HOSTS, MissingCredentials } from "../src/auth";
+import { HOSTS, MissingCredentials, setUp } from "../src/auth";
 import { PROVIDERS } from "../src/core/providers/registry";
 
 // The host's table of what it knows per provider. These tests read only the environment and files
@@ -43,8 +43,10 @@ test("a missing credential names the provider's login and variable", () => {
   expect(new MissingCredentials("openai").message).toBe(
     "No OpenAI credentials. Run `clue login openai`, or set OPENAI_API_KEY.",
   );
-  expect(HOSTS.openai.plan?.name).toBe("ChatGPT");
-  expect(HOSTS.anthropic.plan).toBeUndefined();
+  expect(setUp("openai")).toBe("Run `clue login openai`, or set OPENAI_API_KEY");
+  // Anthropic saves a key, and OpenAI signs in to a plan.
+  expect([HOSTS.anthropic.key, HOSTS.anthropic.plan]).toEqual([expect.anything(), undefined]);
+  expect([HOSTS.openai.key, HOSTS.openai.plan?.name]).toEqual([undefined, "ChatGPT"]);
 });
 
 test("clue login names the providers it takes", async () => {

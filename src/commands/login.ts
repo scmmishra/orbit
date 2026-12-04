@@ -1,5 +1,6 @@
-import { anthropicKey, antInstalled, HOSTS } from "../auth";
-import { providerSignIn, type ProviderId, type SignIn } from "../core";
+import { antInstalled, HOSTS } from "../auth";
+import { providerName, providerSignIn, type ProviderId, type SignIn } from "../core";
+import type { Secret } from "../secrets";
 import { style } from "../ui/ansi";
 
 // `clue login` signs in to Anthropic. With `ant` installed, it runs `ant auth login`, and the SDK
@@ -41,8 +42,17 @@ function readHidden(question: string): Promise<string> {
   });
 }
 
+// A provider with neither a plan nor a saved key takes only its variable.
 export async function login(provider: ProviderId) {
-  if (HOSTS[provider].plan) return loginPlan(provider);
+  const { plan, key, env } = HOSTS[provider];
+  if (plan) return loginPlan(provider);
+  if (key) return loginAnthropic(key);
+  console.error(`${providerName(provider)} has no sign-in. Set ${env} instead.`);
+  process.exit(2);
+}
+
+// Only Anthropic saves a key.
+async function loginAnthropic(saved: Secret) {
   if (antInstalled()) {
     console.log(style.muted("Signing in with `ant auth login`…"));
     const proc = Bun.spawn(["ant", "auth", "login"], { stdio: ["inherit", "inherit", "inherit"] });
@@ -58,7 +68,7 @@ export async function login(provider: ProviderId) {
     console.error(style.red("That doesn't look like a Claude API key (they start with sk-ant-)."));
     process.exit(1);
   }
-  const where = await anthropicKey.write(key);
+  const where = await saved.write(key);
   console.log(`${style.green("Saved")} in ${where}.`);
   const source = await HOSTS.anthropic.source();
   if (source !== "saved-key") {
@@ -71,13 +81,14 @@ export async function login(provider: ProviderId) {
 }
 
 export async function logout(provider: ProviderId) {
-  const { plan, login } = HOSTS[provider];
+  const { plan, key, login, env } = HOSTS[provider];
   if (plan) {
     await plan.secret.remove();
     return console.log(`Removed the ${plan.name} sign-in saved by ${login}.`);
   }
-  await anthropicKey.remove();
-  console.log("Removed the key saved by clue login.");
+  if (!key) return console.log(`clue saves nothing for ${providerName(provider)}. Unset ${env} to stop using it.`);
+  await key.remove();
+  console.log(`Removed the key saved by ${login}.`);
   if (antInstalled()) console.log(style.muted("To sign out of ant too, run `ant auth logout`."));
 }
 

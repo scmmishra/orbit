@@ -34,22 +34,29 @@ type Plan = {
   tokens: PlanTokens;
 };
 
+// A provider has a plan sign-in, a key that `clue login` saves, or only its variable.
 type HostProvider = {
   // The variable that holds the provider's API key.
   env: string;
-  // The command that sets up its credentials.
-  login: string;
+  // The command that signs in or saves a key, when the provider has either.
+  login?: string;
   plan?: Plan;
+  key?: Secret;
   // Where its credential comes from, without refreshing anything.
   source(): Promise<AuthSource>;
   // The credential the core gets. Throws MissingCredentials when there is none.
   credential(): Promise<Credential>;
 };
 
+// How the user sets up a provider's credentials, as a sentence without its full stop.
+export function setUp(provider: ProviderId) {
+  const { env, login } = HOSTS[provider];
+  return login ? `Run \`${login}\`, or set ${env}` : `Set ${env}`;
+}
+
 export class MissingCredentials extends Error {
   constructor(readonly provider: ProviderId) {
-    const { env, login } = HOSTS[provider];
-    super(`No ${providerName(provider)} credentials. Run \`${login}\`, or set ${env}.`);
+    super(`No ${providerName(provider)} credentials. ${setUp(provider)}.`);
   }
 }
 
@@ -126,7 +133,7 @@ async function planCredential(provider: ProviderId): Promise<Credential> {
   return { type: "oauth", token: tokens.access, ...(tokens.account && { account: tokens.account }) };
 }
 
-export const anthropicKey = storedSecret("anthropic-api-key", paths.credentials);
+const anthropicKey = storedSecret("anthropic-api-key", paths.credentials);
 
 function antProfileExists() {
   const configDir = process.env.ANTHROPIC_CONFIG_DIR ?? join(homedir(), ".config", "anthropic");
@@ -167,6 +174,7 @@ export const HOSTS: Record<ProviderId, HostProvider> = {
   anthropic: {
     env: "ANTHROPIC_API_KEY",
     login: "clue login",
+    key: anthropicKey,
     source: anthropicSource,
     credential: anthropicOnce,
   },
