@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatChecks } from "../src/commands/doctor";
 import { startMockApi } from "./mock-api";
+import { startMockGoogle } from "./mock-google";
 import { startMockOpenAI } from "./mock-openai";
 
 let server: ReturnType<typeof startMockApi>;
@@ -65,6 +66,29 @@ test("a model on OpenAI is checked against OpenAI, with each provider's credenti
     expect(stdout).toMatch(/api +reached, and gpt-6\.2-sol is available/);
   } finally {
     openai.stop(true);
+  }
+}, 20_000);
+
+test("a model on Google is checked against Google, and a missing key names its variable", async () => {
+  const google = startMockGoogle();
+  try {
+    const home = mkdtempSync(join(tmpdir(), "clue-doctor-google-"));
+    writeFileSync(join(home, "settings.json"), '{ "model": "neon" }');
+    const env = { ...process.env, CLUE_HOME: home, ANTHROPIC_API_KEY: "test", OPENAI_API_KEY: "test" };
+    const doctor = async (extra: Record<string, string>) => {
+      const proc = Bun.spawn(["bun", main, "doctor"], { cwd: home, env: { ...env, ...extra }, stdout: "pipe" });
+      return { stdout: Bun.stripANSI(await new Response(proc.stdout).text()), code: await proc.exited };
+    };
+    const found = await doctor({ GEMINI_API_KEY: "test", GOOGLE_GEMINI_BASE_URL: `${google.url.origin}/v1beta` });
+    expect(found.code).toBe(0);
+    expect(found.stdout).toMatch(/Gemini credentials +from the environment/);
+    expect(found.stdout).toMatch(/api +reached, and gemini-4-neon is available/);
+    expect(google.received).toEqual([]);
+    const missing = await doctor({});
+    expect(missing.code).toBe(1);
+    expect(missing.stdout).toMatch(/Gemini credentials +None found\. Set GEMINI_API_KEY\./);
+  } finally {
+    google.stop(true);
   }
 }, 20_000);
 

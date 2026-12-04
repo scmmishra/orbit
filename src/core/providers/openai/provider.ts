@@ -1,8 +1,8 @@
 import { isObject } from "../../fs";
 import { VERSION } from "../../version";
+import { connectionError, jsonEvents, kindOfStatus, post } from "../http";
 import { cost, emptyUsage } from "../models";
 import type { ModelRequest, Provider, QuickRequest } from "../provider";
-import { serverEvents } from "../sse";
 import { ModelError, type Credential, type ModelErrorKind, type Spend, type Stop, type StreamEvent } from "../types";
 import { callInput, fromOutput, searchInput, toInput, type Item } from "./messages";
 import { apiTools, fitsStrict } from "./tools";
@@ -17,11 +17,6 @@ const CHATGPT_URL = "https://chatgpt.com/backend-api/codex";
 // The backend expects an `originator` on every request. Codex sends its own name, pi and OpenCode
 // send theirs (codex-rs/login default_client.rs, pi's openai-codex-responses.js).
 const ORIGINATOR = "clue";
-// Retries of a request the API refused for now, before its reply starts.
-const MAX_RETRIES = 3;
-const RETRY_BASE_MS = 500;
-// A wait the API asks for beyond this isn't worth holding the turn for.
-const MAX_RETRY_WAIT_MS = 60_000;
 
 // What one conversation keeps between requests: the key its requests share, so they reach the
 // same prompt cache.
@@ -98,12 +93,6 @@ function kindOfCode(code: unknown): ModelErrorKind {
   return "other";
 }
 
-function kindOfStatus(status: number): ModelErrorKind {
-  if (status === 401) return "auth";
-  if (status === 429) return "rate_limit";
-  return status >= 500 ? "server" : "other";
-}
-
 // The API's words in an error body: `{ error: { message } }`, or `{ detail }` from the ChatGPT backend.
 function errorDetail(body: unknown): { detail?: string; code?: unknown } {
   if (!isObject(body)) return {};
@@ -122,25 +111,6 @@ async function httpError(response: Response) {
   const said = detail ?? (text.slice(0, 500) || response.statusText);
   const error = new ModelError(kindOfStatus(response.status), `${response.status} ${said}`, response.status, detail);
   return { error, code };
-}
-
-// How long to wait before the next try: what the API asks for, else a doubling backoff.
-function retryWait(response: Response | null, attempt: number) {
-  const ms = Number(response?.headers.get("retry-after-ms") ?? NaN);
-  if (Number.isFinite(ms)) return ms;
-  const seconds = Number(response?.headers.get("retry-after") ?? NaN);
-  if (Number.isFinite(seconds)) return seconds * 1000;
-  return RETRY_BASE_MS * 2 ** attempt;
-}
-
-const aborted = (cause?: unknown) => new ModelError("aborted", "Request was aborted.", undefined, undefined, { cause });
-
-function sleep(ms: number, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    if (signal.aborted) return reject(aborted());
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => (clearTimeout(timer), reject(aborted())), { once: true });
-  });
 }
 
 // Turns the API's stream events into clue's, for one reply.
@@ -227,52 +197,22 @@ export class OpenAIProvider implements Provider {
     };
   }
 
-  // Sends a request and returns the response once its reply starts. A refusal for now, a server
-  // error or a lost connection is sent again, since no reply has begun.
-  private async send(path: string, body: Item, signal: AbortSignal, cacheKey?: string) {
-    const credential = await this.credential();
-    const { url, headers, plan } = target(credential);
-    // ChatGPT routes its prompt cache by this header (Codex: responses_session_id in core/src/client.rs).
-    const sent = { ...headers, accept: "text/event-stream", ...(plan && cacheKey && { "session-id": cacheKey }) };
-    for (let attempt = 0; ; attempt++) {
-      let response: Response | null = null;
-      let failure: ModelError;
-      let code: unknown;
-      try {
-        response = await fetch(`${url}${path}`, { method: "POST", headers: sent, body: JSON.stringify(body), signal });
-        if (response.ok) return { response, plan };
-        ({ error: failure, code } = await httpError(response));
-      } catch (error) {
-        if (signal.aborted) throw aborted(error);
-        failure = new ModelError("other", `Connection error: ${(error as Error).message}`, undefined, undefined, {
-          cause: error,
-        });
-      }
-      // A spent quota or plan limit stays spent, so asking again only fails again.
-      const lasting = code === "insufficient_quota" || code === "usage_limit_reached";
-      const passing = failure.kind === "rate_limit" || failure.kind === "server" || !response;
-      const wait = retryWait(response, attempt);
-      if (attempt >= MAX_RETRIES || lasting || !passing || wait > MAX_RETRY_WAIT_MS) throw failure;
-      await sleep(wait, signal);
-    }
-  }
-
   // One request's events, ending with the finished response.
   private async *events(path: string, body: Item, signal: AbortSignal, reader: StreamReader, cacheKey?: string) {
-    const { response, plan } = await this.send(path, body, signal, cacheKey);
-    try {
-      for await (const { data } of serverEvents(response.body!)) {
-        if (data === "[DONE]") continue;
-        const event = JSON.parse(data) as Item;
-        yield* reader.read(String(event.type), event);
-      }
-    } catch (error) {
-      if (signal.aborted) throw aborted(error);
-      if (error instanceof ModelError) throw error;
-      throw new ModelError("other", `The stream broke: ${(error as Error).message}`, undefined, undefined, {
-        cause: error,
-      });
-    }
+    const { url, headers, plan } = target(await this.credential());
+    // ChatGPT routes its prompt cache by this header (Codex: responses_session_id in core/src/client.rs).
+    const sent = { ...headers, accept: "text/event-stream", ...(plan && cacheKey && { "session-id": cacheKey }) };
+    const response = await post(
+      `${url}${path}`,
+      { headers: sent, body: JSON.stringify(body) },
+      signal,
+      async (refused) => {
+        const { error, code } = await httpError(refused);
+        // A spent quota or plan limit stays spent, so asking again only fails again.
+        return { error, lasting: code === "insufficient_quota" || code === "usage_limit_reached" };
+      },
+    );
+    for await (const event of jsonEvents(response, signal)) yield* reader.read(String(event.type), event);
     if (!reader.response) throw new ModelError("other", "The stream ended before the response finished.");
     return plan;
   }
@@ -323,9 +263,7 @@ export class OpenAIProvider implements Provider {
     try {
       response = await fetch(`${url}${path}`, { headers, signal: AbortSignal.timeout(timeoutMs) });
     } catch (error) {
-      throw new ModelError("other", `Connection error: ${(error as Error).message}`, undefined, undefined, {
-        cause: error,
-      });
+      throw connectionError(error);
     }
     if (!response.ok) throw (await httpError(response)).error;
     if (!plan) return;

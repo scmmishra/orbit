@@ -40,7 +40,7 @@ import {
   type TurnRecord,
 } from "./core";
 import { describeError } from "./errors";
-import { CREDENTIAL_SOURCES, MissingCredentials } from "./auth";
+import { MissingCredentials, setUp } from "./auth";
 import { mcpCommand } from "./commands/mcp";
 import { lastReply } from "./copy";
 import type { ClueSettings } from "./config";
@@ -250,9 +250,8 @@ export class App {
     this.noticeProjectServers();
     void this.connect().catch((error) => {
       if (!(error instanceof MissingCredentials)) return;
-      const { env, login } = CREDENTIAL_SOURCES[error.provider];
       this.print([
-        `  ${style.orange(`No ${providerName(error.provider)} credentials yet.`)} ${style.muted(`Run \`${login}\` in another terminal, or set ${env}.`)}`,
+        `  ${style.orange(`No ${providerName(error.provider)} credentials yet.`)} ${style.muted(`${setUp(error.provider)}.`)}`,
         "",
       ]);
     });

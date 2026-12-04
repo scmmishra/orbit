@@ -12,5 +12,9 @@ for (const name of [
   "ANTHROPIC_BASE_URL",
   "OPENAI_API_KEY",
   "OPENAI_BASE_URL",
+  "GEMINI_API_KEY",
+  "GOOGLE_GEMINI_BASE_URL",
+  "CLUE_GOOGLE_CLIENT_ID",
+  "CLUE_GOOGLE_CLIENT_SECRET",
 ])
   delete process.env[name];

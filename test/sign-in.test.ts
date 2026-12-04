@@ -110,7 +110,7 @@ async function expiring() {
 test("the host refreshes a token about to expire once, and saves the new tokens", async () => {
   const saved = await expiring();
   const secret = memorySecret(JSON.stringify(saved));
-  const plan = new PlanTokens(secret, async () => signIn);
+  const plan = new PlanTokens("openai", secret, async () => signIn);
   const grants = auth.grants.length;
   // Two requests at once share one refresh. A second refresh would reuse a spent refresh token.
   const [a, b] = await Promise.all([plan.current(), plan.current()]);
@@ -128,6 +128,7 @@ test("a host takes tokens another clue already refreshed", async () => {
   const secret = memorySecret(JSON.stringify(saved));
   let clock = Date.now();
   const plan = new PlanTokens(
+    "openai",
     secret,
     async () => signIn,
     () => clock,
@@ -154,7 +155,7 @@ test("a host that loses a refresh to another clue takes the tokens that clue sav
       return signIn.refresh(tokens);
     },
   };
-  const plan = new PlanTokens(secret, async () => racing);
+  const plan = new PlanTokens("openai", secret, async () => racing);
   const current = await plan.current();
   expect(current).toEqual(JSON.parse(secret.value!));
   expect(current!.refresh).not.toBe(saved.refresh);
@@ -162,13 +163,13 @@ test("a host that loses a refresh to another clue takes the tokens that clue sav
 
 test("a refresh the server refuses asks the user to sign in again", async () => {
   const secret = memorySecret(JSON.stringify({ access: "a", refresh: "spent", expiresAt: 0 }));
-  const plan = new PlanTokens(secret, async () => signIn);
+  const plan = new PlanTokens("openai", secret, async () => signIn);
   await expect(plan.current()).rejects.toThrow("Run `clue login openai`");
-  expect(await new PlanTokens(memorySecret(null), async () => signIn).current()).toBeNull();
+  expect(await new PlanTokens("openai", memorySecret(null), async () => signIn).current()).toBeNull();
 });
 
 test("a turn on a ChatGPT sign-in sends the refreshed token", async () => {
-  const plan = new PlanTokens(memorySecret(JSON.stringify(await expiring())), async () => signIn);
+  const plan = new PlanTokens("openai", memorySecret(JSON.stringify(await expiring())), async () => signIn);
   const core = new Core({
     home: realpathSync(mkdtempSync(join(tmpdir(), "clue-sign-in-"))),
     credential: async () => {
@@ -213,7 +214,7 @@ test("a turn on a ChatGPT sign-in sends the refreshed token", async () => {
 
 test("the host takes the redirect with this sign-in's state, and ignores another's", async () => {
   const fake = { ...signIn, ports: [0], redirectUri: (port: number) => `http://127.0.0.1:${port}/auth/callback` };
-  const listening = listen(fake, () => "mine")!;
+  const listening = listen(fake, () => "mine", "ChatGPT")!;
   try {
     const other = await fetch(`${listening.redirect}?code=theirs&state=other`);
     expect(await other.text()).toContain("another sign-in");

@@ -3,10 +3,21 @@ import { mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // Imported by the package's name, as another program would.
-import { Agent, Core, listSessions, McpManager, ModelError, Permissions, resolveSession, Session } from "clue/core";
+import {
+  Agent,
+  Core,
+  listSessions,
+  McpManager,
+  ModelError,
+  Permissions,
+  providerOf,
+  resolveSession,
+  Session,
+} from "clue/core";
 import type { AnthropicProvider } from "../src/core/providers/anthropic/provider";
 import { modelRequest } from "./core";
 import { startMockApi } from "./mock-api";
+import { startMockGoogle } from "./mock-google";
 import { startMockOpenAI } from "./mock-openai";
 
 // Two hosts in one process, each with its own home, credential and API server. Comet will run
@@ -32,7 +43,7 @@ function host() {
 }
 
 function agent(core: Core, cwd: string, model = "claude-opus-5-5") {
-  const session = Session.create(core, cwd, model.startsWith("gpt-") ? "openai" : "anthropic");
+  const session = Session.create(core, cwd, providerOf(model));
   return new Agent({
     core,
     cwd,
@@ -160,37 +171,50 @@ test("a new credential from the host reaches the next request", async () => {
   expect(two.map((server) => server.received.length)).toEqual([1, 1]);
 });
 
-test("two hosts on two providers in one process share nothing", async () => {
+// A host on one provider's mock server, which asks only for that provider's credential.
+function hostOn(baseUrl: string) {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-host-")));
+  const asked: string[] = [];
+  const core = new Core({
+    home,
+    credential: async (provider) => {
+      asked.push(provider);
+      return { type: "api_key", key: "test-key", baseUrl };
+    },
+  });
+  return { core, home, asked };
+}
+
+test("three hosts on three providers in one process share nothing", async () => {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-project-")));
   writeFileSync(join(cwd, "package.json"), '{ "name": "shared" }\n');
   const a = host();
   const openai = startMockOpenAI();
-  const b = { home: realpathSync(mkdtempSync(join(tmpdir(), "clue-host-"))), asked: [] as string[] };
-  const coreB = new Core({
-    home: b.home,
-    credential: async (provider) => {
-      b.asked.push(provider);
-      return { type: "api_key", key: "sk-test", baseUrl: `${openai.url.origin}/v1` };
-    },
-  });
+  const google = startMockGoogle();
+  const b = hostOn(`${openai.url.origin}/v1`);
+  const c = hostOn(`${google.url.origin}/v1beta`);
   try {
-    const agentA = agent(a.core, cwd);
-    const agentB = agent(coreB, cwd, "gpt-6.2-sol");
-    const [turnA, turnB] = await Promise.all([
-      agentA.runTurn("read the package", new AbortController().signal),
-      agentB.runTurn("read the package", new AbortController().signal),
-    ]);
-    expect([turnA.stop, turnB.stop]).toEqual(["end_turn", "end_turn"]);
+    const agents = [agent(a.core, cwd), agent(b.core, cwd, "gpt-6.2-sol"), agent(c.core, cwd, "gemini-4-neon")];
+    const turns = await Promise.all(
+      agents.map((each) => each.runTurn("read the package", new AbortController().signal)),
+    );
+    expect(turns.map((turn) => turn.stop)).toEqual(["end_turn", "end_turn", "end_turn"]);
     // Each host asked only for its own provider's credential, and reached only its own server.
     expect(new Set(a.asked)).toEqual(new Set(["anthropic"]));
     expect(new Set(b.asked)).toEqual(new Set(["openai"]));
+    expect(new Set(c.asked)).toEqual(new Set(["google"]));
     expect(a.received).toEqual(["/v1/messages", "/v1/messages"]);
     expect(openai.received.map((entry) => entry.path)).toEqual(["/v1/responses", "/v1/responses"]);
-    expect(listSessions(a.core).map((meta) => meta.id)).toEqual([agentA.session.id]);
-    expect(listSessions(coreB).map((meta) => meta.id)).toEqual([agentB.session.id]);
-    for (const file of filesIn(a.home)) expect(readFileSync(file, "latin1")).not.toContain(agentB.session.id);
-    for (const file of filesIn(b.home)) expect(readFileSync(file, "latin1")).not.toContain(agentA.session.id);
+    expect(google.received.map((entry) => entry.path)).toEqual(["/v1beta/interactions", "/v1beta/interactions"]);
+    const homes = [a, b, c].map((each) => each.home);
+    const ids = agents.map((each) => each.session.id);
+    [a, b, c].forEach((each, index) => expect(listSessions(each.core).map((meta) => meta.id)).toEqual([ids[index]]));
+    homes.forEach((home, index) => {
+      const others = ids.filter((_, other) => other !== index);
+      for (const file of filesIn(home)) for (const id of others) expect(readFileSync(file, "latin1")).not.toContain(id);
+    });
   } finally {
     openai.stop(true);
+    google.stop(true);
   }
 });

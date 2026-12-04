@@ -71,8 +71,13 @@ export interface Provider {
 }
 
 // The tokens a sign-in gives. The host keeps them, refreshes them before `expiresAt`, a time in
-// milliseconds, and gives `access` to the provider as an oauth credential for `account`.
-export type SignInTokens = { access: string; refresh: string; expiresAt: number; account?: string };
+// milliseconds, and gives `access` to the provider as an oauth credential for `account`. `native`
+// is what only the sign-in reads, such as the key Google's tokens are bound to. The host keeps it
+// with the tokens and gives it back to `refresh()` unchanged.
+export type SignInTokens = { access: string; refresh: string; expiresAt: number; account?: string; native?: unknown };
+
+// An OAuth client the host registered with a provider, for a sign-in that ships none of its own.
+export type OAuthClient = { id: string; secret: string };
 
 // A provider's sign-in to its own plan, by OAuth with PKCE in the browser. It keeps nothing, and
 // makes no requests but to the sign-in server. The host opens the page, listens on the loopback
@@ -107,6 +112,7 @@ export type ProviderInfo = {
   // Loads its code. The provider asks `credential` before each request, and makes a new client
   // when the answer changes.
   load(credential: () => Promise<Credential>): Promise<Provider>;
-  // Loads its sign-in, for a provider that has one.
-  signIn?(): Promise<SignIn>;
+  // Loads its sign-in, for a provider that has one. A sign-in without a client of its own, such as
+  // Google's, takes the host's.
+  signIn?(client?: OAuthClient): Promise<SignIn>;
 };

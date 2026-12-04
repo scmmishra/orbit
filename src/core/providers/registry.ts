@@ -1,9 +1,10 @@
 import { anthropic } from "./anthropic";
+import { google } from "./google";
 import { openai } from "./openai";
-import type { ProviderInfo } from "./provider";
+import type { OAuthClient, ProviderInfo } from "./provider";
 
 // The providers clue can use. Each one's code lives in a folder of its own beside this file.
-export const PROVIDERS = { anthropic, openai } satisfies Record<string, ProviderInfo>;
+export const PROVIDERS = { anthropic, openai, google } satisfies Record<string, ProviderInfo>;
 
 export type ProviderId = keyof typeof PROVIDERS;
 
@@ -14,4 +15,5 @@ export const DEFAULT_PROVIDER: ProviderId = "anthropic";
 export const providerName = (id: ProviderId) => PROVIDERS[id].name;
 
 // A provider's sign-in to its own plan, or null when it has none.
-export const providerSignIn = (id: ProviderId) => (PROVIDERS[id] as ProviderInfo).signIn?.() ?? null;
+export const providerSignIn = (id: ProviderId, client?: OAuthClient) =>
+  (PROVIDERS[id] as ProviderInfo).signIn?.(client) ?? null;

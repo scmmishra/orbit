@@ -39,7 +39,7 @@ export {
 
 // The providers, and what a model call reports, in clue's terms.
 export { DEFAULT_PROVIDER, providerName, providerSignIn, type ProviderId } from "./providers/registry";
-export type { SignIn, SignInTokens } from "./providers/provider";
+export type { OAuthClient, SignIn, SignInTokens } from "./providers/provider";
 export {
   ModelError,
   type AssistantMessage,

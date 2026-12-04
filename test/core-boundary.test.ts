@@ -60,8 +60,8 @@ test("the app reaches the core only through its index", () => {
 // Each provider's API lives in its folder under src/core/providers. Only that folder imports the
 // API's SDK, and only the registry imports from the folder, so the rest of clue sees clue's types.
 const PROVIDERS = join(CORE, "providers");
-// OpenAI's provider uses fetch, with no SDK.
-const PROVIDER_SDKS: Record<string, string[]> = { anthropic: ["@anthropic-ai/sdk"], openai: [] };
+// OpenAI's and Google's providers use fetch, with no SDK.
+const PROVIDER_SDKS: Record<string, string[]> = { anthropic: ["@anthropic-ai/sdk"], openai: [], google: [] };
 
 function providerCrossings() {
   const found: string[] = [];
