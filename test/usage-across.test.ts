@@ -71,10 +71,10 @@ test("--since leaves out what was paid for before it", () => {
   expect(readSession(file, 200)).toBeNull();
 });
 
-test("the report shows totals, models, fast mode, cache shares and the top sessions", () => {
+test("the report shows totals, models, cache shares and the top sessions", () => {
   writeSession(here, "e", [
     { t: "turn", turn: turn({ cost: 3 }) },
-    { t: "turn", turn: turn({ startedAt: 2 * MINUTE, cost: 1, fast: true, costIsMinimum: true }) },
+    { t: "turn", turn: turn({ startedAt: 2 * MINUTE, cost: 1, costIsMinimum: true }) },
   ]);
   writeSession(elsewhere, "f", [{ t: "turn", turn: turn({ model: "claude-sonnet-5-5", cost: 0.5, prompt: "cheap" }) }]);
   const sessions = sessionFiles().flatMap((file) => readSession(file) ?? []);
@@ -83,7 +83,6 @@ test("the report shows totals, models, fast mode, cache shares and the top sessi
   expect(text).toContain("Total               $4.50+");
   expect(text).toMatch(/opus 5\.5 +█+▍ +\$4\.00 +89%/);
   expect(text).toMatch(/sonnet 5\.5 +██▋ +\$0\.50 +11%/);
-  expect(text).toContain("Fast mode           $1.00 at the fast price");
   expect(text).toMatch(/Read +█+▋ +27k +90%/);
   expect(text).toMatch(/Written +██▍ +3\.0k +10%/);
   expect(text).toMatch(/Uncached +0 +0%/);

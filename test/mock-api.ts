@@ -9,7 +9,6 @@ type Body = {
   max_tokens: number;
   stream?: boolean;
   output_config?: { effort?: string };
-  speed?: string;
   betas?: string[];
   system?: unknown;
   tools?: unknown;
@@ -84,9 +83,6 @@ function replyOf(events: Record<string, unknown>[]) {
 
 // The request being answered. Set before any await, so the reply is stored with the right request.
 let current: Body | null = null;
-
-// Fast requests whose first message holds this text get a 400. An empty string matches every fast request.
-export const fastMode = { rejectedFor: null as string | null, rejectedFromRequest: Infinity };
 
 // The number of tool calls to come whose input has a raw tab inside a string, which isn't valid JSON.
 export const brokenToolInputs = { remaining: 0 };
@@ -226,15 +222,6 @@ export function startMockApi(port = 0, delay = DELAY) {
         );
       }
       requests.push(body);
-      if (
-        body.speed === "fast" &&
-        (requests.length >= fastMode.rejectedFromRequest ||
-          (fastMode.rejectedFor !== null && JSON.stringify(body.messages[0]).includes(fastMode.rejectedFor)))
-      )
-        return Response.json(
-          { type: "error", error: { type: "invalid_request_error", message: "speed: fast mode isn't enabled" } },
-          { status: 400 },
-        );
       const last = body.messages.at(-1);
       const hasToolResult =
         Array.isArray(last?.content) &&

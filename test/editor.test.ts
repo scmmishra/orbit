@@ -412,7 +412,7 @@ test("the selection marker moves with the arrow keys", async () => {
   expect(rowsOf(editor).slice(0, 2)).toEqual(["  README.md", "› src/"]);
 });
 
-const COMMANDS = ["compact", "cost", "effort", "exit", "fast", "help", "mcp", "model", "new", "paste", "resume"].map(
+const COMMANDS = ["compact", "cost", "effort", "exit", "help", "mcp", "model", "new", "paste", "rename", "resume"].map(
   (name) => ({ name, description: `about ${name}` }),
 );
 const editorWith = (text: string, history: string[] = []) => {

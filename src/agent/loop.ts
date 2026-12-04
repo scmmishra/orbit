@@ -23,13 +23,12 @@ import {
   apiModel,
   compactAt,
   emptyUsage,
-  fastEnabled,
   modelLabel,
   responseCost,
   responseUsage,
 } from "./models";
 import { COMPACT_PROMPT } from "./prompt";
-import { dropRejectedFeature, fastRejected, stream, summarize, toolInputBroken } from "./provider";
+import { dropRejectedFeature, stream, summarize, toolInputBroken } from "./provider";
 import { MessageThread, threadErrorCode } from "./thread";
 import { UndoStack, type UndoResult } from "./undo";
 
@@ -79,18 +78,16 @@ export type Steer = { text: string; images: PromptImage[] };
 export type AgentOptions = {
   cwd: string;
   session: Session;
-  settings: Pick<Settings, "model" | "effort" | "fast">;
+  settings: Pick<Settings, "model" | "effort">;
   permissions: Permissions;
   mcp: McpManager;
   skills: () => Skill[];
   events: AgentEvents;
   interactive: boolean;
   subagent?: boolean;
-  // A subagent can't show a notice, and its settings are a copy, so its parent turns fast mode off.
-  onFastOff?: () => void;
 };
 
-// A turn's spend so far. Requests are priced as they arrive, because speed can differ between them.
+// A turn's spend so far. Requests are priced as they arrive, because the model and the rate card can differ between them.
 // `minimum` means a request ended early, so the API never reported all of what it billed.
 type Tally = { usage: Usage; cost: number | null; minimum: boolean };
 
@@ -138,16 +135,10 @@ export class Agent {
     const { session, settings, subagent } = this.options;
     session.closeUnfinishedTools();
     const model = settings.model;
-    const fast = fastEnabled(settings);
     const messages = session.messages;
-    const message = await summarize(
-      { model, effort: settings.effort, fast, messages, subagent },
-      COMPACT_PROMPT,
-      signal,
-    );
-    const servedFast = (message.usage.speed ?? (fast ? "fast" : "standard")) === "fast";
+    const message = await summarize({ model, effort: settings.effort, messages, subagent }, COMPACT_PROMPT, signal);
     const usage = responseUsage(message.usage);
-    const price = responseCost(model, message.usage, servedFast);
+    const price = responseCost(model, message.usage);
     const text = message.content
       .flatMap((block) => (block.type === "text" ? [block.text] : []))
       .join("\n")
@@ -207,13 +198,6 @@ export class Agent {
     events.notice("Compacted the conversation.", "info");
   }
 
-  private turnOffFast() {
-    const { settings, events, onFastOff } = this.options;
-    settings.fast = false;
-    if (onFastOff) return onFastOff();
-    events.notice("Fast mode isn't available now, so clue turned it off. Run /fast to try again.", "warn");
-  }
-
   // Runs one user prompt to completion: model turns and tool calls until Claude stops.
   async runTurn(prompt: string, signal: AbortSignal, images: PromptImage[] = []): Promise<TurnRecord> {
     const { session, events, settings } = this.options;
@@ -225,7 +209,6 @@ export class Agent {
     let toolCount = 0;
     let stop = "end_turn";
     let model = settings.model;
-    let fast = false;
 
     session.closeUnfinishedTools();
     this.lastContext ||= session.lastContextSize ?? 0;
@@ -262,7 +245,6 @@ export class Agent {
         model,
         stop: ending,
         context,
-        fast: fast || undefined,
         transcript: promptAt,
         costIsMinimum: tally.minimum || undefined,
       };
@@ -280,13 +262,11 @@ export class Agent {
       }
       if (toolCount) await this.compactIfFull(signal, true);
       model = settings.model;
-      const askedFast = fastEnabled(settings);
       let message: Anthropic.Beta.Messages.BetaMessage;
       try {
         message = await this.request(
           model,
           settings.effort,
-          askedFast,
           signal,
           () => {
             firstTokenMs ??= msSince(clock);
@@ -297,7 +277,7 @@ export class Agent {
         jsonRetries = 0;
       } catch (error) {
         events.toolsStopped?.();
-        this.tallyStreamed(tally, model, askedFast);
+        this.tallyStreamed(tally, model);
         // The SDK is loaded by now: the request needed it. Importing it here keeps it off the startup path.
         const { default: Sdk } = await import("@anthropic-ai/sdk");
         if (signal.aborted || error instanceof Sdk.APIUserAbortError) {
@@ -319,14 +299,6 @@ export class Agent {
           featureRetries += 1;
           continue;
         }
-        // Fast mode has its own rate limit, so a standard request can still go through.
-        if (
-          askedFast &&
-          (error instanceof Sdk.RateLimitError || (error instanceof Sdk.BadRequestError && fastRejected(error)))
-        ) {
-          this.turnOffFast();
-          continue;
-        }
         if (toolInputBroken(error) && jsonRetries < MAX_JSON_RETRIES) {
           jsonRetries += 1;
           events.notice("A tool input arrived as broken JSON. Asking again.", "warn");
@@ -339,10 +311,8 @@ export class Agent {
         throw error;
       }
 
-      const servedFast = (message.usage.speed ?? (askedFast ? "fast" : "standard")) === "fast";
       const used = responseUsage(message.usage);
-      tallyUp(tally, used, responseCost(model, message.usage, servedFast));
-      fast ||= servedFast;
+      tallyUp(tally, used, responseCost(model, message.usage));
       context = this.lastContext = contextTokens(message.usage);
       session.appendMessage({
         role: "assistant",
@@ -417,12 +387,11 @@ export class Agent {
   // A request that ended early still bills what it processed: its prompt, and any output or
   // advisor call the stream reported. Output after the last report goes uncounted, so the cost
   // is a minimum.
-  private tallyStreamed(tally: Tally, model: string, askedFast: boolean) {
+  private tallyStreamed(tally: Tally, model: string) {
     const usage = this.streamed;
     this.streamed = null;
     if (!usage) return;
-    const fast = (usage.speed ?? (askedFast ? "fast" : "standard")) === "fast";
-    tallyUp(tally, responseUsage(usage), responseCost(model, usage, fast));
+    tallyUp(tally, responseUsage(usage), responseCost(model, usage));
     tally.minimum = true;
   }
 
@@ -463,7 +432,6 @@ export class Agent {
   private async request(
     model: string,
     effort: Effort,
-    fast: boolean,
     signal: AbortSignal,
     onFirstToken: () => void,
     prompt: string,
@@ -475,7 +443,7 @@ export class Agent {
     this.early = early;
     const runSignal = AbortSignal.any([signal, early.controller.signal]);
     try {
-      return await this.streamReply(model, effort, fast, signal, onFirstToken, (use) => {
+      return await this.streamReply(model, effort, signal, onFirstToken, (use) => {
         if (!early.open) return;
         if (!use || !this.canStartEarly(use.name, use.input as Record<string, unknown>)) {
           early.open = false;
@@ -496,14 +464,13 @@ export class Agent {
   private async streamReply(
     model: string,
     effort: Effort,
-    fast: boolean,
     signal: AbortSignal,
     onFirstToken: () => void,
     onToolInput: (use: ToolUse | null) => void,
   ) {
     const { events } = this.options;
     const response = await stream(
-      { model, effort, fast, messages: this.session.messages, subagent: this.options.subagent },
+      { model, effort, messages: this.session.messages, subagent: this.options.subagent },
       signal,
       this.thread,
     );
@@ -838,7 +805,6 @@ export class Agent {
       ...this.options,
       session: child,
       subagent: true,
-      onFastOff: () => this.turnOffFast(),
       settings,
       events: {
         thinking: () => {},

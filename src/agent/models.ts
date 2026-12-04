@@ -12,8 +12,6 @@ type ModelInfo = {
   dynamicWebTools: boolean;
   // Server-side fallback on refusal.
   fallbacks: boolean;
-  // speed: "fast", at FAST_PRICE_MULTIPLIER times the token prices.
-  fastMode: boolean;
   // A prompt over `over` tokens bills every token at `multiplier` times the rates above.
   longPrompt?: { over: number; multiplier: number };
   // The context window, in tokens.
@@ -33,7 +31,6 @@ const MODELS: Record<string, ModelInfo> = {
     progressNotes: true,
     dynamicWebTools: true,
     fallbacks: true,
-    fastMode: false,
     context: 1_000_000,
   },
   "claude-fable-5": {
@@ -45,7 +42,6 @@ const MODELS: Record<string, ModelInfo> = {
     progressNotes: true,
     dynamicWebTools: true,
     fallbacks: false,
-    fastMode: false,
     context: 1_000_000,
   },
   "claude-opus-5-5": {
@@ -57,7 +53,6 @@ const MODELS: Record<string, ModelInfo> = {
     progressNotes: true,
     dynamicWebTools: true,
     fallbacks: true,
-    fastMode: true,
     context: 1_000_000,
   },
   "claude-opus-5": {
@@ -69,7 +64,6 @@ const MODELS: Record<string, ModelInfo> = {
     progressNotes: false,
     dynamicWebTools: true,
     fallbacks: true,
-    fastMode: true,
     context: 1_000_000,
   },
   "claude-sonnet-5-5": {
@@ -81,7 +75,6 @@ const MODELS: Record<string, ModelInfo> = {
     progressNotes: true,
     dynamicWebTools: true,
     fallbacks: true,
-    fastMode: false,
     context: 1_000_000,
   },
   "claude-sonnet-5": {
@@ -93,7 +86,6 @@ const MODELS: Record<string, ModelInfo> = {
     progressNotes: false,
     dynamicWebTools: true,
     fallbacks: false,
-    fastMode: false,
     context: 1_000_000,
   },
   "claude-haiku-5-5": {
@@ -107,7 +99,6 @@ const MODELS: Record<string, ModelInfo> = {
     progressNotes: false,
     dynamicWebTools: false,
     fallbacks: false,
-    fastMode: false,
     context: 1_000_000,
   },
 };
@@ -116,7 +107,6 @@ const MODELS: Record<string, ModelInfo> = {
 const pair = (executor: string, advisor: string, label: string): ModelInfo => ({
   ...MODELS[executor],
   label,
-  fastMode: false,
   executor,
   advisor,
 });
@@ -160,17 +150,9 @@ export function compactAt(id: string) {
 // Cost of one web search, in dollars.
 const WEB_SEARCH_COST = 0.01;
 
-const FAST_PRICE_MULTIPLIER = 2;
-
 export const modelInfo = (id: string): ModelInfo | null => MODELS[id] ?? null;
 
 export const modelLabel = (id: string) => MODELS[id]?.label ?? id.replace(/^claude-/, "");
-
-export const FAST_MODELS = KNOWN_MODELS.filter((id) => MODELS[id].fastMode).map(modelLabel);
-
-// Fast mode is on and this model has it. The setting alone says nothing about a model without it.
-export const fastEnabled = ({ model, fast }: { model: string; fast: boolean }) =>
-  fast && MODELS[model]?.fastMode === true;
 
 // Accepts short names like "opus" or "sonnet-5.5" as well as full model ids.
 export function resolveModel(name: string) {
@@ -214,7 +196,7 @@ export function responseUsage(usage: ApiUsage) {
 
 // The price of one request's tokens. A long prompt, counted with its cache tokens, takes the
 // higher rate card on models that have one.
-export function cost(model: string, usage: UsageCounts, fast = false): number | null {
+export function cost(model: string, usage: UsageCounts): number | null {
   const info = MODELS[model];
   if (!info) return null;
   const prompt = usage.input + usage.cacheRead + usage.cacheWrite;
@@ -224,14 +206,14 @@ export function cost(model: string, usage: UsageCounts, fast = false): number | 
     usage.output * info.output +
     usage.cacheRead * info.cacheRead +
     usage.cacheWrite * info.cacheWrite;
-  return (tokens * card * (fast ? FAST_PRICE_MULTIPLIER : 1)) / 1_000_000 + usage.webSearches * WEB_SEARCH_COST;
+  return (tokens * card) / 1_000_000 + usage.webSearches * WEB_SEARCH_COST;
 }
 
 // What one response cost. Each request in it is priced on its own rate card, at its own model's
 // rates. The top-level usage is the sum of the executor's requests. When the iterations list
 // those, each is priced alone, since a long-prompt card applies per request. Advisor calls are
 // only in the iterations, never in the top-level usage.
-export function responseCost(model: string, usage: ApiUsage, fast = false): number | null {
+export function responseCost(model: string, usage: ApiUsage): number | null {
   const iterations = usage.iterations ?? [];
   const requests = iterations.some((entry) => entry.type === "message")
     ? iterations.filter((entry) => entry.type === "message")
@@ -244,8 +226,7 @@ export function responseCost(model: string, usage: ApiUsage, fast = false): numb
     // Web searches are counted once, from the top level.
     counts.webSearches = 0;
     const own = (entry as { model?: unknown }).model;
-    // Fast mode belongs to the executor's requests, which name no model.
-    const price = typeof own === "string" ? cost(own, counts) : cost(model, counts, fast);
+    const price = cost(typeof own === "string" ? own : model, counts);
     if (price === null) return null;
     total += price;
   }

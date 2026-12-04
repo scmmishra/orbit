@@ -9,8 +9,6 @@ import {
   advisorOf,
   apiModel,
   compactAt,
-  FAST_MODELS,
-  fastEnabled,
   KNOWN_MODELS,
   modelLabel,
   PAIR_EFFORTS,
@@ -50,7 +48,6 @@ const COMMANDS: Command[] = [
   { name: "help", description: "commands and keys" },
   { name: "model", description: "switch model for this session" },
   { name: "effort", description: "low, medium, high, xhigh or max" },
-  { name: "fast", description: "faster replies at twice the price" },
   { name: "permissions", description: "ask, auto or full-access" },
   { name: "resume", description: "pick a past session" },
   { name: "rename", description: "name this session" },
@@ -161,7 +158,7 @@ export class App {
     this.agent = new Agent({
       cwd: session.cwd,
       session,
-      // The same object: the agent reads changes from here, and turns fast mode off if the API won't serve it.
+      // The same object, so the agent reads changes such as /model from here.
       settings: this.settings,
       permissions: this.permissions,
       mcp: this.mcp,
@@ -261,17 +258,16 @@ export class App {
     const session = this.session;
     this.warming = new AbortController();
     const started = now();
-    // Read before the request, so a /model or /fast during the warm-up can't misprice it.
+    // Read before the request, so a /model during the warm-up can't misprice it.
     const model = this.settings.model;
-    const fast = fastEnabled(this.settings);
     try {
       const usage = await warmCache(
-        { model, effort: this.settings.effort, fast, messages: this.session.messages },
+        { model, effort: this.settings.effort, messages: this.session.messages },
         this.warming.signal,
       );
       if (usage) {
         const used = responseUsage(usage);
-        const price = responseCost(model, usage, fast);
+        const price = responseCost(model, usage);
         session.append({ t: "spend", usage: used, cost: price, model, at: Date.now() });
         this.print([`  ${style.faint(`history cached in ${duration(msSince(started))}`)}`, ""]);
       }
@@ -309,7 +305,6 @@ export class App {
             effort: this.settings.effort,
             cwd: this.cwd,
             branch: this.branch,
-            fast: fastEnabled(this.settings),
             spent: this.session.spent,
           }),
     );
@@ -562,7 +557,6 @@ export class App {
   }
 
   private setModel(model: string, effort?: Effort) {
-    const wasFast = fastEnabled(this.settings);
     this.settings.model = model;
     this.print([
       `  Model is now ${style.bold(modelLabel(model))} ${style.faint(`(${modelDetail(model)}). The next request starts a fresh cache.`)}`,
@@ -570,11 +564,6 @@ export class App {
     ]);
     if (effort && effort !== this.settings.effort) this.setEffort(effort, { noteCache: false });
     else this.raiseEffortForPair();
-    // Coming back to a fast model later must not start charging double without a word.
-    if (wasFast && !fastEnabled(this.settings)) {
-      this.settings.fast = false;
-      this.print([`  ${style.muted(`Fast mode is off. It only works with ${FAST_MODELS.join(" and ")}.`)}`, ""]);
-    }
   }
 
   // `/model` prints its own cache note, so it switches effort without one.
@@ -596,20 +585,6 @@ export class App {
     this.settings.effort = effort;
     this.print([
       `  ${style.muted(`Effort is ${effort}. Below that, ${modelLabel(this.settings.model)} rarely asks its advisor.`)}`,
-      "",
-    ]);
-  }
-
-  private setFast(fast: boolean) {
-    if (fast && !fastEnabled({ ...this.settings, fast })) {
-      this.print([`  ${style.muted(`Fast mode only works with ${FAST_MODELS.join(" and ")}.`)}`, ""]);
-      return;
-    }
-    this.settings.fast = fast;
-    this.print([
-      fast
-        ? `  Fast mode is ${style.orange("on")}. ${style.faint("Tokens cost twice as much. The next request starts a fresh cache.")}`
-        : `  Fast mode is ${style.bold("off")}. ${style.faint("The next request starts a fresh cache.")}`,
       "",
     ]);
   }
@@ -879,13 +854,6 @@ export class App {
         if (!EFFORTS.includes(effort))
           return say(style.muted(`Effort is ${this.settings.effort}. Choose one of ${EFFORTS.join(", ")}.`));
         return this.setEffort(effort);
-      }
-      case "fast": {
-        if (args[0] && args[0] !== "on" && args[0] !== "off")
-          return say(
-            style.muted(`Fast mode is ${this.settings.fast ? "on" : "off"}. Use /fast, /fast on or /fast off.`),
-          );
-        return this.setFast(args[0] ? args[0] === "on" : !this.settings.fast);
       }
       case "permissions": {
         const mode = args[0] as PermissionMode;

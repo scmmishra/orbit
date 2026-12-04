@@ -56,7 +56,6 @@ const RULE_TOOLS = [
 export type Settings = {
   model: string;
   effort: Effort;
-  fast: boolean;
   permission_mode: PermissionMode;
   permission: PermissionRules;
   bell: boolean;
@@ -65,7 +64,6 @@ export type Settings = {
 const DEFAULTS: Settings = {
   model: "claude-opus-5-5",
   effort: "medium",
-  fast: false,
   permission_mode: "auto",
   permission: {},
   bell: true,
@@ -116,7 +114,6 @@ const aBoolean = (value: unknown) => (typeof value === "boolean" ? null : "must 
 const SETTING_CHECKS = new Map<string, (value: unknown) => string | null>([
   ["model", aString],
   ["effort", oneOf(EFFORTS)],
-  ["fast", aBoolean],
   ["permission_mode", oneOf(PERMISSION_MODES)],
   ["permission", anObject],
   ["bell", aBoolean],

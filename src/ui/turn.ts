@@ -31,9 +31,7 @@ export function header() {
   return style.muted(`clue ${VERSION} · /help for commands`);
 }
 
-const FAST_LABEL = `${style.muted(" · ")}${style.orange("fast")}`;
-
-// The line under the input: permission mode, model, effort, fast mode and what the session
+// The line under the input: permission mode, model, effort and what the session
 // has cost, then the folder. A folder too long for the line loses its start: "…/mentioninator/clue (main)".
 export function statusLine({
   mode,
@@ -41,7 +39,6 @@ export function statusLine({
   effort,
   cwd,
   branch,
-  fast = false,
   spent = 0,
 }: {
   mode: string;
@@ -49,10 +46,9 @@ export function statusLine({
   effort: string;
   cwd: string;
   branch: string | null;
-  fast?: boolean;
   spent?: number;
 }) {
-  const left = `${mode === "full-access" ? style.orange(mode) : style.muted(mode)}${style.muted(` · ${modelLabel(model)} · ${effort}`)}${fast ? FAST_LABEL : ""}${spent ? style.muted(` · ${money(spent)}`) : ""}`;
+  const left = `${mode === "full-access" ? style.orange(mode) : style.muted(mode)}${style.muted(` · ${modelLabel(model)} · ${effort}`)}${spent ? style.muted(` · ${money(spent)}`) : ""}`;
   const room = columns() - 1 - width(left) - 4;
   let place = `${homePath(cwd)}${branch ? ` (${branch})` : ""}`;
   if (width(place) > room) place = room > 12 ? `…${Bun.sliceAnsi(place, -(room - 1))}` : "";
@@ -324,10 +320,10 @@ export function toolTree(rows: Row[] | ToolRecord[], clock?: string) {
   return lines;
 }
 
-export function footerLine(turn: Pick<TurnRecord, "ms" | "cost" | "stop" | "usage" | "fast" | "costIsMinimum">) {
+export function footerLine(turn: Pick<TurnRecord, "ms" | "cost" | "stop" | "usage" | "costIsMinimum">) {
   // Most input is read from or written to the cache, so "in" counts all three.
   const input = turn.usage.input + turn.usage.cacheRead + turn.usage.cacheWrite;
-  const left = `  ${style.muted(`${duration(turn.ms)} · ${money(turn.cost, turn.costIsMinimum)} · ${tokens(input)} in · ${tokens(turn.usage.output)} out`)}${turn.fast ? FAST_LABEL : ""}`;
+  const left = `  ${style.muted(`${duration(turn.ms)} · ${money(turn.cost, turn.costIsMinimum)} · ${tokens(input)} in · ${tokens(turn.usage.output)} out`)}`;
   return turn.stop === "interrupted" ? `${left}${style.muted(" · ")}${style.orange("interrupted")}` : left;
 }
 
