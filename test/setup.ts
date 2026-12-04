@@ -14,5 +14,7 @@ for (const name of [
   "OPENAI_BASE_URL",
   "GEMINI_API_KEY",
   "GOOGLE_GEMINI_BASE_URL",
+  "CLUE_GOOGLE_CLIENT_ID",
+  "CLUE_GOOGLE_CLIENT_SECRET",
 ])
   delete process.env[name];

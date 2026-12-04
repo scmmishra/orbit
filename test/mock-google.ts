@@ -198,3 +198,75 @@ export function startMockGoogle() {
   });
   return Object.assign(server, { received, keys, failures });
 }
+
+const PLAN_SCOPE = "https://www.googleapis.com/auth/generative-language.peruserquota";
+
+// Google's token endpoint for the plan sign-in. It checks each request's DPoP proof the way fx
+// learned Google does: signed by the key in its header, for this endpoint, with the code's hash as
+// its jti at the exchange, and with the key the tokens are bound to at a refresh. A refresh asks
+// for a nonce once, and a refresh token works once.
+export function startMockGoogleAuth() {
+  const grants: { params: Record<string, string>; proof: Step }[] = [];
+  const refreshTokens = new Map<string, string>([["refresh-0", ""]]);
+  const nonce = "nonce-1";
+  // Set to leave the plan scope out of the next grant.
+  const options = { withoutPlan: false };
+  let issued = 0;
+  const refuse = (error: string, headers: Record<string, string> = {}) =>
+    Response.json({ error, error_description: "secret detail" }, { status: 400, headers });
+
+  async function verify(token: string, url: string) {
+    const [header, payload, signature] = token.split(".");
+    const head = JSON.parse(Buffer.from(header, "base64url").toString());
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString());
+    const key = await crypto.subtle.importKey("jwk", head.jwk, { name: "ECDSA", namedCurve: "P-256" }, false, [
+      "verify",
+    ]);
+    const valid = await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      key,
+      Buffer.from(signature, "base64url"),
+      Buffer.from(`${header}.${payload}`),
+    );
+    const fresh = Math.abs(claims.iat - Date.now() / 1000) < 60;
+    const ok =
+      valid && fresh && head.typ === "dpop+jwt" && head.alg === "ES256" && claims.htm === "POST" && claims.htu === url;
+    return ok ? { ...claims, thumbprint: `${head.jwk.x}.${head.jwk.y}` } : null;
+  }
+
+  const server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      const url = new URL(request.url);
+      if (url.pathname !== "/token") return new Response("not found", { status: 404 });
+      const params = Object.fromEntries(new URLSearchParams(await request.text()));
+      const proof = await verify(request.headers.get("dpop") ?? "", `${url.origin}/token`);
+      grants.push({ params, proof: proof ?? {} });
+      if (!proof) return refuse("invalid_dpop_proof");
+      if (params.client_id !== "client-1" || params.client_secret !== "secret-1") return refuse("invalid_client");
+      if (params.grant_type === "authorization_code") {
+        if (params.code !== "good-code") return refuse("invalid_grant");
+        const hash = new Bun.CryptoHasher("sha256").update(params.code).digest("base64url");
+        if (proof.jti !== hash) return refuse("invalid_dpop_proof");
+      } else {
+        if (!refreshTokens.has(params.refresh_token)) return refuse("invalid_grant");
+        if (refreshTokens.get(params.refresh_token) && refreshTokens.get(params.refresh_token) !== proof.thumbprint)
+          return refuse("invalid_dpop_proof");
+        if (proof.nonce !== nonce) return refuse("use_dpop_nonce", { "DPoP-Nonce": nonce });
+        refreshTokens.delete(params.refresh_token);
+      }
+      issued += 1;
+      refreshTokens.set(`refresh-${issued}`, proof.thumbprint);
+      const scope = ["openid", "email", ...(options.withoutPlan ? [] : [PLAN_SCOPE])].join(" ");
+      return Response.json({
+        access_token: `ya29.access-${issued}`,
+        expires_in: 3599,
+        refresh_token: `refresh-${issued}`,
+        refresh_token_expires_in: 604800,
+        scope,
+        token_type: "DPoP",
+      });
+    },
+  });
+  return Object.assign(server, { grants, options });
+}

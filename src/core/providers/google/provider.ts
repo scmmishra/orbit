@@ -1,26 +1,38 @@
 import { isObject } from "../../fs";
+import { VERSION } from "../../version";
 import { connectionError, jsonEvents, kindOfStatus, post, type Refusal } from "../http";
 import { cost, emptyUsage } from "../models";
 import type { ModelRequest, Provider, QuickRequest } from "../provider";
 import { ModelError, type Credential, type ModelErrorKind, type Spend, type Stop, type StreamEvent } from "../types";
 import { fromSteps, searchInput, textOf, toInput, type Step } from "./messages";
-import { thinkingLevel } from "./models";
+import { GEMINI_MODELS, thinkingLevel } from "./models";
 import { apiTools } from "./tools";
 
 // Requests to Gemini models through the Interactions API, over fetch. Google calls it the
 // recommended interface since June 2026 (aistudio.google.com/docs/interactions). An API key goes in
-// the x-goog-api-key header, as the API reference shows.
+// the x-goog-api-key header, as the API reference shows. A Google AI plan's token goes as a bearer
+// token to the per-user quota route, which takes the same body. That route and its header were
+// learned from fx (vercel-labs/fx, google_gemini.zig), which sends no DPoP proof on it, and names
+// itself in the User-Agent, by which Google tells apps apart. clue names itself on both routes.
 
 const API_URL = "https://generativelanguage.googleapis.com/v1beta";
 
+type Target = { url: string; path: string; headers: Record<string, string>; plan: boolean };
+
 // Where a credential's requests go, and how they are signed. As Google's SDKs do, the default
 // credential is GEMINI_API_KEY.
-function target(credential: Credential) {
+function target(credential: Credential): Target {
+  const json = { "content-type": "application/json", "user-agent": `clue/${VERSION}` };
+  const url = credential.baseUrl ?? API_URL;
+  if (credential.type === "oauth")
+    return {
+      url,
+      path: "/interactions:createPerUserQuota",
+      plan: true,
+      headers: { ...json, authorization: `Bearer ${credential.token}` },
+    };
   const key = credential.type === "api_key" ? credential.key : (process.env.GEMINI_API_KEY ?? "");
-  return {
-    url: credential.baseUrl ?? API_URL,
-    headers: { "content-type": "application/json", "x-goog-api-key": key },
-  };
+  return { url, path: "/interactions", plan: false, headers: { ...json, "x-goog-api-key": key } };
 }
 
 // The body every request shares. The API keeps nothing, so each request sends the whole
@@ -29,7 +41,7 @@ const baseBody = (model: string, system: string) => ({ model, store: false, stre
 
 const count = (usage: Step | undefined, name: string) => Number(usage?.[name] ?? 0);
 
-function spendOf(model: string, usage: Step | undefined, steps: Step[]): Spend {
+function spendOf(model: string, plan: boolean, usage: Step | undefined, steps: Step[]): Spend {
   const total = emptyUsage();
   // The prompt's tokens count its cached part. Thoughts bill as output, and a search's results as input.
   const read = count(usage, "total_cached_tokens");
@@ -37,7 +49,8 @@ function spendOf(model: string, usage: Step | undefined, steps: Step[]): Spend {
   total.cacheRead = read;
   total.output = count(usage, "total_output_tokens") + count(usage, "total_thought_tokens");
   total.webSearches = steps.filter((step) => step.type === "google_search_call").length;
-  return { usage: total, cost: cost(model, total) };
+  // A Google AI plan covers what its sessions use.
+  return { usage: total, cost: plan ? 0 : cost(model, total) };
 }
 
 // An error code from the stream as one of clue's kinds. The reference names the code a URI, so
@@ -247,22 +260,23 @@ export class GoogleProvider implements Provider {
 
   // One request's events, ending with the finished interaction.
   private async *events(body: Step, signal: AbortSignal, reader: StreamReader) {
-    const { url, headers } = target(await this.credential());
+    const { url, path, headers, plan } = target(await this.credential());
     const sent = { headers: { ...headers, accept: "text/event-stream" }, body: JSON.stringify(body) };
-    const response = await post(`${url}/interactions`, sent, signal, refusal);
+    const response = await post(`${url}${path}`, sent, signal, refusal);
     for await (const event of jsonEvents(response, signal)) yield* reader.read(event);
     if (!reader.interaction) throw new ModelError("other", "The stream ended before the interaction finished.");
+    return plan;
   }
 
   async *stream(request: ModelRequest, signal: AbortSignal): AsyncGenerator<StreamEvent> {
     const reader = new StreamReader();
-    yield* this.events(this.buildRequest(request), signal, reader);
+    const plan = yield* this.events(this.buildRequest(request), signal, reader);
     const output = reader.output();
     const steps = output.map((entry) => entry.step);
     const interaction = reader.interaction!;
     const stop = stopOf(interaction, steps);
     const usage = isObject(interaction.usage) ? interaction.usage : undefined;
-    const spend = spendOf(request.model, usage, steps);
+    const spend = spendOf(request.model, plan, usage, steps);
     yield { type: "usage", ...spend };
     yield {
       type: "done",
@@ -290,9 +304,14 @@ export class GoogleProvider implements Provider {
     return message?.type === "text" ? message.text : "";
   }
 
-  // The API lists a model by id.
+  // The API lists a model by id. It refuses its list to a plan's token, and the plan route serves
+  // only the models in clue's table, as fx found (google_gemini_models.zig).
   async checkModel(model: string, timeoutMs: number) {
-    const { url, headers } = target(await this.credential());
+    const { url, headers, plan } = target(await this.credential());
+    if (plan) {
+      if (Object.hasOwn(GEMINI_MODELS, model)) return;
+      throw new ModelError("other", `${model} isn't one of the models a Google AI plan offers in clue.`);
+    }
     let response: Response;
     try {
       response = await fetch(`${url}/models/${encodeURIComponent(model)}`, {

@@ -46,6 +46,8 @@ To use Google's Gemini models, set `GEMINI_API_KEY` to a key from [Google AI Stu
 clue --model gemini-4-neon
 ```
 
+`clue login google` signs in to a Google AI plan instead, through the sign-in Google offers third-party apps. Google approves one OAuth client per app for it, and clue doesn't have one yet. Until it does, the command works only when `CLUE_GOOGLE_CLIENT_ID` and `CLUE_GOOGLE_CLIENT_SECRET` name a client Google approved. clue doesn't use the Gemini CLI's or Antigravity's sign-ins, since their terms forbid other apps from using them.
+
 Each model belongs to one provider, and a session stays on the provider it started on. Once a session has started, `/model` lists only its provider's models. To switch, run `/new`, then pick a model from the other provider.
 
 ```bash
@@ -58,17 +60,17 @@ clue usage                  # cost and cache use across sessions
 
 ## Docs
 
-| Topic | Page |
-| --- | --- |
-| Install and sign in | [Quick start](https://clue.shivam.dev/docs) |
-| `@` file mentions, images, steering and queued messages | [Prompts](https://clue.shivam.dev/docs/prompts) |
-| Resume, undo and cost across sessions | [Sessions](https://clue.shivam.dev/docs/sessions) |
-| `/compact` and long sessions | [Compaction](https://clue.shivam.dev/docs/compaction) |
-| `clue ask` and JSON output | [Scripts](https://clue.shivam.dev/docs/scripts) |
-| `ask`, `auto` and `full-access` | [Permissions](https://clue.shivam.dev/docs/permissions) |
-| `~/.clue/settings.json` | [Settings](https://clue.shivam.dev/docs/settings) |
-| MCP servers | [MCP servers](https://clue.shivam.dev/docs/mcp-servers) |
-| Commands, keys and tools | [Slash commands](https://clue.shivam.dev/docs/slash-commands), [Keys](https://clue.shivam.dev/docs/keys), [Tools](https://clue.shivam.dev/docs/tools) |
+| Topic                                                   | Page                                                                                                                                                  |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Install and sign in                                     | [Quick start](https://clue.shivam.dev/docs)                                                                                                           |
+| `@` file mentions, images, steering and queued messages | [Prompts](https://clue.shivam.dev/docs/prompts)                                                                                                       |
+| Resume, undo and cost across sessions                   | [Sessions](https://clue.shivam.dev/docs/sessions)                                                                                                     |
+| `/compact` and long sessions                            | [Compaction](https://clue.shivam.dev/docs/compaction)                                                                                                 |
+| `clue ask` and JSON output                              | [Scripts](https://clue.shivam.dev/docs/scripts)                                                                                                       |
+| `ask`, `auto` and `full-access`                         | [Permissions](https://clue.shivam.dev/docs/permissions)                                                                                               |
+| `~/.clue/settings.json`                                 | [Settings](https://clue.shivam.dev/docs/settings)                                                                                                     |
+| MCP servers                                             | [MCP servers](https://clue.shivam.dev/docs/mcp-servers)                                                                                               |
+| Commands, keys and tools                                | [Slash commands](https://clue.shivam.dev/docs/slash-commands), [Keys](https://clue.shivam.dev/docs/keys), [Tools](https://clue.shivam.dev/docs/tools) |
 
 ## Develop
 

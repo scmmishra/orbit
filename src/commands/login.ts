@@ -1,5 +1,5 @@
 import { antInstalled, HOSTS } from "../auth";
-import { providerName, providerSignIn, type ProviderId, type SignIn } from "../core";
+import { providerName, type ProviderId, type SignIn } from "../core";
 import type { Secret } from "../secrets";
 import { style } from "../ui/ansi";
 
@@ -133,7 +133,7 @@ export function listen(signIn: SignIn, state: () => string, name: string) {
 async function loginPlan(provider: ProviderId) {
   const { plan, env, login } = HOSTS[provider];
   const { name, secret } = plan!;
-  const signIn = (await providerSignIn(provider))!;
+  const signIn = await plan!.signIn();
   let state = "";
   const listening = listen(signIn, () => state, name);
   if (!listening) {

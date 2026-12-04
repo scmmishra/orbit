@@ -14,6 +14,7 @@ Usage
   clue ask [prompt]          one request; prompt from arguments or stdin
   clue login | logout        save or remove Claude credentials
   clue login openai          sign in with a ChatGPT plan; logout openai removes it
+  clue login google          sign in with a Google AI plan; needs CLUE_GOOGLE_CLIENT_ID
   clue mcp <command>         manage MCP servers (list, add, remove, login, ...)
   clue config <command>      show or change settings (show, path, edit, set, unset)
   clue upgrade               install the latest release

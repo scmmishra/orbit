@@ -2,7 +2,15 @@ import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { CLUE_HOME, paths } from "./config";
-import { providerName, providerSignIn, type Credential, type ProviderId, type SignIn, type SignInTokens } from "./core";
+import {
+  providerName,
+  providerSignIn,
+  type Credential,
+  type OAuthClient,
+  type ProviderId,
+  type SignIn,
+  type SignInTokens,
+} from "./core";
 import { storedSecret, type Secret } from "./secrets";
 
 // What the host knows of each provider's credentials: where they come from, in the order clue
@@ -19,6 +27,9 @@ import { storedSecret, type Secret } from "./secrets";
 //
 // Google:
 // 1. GEMINI_API_KEY in the environment.
+// 2. A Google AI plan sign-in saved by `clue login google`. It needs an OAuth client that Google
+//    approved for its plan scope. clue has none of its own yet, so the sign-in exists only when
+//    CLUE_GOOGLE_CLIENT_ID and CLUE_GOOGLE_CLIENT_SECRET name one.
 //
 // clue saves keys and sign-ins in the OS keychain, else in a private file under its home.
 
@@ -35,6 +46,8 @@ type Plan = {
   name: string;
   secret: Secret;
   tokens: PlanTokens;
+  // Loads the provider's half of the sign-in.
+  signIn(): Promise<SignIn>;
 };
 
 // A provider has a plan sign-in, a key that `clue login` saves, or only its variable.
@@ -121,9 +134,26 @@ export class PlanTokens {
 }
 
 // A plan whose tokens are kept under `secretName`, in the keychain or in a file of that name.
-function plan(provider: ProviderId, name: string, secretName: string): Plan {
+function plan(provider: ProviderId, name: string, secretName: string, client?: OAuthClient): Plan {
   const secret = storedSecret(secretName, join(CLUE_HOME, `${secretName}.json`));
-  return { name, secret, tokens: new PlanTokens(provider, secret, () => providerSignIn(provider)!) };
+  const signIn = () => providerSignIn(provider, client)!;
+  return { name, secret, signIn, tokens: new PlanTokens(provider, secret, signIn) };
+}
+
+// The OAuth client for Google's plan sign-in, read when asked, so a test may set it.
+function googleClient(): OAuthClient | null {
+  const id = process.env.CLUE_GOOGLE_CLIENT_ID;
+  const secret = process.env.CLUE_GOOGLE_CLIENT_SECRET;
+  return id && secret ? { id, secret } : null;
+}
+
+// Google's plan, made once for each client.
+let googlePlan: { client: string; plan: Plan } | null = null;
+function googlePlanOf(client: OAuthClient | null) {
+  if (!client) return undefined;
+  if (googlePlan?.client !== client.id)
+    googlePlan = { client: client.id, plan: plan("google", "Google AI plan", "google-ai-plan", client) };
+  return googlePlan.plan;
 }
 
 // Whether the user signed in to the provider's plan.
@@ -195,13 +225,26 @@ export const HOSTS: Record<ProviderId, HostProvider> = {
   },
   google: {
     env: "GEMINI_API_KEY",
-    source: async () => (process.env.GEMINI_API_KEY ? "env" : "none"),
-    // GOOGLE_GEMINI_BASE_URL sends the requests to another server, as it does for the Gemini CLI.
+    get login() {
+      return googleClient() ? "clue login google" : undefined;
+    },
+    get plan() {
+      return googlePlanOf(googleClient());
+    },
+    async source() {
+      if (process.env.GEMINI_API_KEY) return "env";
+      return this.plan && (await signedIn("google")) ? "plan" : "none";
+    },
+    // GOOGLE_GEMINI_BASE_URL sends a key's requests to another server, as it does for the Gemini
+    // CLI. A plan's token goes only to Google.
     async credential() {
       const key = process.env.GEMINI_API_KEY;
-      if (!key) throw new MissingCredentials("google");
-      const baseUrl = process.env.GOOGLE_GEMINI_BASE_URL;
-      return { type: "api_key", key, ...(baseUrl && { baseUrl }) };
+      if (key) {
+        const baseUrl = process.env.GOOGLE_GEMINI_BASE_URL;
+        return { type: "api_key", key, ...(baseUrl && { baseUrl }) };
+      }
+      if (this.plan) return planCredential("google");
+      throw new MissingCredentials("google");
     },
   },
 };

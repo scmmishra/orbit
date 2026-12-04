@@ -18,10 +18,11 @@ All notable changes to clue are listed here. The release workflow publishes the 
 - Each model belongs to one provider, and a session keeps the provider it started on. Once a session has started, `/model` lists only its provider's models, and picking another provider's model asks you to run `/new`. `--model` with another provider's model fails when it resumes a session. A subagent runs on its parent's provider.
 - On OpenAI, there is no advisor, and the only web tool is OpenAI's web search, shown as `web_search`. The system prompt names only the web tools the session's provider has.
 - Messages that name the provider, such as a declined request or missing credentials, name the session's provider. A message about missing or rejected credentials now says "Run `clue login`, or set ANTHROPIC_API_KEY." on every provider that has a login.
-- clue runs Google's Gemini models through the Interactions API: neon 4 (`gemini-4-neon`), carbon 4, hydrogen 4 and flash-lite 3.5. Set `GEMINI_API_KEY` to a key from Google AI Studio. `GOOGLE_GEMINI_BASE_URL` sends the requests to another server. Hydrogen reviews actions in `auto` mode on Google. `clue doctor` reports the Gemini key.
+- clue runs Google's Gemini models through the Interactions API: neon 4 (`gemini-4-neon`), carbon 4, hydrogen 4 and flash-lite 3.5. Set `GEMINI_API_KEY` to a key from Google AI Studio. `GOOGLE_GEMINI_BASE_URL` sends the requests to another server. Hydrogen reviews actions in `auto` mode on Google. `clue doctor` reports where the Gemini credentials come from.
+- `clue login google` signs in to a Google AI plan in the browser, through the sign-in Google offers third-party apps. It needs an OAuth client that Google approved for that sign-in. clue has none of its own yet, so the command exists only when `CLUE_GOOGLE_CLIENT_ID` and `CLUE_GOOGLE_CLIENT_SECRET` name one. clue keeps the sign-in in the OS keychain, else in `~/.clue/google-ai-plan.json`. A session on the plan costs $0 in `clue usage`. `GEMINI_API_KEY` comes first when both are set.
 - On Google, there is no advisor, and the only web tool is Google Search, shown as `web_search`. A session's thoughts go back to Gemini unchanged on the next request, and a session resumed on Google keeps them.
 - **Breaking.** `clue login` and `clue logout` take a provider: `clue login openai`. With no provider they work on Anthropic, as before.
-- **Breaking.** `clue doctor` shows a credentials line for each provider, named "Claude credentials" and "OpenAI credentials", in place of "credentials". It fails only when the provider of the model in your settings has none.
+- **Breaking.** `clue doctor` shows a credentials line for each provider, named "Claude credentials", "OpenAI credentials" and "Gemini credentials", in place of "credentials". It fails only when the provider of the model in your settings has none.
 - **Breaking.** For programs that import `clue/core`: `Session.create` and the `Session` constructor take a provider id.
 
 ## 0.16.2
@@ -195,6 +196,7 @@ All notable changes to clue are listed here. The release workflow publishes the 
 - clue warns at startup if `settings.json` has a problem, such as broken JSON that turns your permission rules off.
 - A multi-line command takes one row in the tool tree, and no longer repeats the row in the scrollback while it runs.
 - In a short terminal, a long prompt or reply no longer leaves duplicate rows in the scrollback.
+
 ## 0.4.1
 
 - The `review` setting chooses the reviewer, with `provider` and `model`. It replaces `review_model`.
@@ -207,6 +209,7 @@ All notable changes to clue are listed here. The release workflow publishes the 
 - `clue upgrade` compares versions, so it never replaces a newer build with an older release.
 - `install.sh` and `clue upgrade` run the new binary before they install it, and keep the old one if it doesn't start.
 - `clue upgrade` refuses to replace a local build.
+
 ## 0.3.0
 
 - `clue "prompt"` runs the prompt as the first turn. It also works with `-c`.
