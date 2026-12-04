@@ -8,6 +8,7 @@ All notable changes to clue are listed here. The release workflow publishes the 
 
 - `clue dream` is gone, and sessions no longer load its memories. clue stops reading `~/.clue/dreams/`.
 - `/copy <request>` is gone, with the `copy` setting. `/copy` still copies the whole last reply.
+- clue no longer uses OpenRouter. Claude Haiku reviews actions in `auto` mode, and the `review` setting is gone. `OPENROUTER_API_KEY` has no effect, and `clue doctor` no longer shows a reviewer row.
 
 ## 0.16.2
 

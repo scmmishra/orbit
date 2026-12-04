@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { apiModel, cost, fastEnabled, modelLabel, pairEffort, resolveModel, responseCost } from "../src/agent/models";
 import { COMPACT_PROMPT } from "../src/agent/prompt";
 import { buildRequest, withSummaryRequest } from "../src/agent/provider";
-import { chooseReviewer } from "../src/permissions";
 import type { TurnRecord } from "../src/session";
 import { OptionPicker } from "../src/ui/option-picker";
 import { startMockApi } from "./mock-api";
@@ -185,10 +184,6 @@ test("Haiku bills a prompt over 100K tokens on its higher rate card, per request
     ],
   };
   expect(responseCost("claude-haiku-5-5+sonnet-5-5", split)).toBeCloseTo((120_000 * 0.01) / 1_000_000, 10);
-});
-
-test("a pair can't review actions", () => {
-  expect(() => chooseReviewer({ provider: "anthropic", model: "sonnet+opus" })).toThrow();
 });
 
 const models = [

@@ -43,7 +43,6 @@ async function startClue(
       CLUE_HOME: options.home ?? mkdtempSync(join(tmpdir(), "clue-composer-home-")),
       ANTHROPIC_BASE_URL: server.url.origin,
       ANTHROPIC_API_KEY: "sk-ant-test",
-      OPENROUTER_API_KEY: "",
       ...options.env,
     },
     terminal,

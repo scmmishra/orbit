@@ -7,8 +7,8 @@ import { advisorOf, apiModel, MAX_OUTPUT_TOKENS, modelInfo, modelLabel, pairEffo
 import { advisorGuidance, SYSTEM_PROMPT } from "./prompt";
 import type { MessageThread } from "./thread";
 
-// Every model call goes through this file. Other providers, such as
-// OpenRouter or Codex, would be a sibling of this module.
+// Every model call uses the client from this file. Another provider, such as
+// Codex, would be a sibling of this module.
 
 const API_ORIGIN = process.env.ANTHROPIC_BASE_URL ?? "https://api.anthropic.com";
 

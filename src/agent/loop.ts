@@ -79,7 +79,7 @@ export type Steer = { text: string; images: PromptImage[] };
 export type AgentOptions = {
   cwd: string;
   session: Session;
-  settings: Pick<Settings, "model" | "effort" | "fast" | "review">;
+  settings: Pick<Settings, "model" | "effort" | "fast">;
   permissions: Permissions;
   mcp: McpManager;
   skills: () => Skill[];
@@ -735,7 +735,6 @@ export class Agent {
         tool.name,
         input,
         prompt,
-        this.options.settings.review,
         signal,
         reviewContext(session.transcript, prompt),
       );

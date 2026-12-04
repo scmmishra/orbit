@@ -1,5 +1,5 @@
-# The reviewer that checks risky actions in auto mode: Jev through OpenRouter,
-# or Claude Haiku without an OpenRouter key. Jev picks "clear" or "caution".
+# The reviewer that checks risky actions in auto mode: Claude Haiku. It picks
+# "clear" or "caution".
 # A caution doesn't block: clue shows the user the reason and asks them.
 
 instructions: >-

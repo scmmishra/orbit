@@ -132,7 +132,6 @@ const runSession = async (settings?: object) => {
       CLUE_HOME: home,
       ANTHROPIC_BASE_URL: server.url.origin,
       ANTHROPIC_API_KEY: "sk-ant-test",
-      OPENROUTER_API_KEY: "",
     },
     terminal,
   });

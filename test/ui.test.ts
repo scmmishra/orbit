@@ -197,8 +197,8 @@ test("a running multi-line command takes one row too", () => {
 });
 
 test("a held multi-line command keeps its review after the first line", () => {
-  const [, line] = plain(toolTree([row({ label: script, note: undefined, review: "held by jev" })] as never));
-  expect(line).toBe("└ Ran cat > /tmp/a.py <<'EOF' …  held by jev");
+  const [, line] = plain(toolTree([row({ label: script, note: undefined, review: "held by haiku" })] as never));
+  expect(line).toBe("└ Ran cat > /tmp/a.py <<'EOF' …  held by haiku");
 });
 
 // Subagent rows: aligned columns, each with its model, calls and own time.

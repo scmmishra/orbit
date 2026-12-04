@@ -22,7 +22,6 @@ const run = async (args: string[], options: { cwd?: string; home?: string } = {}
       CLUE_HOME: options.home ?? home,
       ANTHROPIC_BASE_URL: server.url.origin,
       ANTHROPIC_API_KEY: "sk-ant-test",
-      OPENROUTER_API_KEY: "",
     },
     stdout: "pipe",
     stderr: "pipe",
