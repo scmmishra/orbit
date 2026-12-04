@@ -41,8 +41,12 @@ export type Message = UserMessage | AssistantMessage;
 // - default: the provider finds a credential the way its own tools do, such as the Anthropic SDK
 //   reading ANTHROPIC_API_KEY or a profile `ant auth login` saved.
 // - api_key: a key the host holds.
+// - oauth: an access token from a sign-in, such as to a ChatGPT plan. `account` is the account the
+//   token acts for, on APIs that ask for it. The host refreshes the token before it expires.
 // `baseUrl` sends the requests to another server than the provider's, such as a proxy.
-export type Credential = ({ type: "default" } | { type: "api_key"; key: string }) & { baseUrl?: string };
+export type Credential = (
+  { type: "default" } | { type: "api_key"; key: string } | { type: "oauth"; token: string; account?: string }
+) & { baseUrl?: string };
 
 // A JSON Schema for a tool's input, which is always an object.
 export type ToolSchema = {

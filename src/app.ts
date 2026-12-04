@@ -40,7 +40,7 @@ import {
   type TurnRecord,
 } from "./core";
 import { describeError } from "./errors";
-import { MissingCredentials } from "./auth";
+import { CREDENTIAL_SOURCES, MissingCredentials } from "./auth";
 import { mcpCommand } from "./commands/mcp";
 import { lastReply } from "./copy";
 import type { ClueSettings } from "./config";
@@ -249,11 +249,12 @@ export class App {
     this.mcp.startAll();
     this.noticeProjectServers();
     void this.connect().catch((error) => {
-      if (error instanceof MissingCredentials)
-        this.print([
-          `  ${style.orange("No Claude credentials yet.")} ${style.muted("Run `clue login` in another terminal, or set ANTHROPIC_API_KEY.")}`,
-          "",
-        ]);
+      if (!(error instanceof MissingCredentials)) return;
+      const { env, login } = CREDENTIAL_SOURCES[error.provider];
+      this.print([
+        `  ${style.orange(`No ${providerName(error.provider)} credentials yet.`)} ${style.muted(`Run \`${login}\` in another terminal, or set ${env}.`)}`,
+        "",
+      ]);
     });
     this.warmOnKey = this.options.resumed;
 
@@ -449,7 +450,7 @@ export class App {
         this.print([`  ${style.muted(`Compacted ${size}.`)}`, `  ${style.faint(note)}`, ""]);
       }
     } catch (error) {
-      this.print([`  ${style.red(describeError(error))}`, ""]);
+      this.print([`  ${style.red(describeError(error, this.session.provider))}`, ""]);
     }
     this.screen.status("idle");
   }
@@ -774,7 +775,7 @@ export class App {
     try {
       turn = await this.agent.runTurn(prompt, this.turn.signal, images);
     } catch (error) {
-      view.notice(describeError(error), "error");
+      view.notice(describeError(error, this.session.provider), "error");
     }
     if (turn) view.finish(turn);
     else {

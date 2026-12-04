@@ -2,12 +2,20 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { CLUE_HOME, paths } from "./config";
-import { ensureDir, type Credential, type ProviderId } from "./core";
+import { ensureDir, providerName, type Credential, type ProviderId } from "./core";
 
-// Credentials, in the order clue checks them:
+// Credentials for Anthropic, in the order clue checks them:
 // 1. ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN in the environment.
 // 2. A profile saved by `ant auth login`, which the SDK reads by itself.
 // 3. A key saved by `clue login`, in the OS keychain through Bun.secrets.
+//
+// For OpenAI, OPENAI_API_KEY in the environment, which the provider reads.
+
+// Where the user gets each provider's credentials.
+export const CREDENTIAL_SOURCES = {
+  anthropic: { env: "ANTHROPIC_API_KEY", login: "clue login" },
+  openai: { env: "OPENAI_API_KEY", login: "clue login openai" },
+} satisfies Record<ProviderId, { env: string; login: string }>;
 
 const SECRET_SERVICE = "clue";
 const SECRET_NAME = "anthropic-api-key";
@@ -47,28 +55,40 @@ export async function resolveAuth(): Promise<{ source: AuthSource; apiKey?: stri
 }
 
 export class MissingCredentials extends Error {
-  constructor() {
-    super("No Claude credentials. Run `clue login`, or set ANTHROPIC_API_KEY.");
+  constructor(readonly provider: ProviderId) {
+    const { env, login } = CREDENTIAL_SOURCES[provider];
+    super(`No ${providerName(provider)} credentials. Run \`${login}\`, or set ${env}.`);
   }
 }
 
-let found: Promise<Credential> | null = null;
+async function anthropicCredential(): Promise<Credential> {
+  const auth = await resolveAuth();
+  if (auth.source === "none") throw new MissingCredentials("anthropic");
+  const baseUrl = process.env.ANTHROPIC_BASE_URL;
+  return {
+    ...(auth.apiKey ? { type: "api_key", key: auth.apiKey } : { type: "default" }),
+    ...(baseUrl && { baseUrl }),
+  };
+}
 
-// The credential clue gives the core. clue has credentials only for Anthropic so far, so it gives
-// the same one for every provider. It is found once per process. A failed search is forgotten, so
-// a later `clue login` takes effect.
-export function credential(_provider: ProviderId): Promise<Credential> {
-  found ??= (async (): Promise<Credential> => {
-    const auth = await resolveAuth();
-    if (auth.source === "none") throw new MissingCredentials();
-    const baseUrl = process.env.ANTHROPIC_BASE_URL;
-    return {
-      ...(auth.apiKey ? { type: "api_key", key: auth.apiKey } : { type: "default" }),
-      ...(baseUrl && { baseUrl }),
-    };
-  })();
-  found.catch(() => (found = null));
-  return found;
+async function openaiCredential(): Promise<Credential> {
+  if (!process.env.OPENAI_API_KEY) throw new MissingCredentials("openai");
+  const baseUrl = process.env.OPENAI_BASE_URL;
+  return { type: "default", ...(baseUrl && { baseUrl }) };
+}
+
+const found = new Map<ProviderId, Promise<Credential>>();
+
+// The credential clue gives the core for a provider. It is found once per process. A failed
+// search is forgotten, so a later `clue login` takes effect.
+export function credential(provider: ProviderId): Promise<Credential> {
+  let credential = found.get(provider);
+  if (!credential) {
+    credential = provider === "openai" ? openaiCredential() : anthropicCredential();
+    found.set(provider, credential);
+    credential.catch(() => found.delete(provider));
+  }
+  return credential;
 }
 
 // Saves the key in the OS keychain (macOS Keychain, libsecret on Linux), or a private file without one.

@@ -216,6 +216,7 @@ export class AnthropicProvider implements Provider {
         ...(credential.baseUrl && { baseURL: credential.baseUrl }),
         // Left out, the SDK reads ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant` profile.
         ...(credential.type === "api_key" && { apiKey: credential.key }),
+        ...(credential.type === "oauth" && { authToken: credential.token }),
       };
       this.made = { credential: key, client: this.loadSdk().then((Sdk) => new Sdk(options)) };
     }
