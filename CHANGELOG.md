@@ -2,6 +2,12 @@
 
 All notable changes to clue are listed here. The release workflow publishes the section for the version in `package.json` as that release's notes.
 
+## Unreleased
+
+**Breaking.** This release removes features.
+
+- `clue dream` is gone, and sessions no longer load its memories. clue stops reading `~/.clue/dreams/`.
+
 ## 0.16.2
 
 - clue no longer has the `glob_files` and `grep_files` tools. Claude already ran `rg`, `grep`, `find` and `ls` through `shell` about 5 times as often, and `glob_files` was called 19 times across 128 sessions. A `permission.glob_files` or `permission.grep_files` rule in your settings now shows as "isn't a tool" in `clue doctor`.
