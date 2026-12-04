@@ -2,17 +2,17 @@
 
 `bun run bench` measures clue's three waits: start, resume and first token. Each case runs 30 times after 3 warmups, in a pseudo-terminal, the way a person starts clue. Times come from `Bun.nanoseconds()`.
 
-Results from 4 November 2026: an Apple silicon Mac (darwin-arm64), Bun 1.4.4, clue 0.14.0, the compiled `dist/clue` binary unless a row says otherwise.
+Results from 4 December 2026, from one run of `bun run bench:check` on an Apple silicon Mac (darwin-arm64), Bun 1.4.5, clue 0.16.2. Rows use the compiled `dist/clue` binary unless they say otherwise.
 
 ## Start
 
 |                                                    | median  | p90     |
 | -------------------------------------------------- | ------- | ------- |
-| `clue --version`, start to exit                    | 8.8 ms  | 9.3 ms  |
-| `clue --version` from source (`bun src/main.ts`)   | 22.2 ms | 25.4 ms |
-| Start to ready prompt, measured inside the process | 7.5 ms  | 8.5 ms  |
-| Start to ready prompt, wall clock including exit   | 13.8 ms | 14.9 ms |
-| Start to ready prompt from source                  | 32.3 ms | 33.3 ms |
+| `clue --version`, start to exit                    | 7.3 ms  | 9.2 ms  |
+| `clue --version` from source (`bun src/main.ts`)   | 25.6 ms | 26.4 ms |
+| Start to ready prompt, measured inside the process | 7.2 ms  | 8.0 ms  |
+| Start to ready prompt, wall clock including exit   | 12.7 ms | 13.8 ms |
+| Start to ready prompt from source                  | 39.6 ms | 40.2 ms |
 
 ## Resume
 
@@ -20,8 +20,8 @@ A seeded session of 120 prompts, each with two tool calls. The benchmark first c
 
 |                                                                | median  | p90     |
 | -------------------------------------------------------------- | ------- | ------- |
-| `clue -c` to ready prompt, session printed, inside the process | 13.8 ms | 14.6 ms |
-| `clue -c` wall clock including exit                            | 20.2 ms | 21.1 ms |
+| `clue -c` to ready prompt, session printed, inside the process | 12.4 ms | 12.9 ms |
+| `clue -c` wall clock including exit                            | 18.2 ms | 19.0 ms |
 
 Warming the prompt cache runs after the prompt is ready, so it is not part of these numbers.
 
@@ -31,8 +31,8 @@ These rows use a local stand-in for the API that answers at once, so they measur
 
 |                                          | median  | p90     |
 | ---------------------------------------- | ------- | ------- |
-| Prompt sent to first streamed token      | 5.4 ms  | 5.7 ms  |
-| `clue ask` with one tool call, whole run | 24.7 ms | 29.6 ms |
+| Prompt sent to first streamed token      | 5.7 ms  | 5.9 ms  |
+| `clue ask` with one tool call, whole run | 39.8 ms | 40.6 ms |
 
 With the real API, the model's own time to first token is added on top.
 
@@ -40,11 +40,9 @@ With the real API, the model's own time to first token is added on top.
 
 |                                                 | median | p90     |
 | ----------------------------------------------- | ------ | ------- |
-| Render a Markdown reply (`Bun.markdown.render`) | 9.5 µs | 13.9 µs |
-| Load a 120-prompt session file (`Bun.JSONL`)    | 41 µs  | 46 µs   |
-| Render all of it for resume                     | 66 µs  | 77 µs   |
-
-A larger session, 610 KB and 120 prompts with long tool results, loads in about 0.65 ms.
+| Render a Markdown reply (`Bun.markdown.render`) | 9.2 µs | 13.4 µs |
+| Load a 120-prompt session file (`Bun.JSONL`)    | 45 µs  | 51 µs   |
+| Render all of it for resume                     | 63 µs  | 73 µs   |
 
 ## Budgets
 
@@ -72,30 +70,24 @@ The job summary shows the table, and each run's samples stay as an artifact for 
 
 ## Tools
 
-`bun run bench:tools` calls each tool's `run()` directly, outside the agent loop, against a generated repository: 1,500 source files, 9,000 files in `node_modules`, a `.git` folder and a 20 MB log. Each row is compared with the fastest simple way to do the same job. 50 runs each, medians.
+`bun run bench:tools` calls each tool's `run()` directly, outside the agent loop, against a generated repository: 1,500 source files, 9,000 files in `node_modules`, a `.git` folder and a 20 MB log. Each row is compared with the fastest simple way to do the same job. 50 runs each, medians, from one run on the same Mac and date as above. The table shows a selection of the rows the benchmark prints.
 
-| Tool and case                                     | Before  | Now         | Floor                            |
-| ------------------------------------------------- | ------- | ----------- | -------------------------------- |
-| `shell`, `echo hi`                                | 49.4 ms | **7.1 ms**  | 3.6 ms, plain pipes, no terminal |
-| `shell`, `git status`                             | 65.4 ms | **23.9 ms** | git's own time                   |
-| `read_file`, first 50 lines of the 20 MB log      | 7.77 ms | **94 µs**   | 26 µs, reading the first 16 KB   |
-| `read_file`, 100 lines from the middle of the log | 7.71 ms | 7.67 ms     | needs to count 150,000 lines     |
-| `read_file`, a 200-line source file               | 102 µs  | 96 µs       | 24 µs, `Bun.file().text()`       |
-| `edit_file`, one change in a 200-line file        | 211 µs  | 226 µs      | 110 µs, read, replace, write     |
-| `write_file`, a new 5 KB file                     | 171 µs  | 193 µs      | 129 µs, `Bun.write`              |
-| `capability_search` over 500 MCP tools            | 161 µs  | 156 µs      |                                  |
-| Permission decision for a command                 | 2 µs    | 3 µs        |                                  |
-| `buildContext`, first-turn setup                  | 19.4 ms | **2.4 ms**  | git status runs while you type   |
-
-What changed:
-
-- **`shell`** passes Bun a `Terminal` object instead of the inline `terminal: { … }` option, which makes every spawn wait about 16 ms for the PTY to close. It also dropped a fixed 20 ms sleep after each exit, which it replaced with a drain that returns once output stops growing, usually in 1 ms.
-- **`read_file`** reads only the bytes a window near the top of a large file needs.
-- **`buildContext`** gets git status from a run started at launch, or at `/new`.
+| Tool and case                                     | Median  | Floor                            |
+| ------------------------------------------------- | ------- | -------------------------------- |
+| `shell`, `echo hi`                                | 8.3 ms  | 3.1 ms, plain pipes, no terminal |
+| `shell`, `git status`                             | 23.7 ms | git's own time                   |
+| `read_file`, first 50 lines of the 20 MB log      | 101 µs  | 33 µs, reading the first 16 KB   |
+| `read_file`, 100 lines from the middle of the log | 7.16 ms | needs to count 150,000 lines     |
+| `read_file`, a 200-line source file               | 110 µs  | 33 µs, `Bun.file().text()`       |
+| `edit_file`, one change in a 200-line file        | 248 µs  | 111 µs, read, replace, write     |
+| `write_file`, a new 5 KB file                     | 209 µs  | 150 µs, `Bun.write`              |
+| `capability_search` over 500 MCP tools            | 146 µs  |                                  |
+| Permission decision for a command                 | 15 µs   |                                  |
+| `buildContext`, git status run now                | 16.8 ms |                                  |
+| `buildContext`, git status started while you type | 3.8 ms  |                                  |
 
 What is at its floor:
 
-- **Small file edits and writes** cost about 100 µs more than a raw write: they check that the file is unchanged and build the diff. That is far below anything a person or a model can notice.
-- **A read deep inside a huge file** has to count every line before it. Both ways of doing it land near 8 ms.
-
-Two behaviors changed while measuring. `stop` and exit now end a command's child processes, which used to survive and keep running.
+- **`shell`** runs each command in a pseudo-terminal, so interactive programs behave as they do in the user's shell. That costs about 5 ms more than plain pipes.
+- **Small file edits and writes** cost 60 to 140 µs more than a raw write: they check that the file is unchanged and build the diff. That is far below anything a person or a model can notice.
+- **A read deep inside a huge file** has to count every line before it.
