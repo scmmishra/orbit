@@ -1,13 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { ensureDir, isObject, readJson, type JsonObject } from "./core/fs";
+import { ensureDir, isObject, readJson } from "./core/fs";
+import { ruleProblems } from "./core/permissions/permissions";
 import {
   DEFAULT_SETTINGS,
   EFFORTS,
-  isRuleValue,
   PERMISSION_MODES,
-  RULE_VALUES,
   type Effort,
   type PermissionMode,
   type Settings,
@@ -22,22 +21,6 @@ export const paths = {
   history: join(CLUE_HOME, "history"),
   credentials: join(CLUE_HOME, "credentials"),
 };
-
-// The tools a rule can name, and "*" for all of them. A test keeps this in step with TOOLS,
-// which can't be imported here: the shell tool imports this file.
-const RULE_TOOLS = [
-  "*",
-  "read_file",
-  "write_file",
-  "edit_file",
-  "shell",
-  "subagent",
-  "skill",
-  "capability_search",
-  "mcp_call",
-  "ask_user_question",
-  "read_tool_result",
-];
 
 // settings.json: the core's settings, and the terminal's bell.
 export type ClueSettings = Settings & { bell: boolean };
@@ -105,22 +88,6 @@ export function settingsProblems(text: string): string[] {
   const problems = Object.entries(settings).flatMap(([key, value]) => checkSetting(key, value) ?? []);
   if (isObject(settings.permission)) problems.push(...ruleProblems(settings.permission));
   return problems;
-}
-
-// A rule that names no tool or has a mistyped value matches nothing, so a deny would
-// silently stop working.
-function ruleProblems(permission: JsonObject) {
-  const values = RULE_VALUES.join(", ");
-  return Object.entries(permission).flatMap(([tool, rule]) => {
-    const problems = RULE_TOOLS.includes(tool) ? [] : [`permission.${tool} isn't a tool`];
-    if (isObject(rule)) {
-      for (const [pattern, value] of Object.entries(rule))
-        if (!isRuleValue(value))
-          problems.push(`permission.${tool} ${JSON.stringify(pattern)} must be one of ${values}`);
-    } else if (!isRuleValue(rule))
-      problems.push(`permission.${tool} must be one of ${values}, or an object of patterns`);
-    return problems;
-  });
 }
 
 // The problems with the file on disk, as warnings for startup.

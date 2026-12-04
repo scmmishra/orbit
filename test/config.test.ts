@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { settingsProblems } from "../src/config";
 import { commandIsRoutine } from "../src/core/permissions/permissions";
-import { TOOLS } from "../src/core/tools";
 
 const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "clue-config-")));
 
@@ -91,11 +90,6 @@ test.each([
   ["an unknown tool", '{"permission":{"bash":{"git *":"allow"}}}', "permission.bash isn't a tool"],
 ])("%s is a problem", (_name, text, expected) => {
   expect(settingsProblems(text).join(" ")).toContain(expected);
-});
-
-test("rules for every tool, and for all tools, have no problems", () => {
-  const permission = Object.fromEntries(["*", ...TOOLS.map((tool) => tool.name)].map((name) => [name, "ask"]));
-  expect(settingsProblems(JSON.stringify({ permission }))).toEqual([]);
 });
 
 test("a bad CLUE_PERMISSION_MODE fails like a bad --permission-mode", async () => {

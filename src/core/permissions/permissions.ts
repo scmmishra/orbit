@@ -1,6 +1,8 @@
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { isRuleValue, type PermissionMode, type PermissionRules, type RuleValue } from "../settings";
+import { isObject, type JsonObject } from "../fs";
+import { isRuleValue, RULE_VALUES, type PermissionMode, type PermissionRules, type RuleValue } from "../settings";
+import { TOOLS } from "../tools";
 import { parseCommand } from "./shell-command";
 import { fieldOf, type Tool } from "../tools/types";
 
@@ -234,6 +236,25 @@ export function ruleFor(rules: PermissionRules, toolName: string, subject: strin
   apply(rules["*"]);
   apply(rules[toolName]);
   return result;
+}
+
+// What a rule can name: one tool, or "*" for all of them.
+const RULE_TOOLS = new Set(["*", ...TOOLS.map((tool) => tool.name)]);
+
+// What's wrong with a set of rules, such as the `permission` group of a settings file. A rule
+// that names no tool or has a mistyped value matches nothing, so a deny would silently stop working.
+export function ruleProblems(permission: JsonObject) {
+  const values = RULE_VALUES.join(", ");
+  return Object.entries(permission).flatMap(([tool, rule]) => {
+    const problems = RULE_TOOLS.has(tool) ? [] : [`permission.${tool} isn't a tool`];
+    if (isObject(rule)) {
+      for (const [pattern, value] of Object.entries(rule))
+        if (!isRuleValue(value))
+          problems.push(`permission.${tool} ${JSON.stringify(pattern)} must be one of ${values}`);
+    } else if (!isRuleValue(rule))
+      problems.push(`permission.${tool} must be one of ${values}, or an object of patterns`);
+    return problems;
+  });
 }
 
 // A line that can't be parsed, cut at anything that could start a command. Quoted text is
