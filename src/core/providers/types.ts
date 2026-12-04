@@ -12,9 +12,14 @@ export type ThinkingBlock = { type: "thinking"; text: string; native?: unknown }
 export type ImageBlock = { type: "image"; mediaType: string; data: string; native?: unknown };
 // A call of one of clue's tools. Calls in one reply may run in parallel.
 export type ToolCallBlock = { type: "tool_call"; id: string; name: string; input: unknown; native?: unknown };
-// A call of a tool the provider runs itself, such as a web search. Its result is the provider's
-// own, in an opaque block.
-export type ServerCallBlock = { type: "server_call"; id: string; name: string; input: unknown; native?: unknown };
+// The tools a provider may run itself. A provider maps its own tools to these names, and keeps any
+// other in an opaque block.
+// - web_search: searches the web. Its input has a `query`.
+// - web_fetch: reads a web page. Its input has a `url`.
+// - advisor: asks the pair's advisor, a stronger model, for advice. Only a pair has one.
+export type ServerTool = "web_search" | "web_fetch" | "advisor";
+// A call of a tool the provider runs itself. Its result is the provider's own, in an opaque block.
+export type ServerCallBlock = { type: "server_call"; id: string; name: ServerTool; input: unknown; native?: unknown };
 export type ToolResultBlock = {
   type: "tool_result";
   callId: string;
@@ -95,7 +100,8 @@ export type StreamEvent =
   // The text block that streamed ended.
   | { type: "text_end" }
   | { type: "thinking"; delta: string }
-  | { type: "call_start"; id: string; name: string; server: boolean }
+  | { type: "call_start"; id: string; name: string; server: false }
+  | { type: "call_start"; id: string; name: ServerTool; server: true }
   // The call's input as it arrived so far, as JSON text.
   | { type: "call_input"; id: string; json: string }
   // The input is whole. Null when it isn't a JSON object.

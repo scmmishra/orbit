@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import type { AssistantBlock, AssistantMessage, Message, TextBlock, ImageBlock, UserBlock } from "../types";
+import type { AssistantBlock, AssistantMessage, Message, ServerTool, TextBlock, ImageBlock, UserBlock } from "../types";
 
 // clue's messages to and from the Anthropic API's. A block's fields that clue has no name for,
 // such as a thinking signature or citations, ride in `native` and come back as they were. A block
@@ -17,9 +17,11 @@ function withRest<T extends object>(block: T, rest: Fields): T {
 
 const opaque = (block: unknown) => ({ type: "opaque" as const, native: block });
 
-// Dynamic web tools run searches from code the model writes. The searches are the part clue
-// shows, so the code execution itself stays opaque.
-export const isCodeExecution = (name: string | undefined) => name === "code_execution";
+const SERVER_TOOLS: readonly string[] = ["web_search", "web_fetch", "advisor"] satisfies ServerTool[];
+
+// The server tool clue knows by this name, or null. Dynamic web tools run searches from code the
+// model writes. The searches are the part clue shows, so the code execution itself stays opaque.
+export const serverTool = (name: unknown) => (SERVER_TOOLS.includes(name as string) ? (name as ServerTool) : null);
 
 function fromBlock(block: Fields): AssistantBlock | UserBlock {
   switch (block.type) {
@@ -44,9 +46,10 @@ function fromBlock(block: Fields): AssistantBlock | UserBlock {
       return withRest({ type: "tool_call", id: id as string, name: name as string, input }, rest);
     }
     case "server_tool_use": {
-      if (isCodeExecution(block.name as string)) return opaque(block);
-      const { type: _, id, name, input, ...rest } = block;
-      return withRest({ type: "server_call", id: id as string, name: name as string, input }, rest);
+      const name = serverTool(block.name);
+      if (!name) return opaque(block);
+      const { type: _, id, name: __, input, ...rest } = block;
+      return withRest({ type: "server_call", id: id as string, name, input }, rest);
     }
     case "tool_result": {
       const { type: _, tool_use_id, content, is_error, ...rest } = block;

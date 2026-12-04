@@ -4,7 +4,7 @@ import { isObject } from "../../fs";
 import { advisorOf, apiModel, cost, emptyUsage, MAX_OUTPUT_TOKENS, modelLabel, pairEffort } from "../models";
 import type { ModelRequest, Provider, QuickRequest } from "../provider";
 import { ModelError, type Credential, type Reply, type Spend, type Stop, type StreamEvent, type Usage } from "../types";
-import { fromApiBlocks, isCodeExecution, toApi } from "./messages";
+import { fromApiBlocks, serverTool, toApi } from "./messages";
 import { CLAUDE_MODELS } from "./models";
 import { MessageThread, threadErrorCode } from "./thread";
 import { apiTools } from "./tools";
@@ -125,7 +125,8 @@ function strictJson(text: string): Record<string, unknown> | null {
 
 // Turns the API's stream events into clue's, for one reply.
 class StreamReader {
-  private blocks = new Map<number, { type: string; id?: string; name?: string; json: string }>();
+  // The blocks of the reply, by index. `call` is set on a call clue streams.
+  private blocks = new Map<number, { type: string; id?: string; call: boolean; json: string }>();
   // The usage the stream reported so far: message_start's, then each message_delta's fields on top.
   private usage: Anthropic.Beta.Messages.BetaUsage | null = null;
 
@@ -141,16 +142,17 @@ class StreamReader {
       yield { type: "usage", ...spendOf(this.model, this.usage) };
     } else if (event.type === "content_block_start") {
       const block = event.content_block;
+      const server = block.type === "server_tool_use" ? serverTool(block.name) : null;
       const entry = {
         type: block.type,
         id: (block as { id?: string }).id,
-        name: (block as { name?: string }).name,
+        call: block.type === "tool_use" || !!server,
         json: "",
       };
       this.blocks.set(event.index, entry);
       if (block.type === "tool_use") yield { type: "call_start", id: block.id, name: block.name, server: false };
-      else if (block.type === "server_tool_use" && !isCodeExecution(block.name)) {
-        yield { type: "call_start", id: block.id, name: block.name, server: true };
+      else if (block.type === "server_tool_use" && server) {
+        yield { type: "call_start", id: block.id, name: server, server: true };
         // With dynamic web tools the whole input arrives here and no deltas follow.
         const input = (block as { input?: unknown }).input;
         if (isObject(input) && Object.keys(input).length) {
@@ -173,19 +175,14 @@ class StreamReader {
       const delta = event.delta;
       if (delta.type === "text_delta") yield { type: "text", delta: delta.text };
       else if (delta.type === "thinking_delta") yield { type: "thinking", delta: delta.thinking };
-      else if (delta.type === "input_json_delta" && block?.id && !isCodeExecution(block.name)) {
+      else if (delta.type === "input_json_delta" && block?.id && block.call) {
         block.json += delta.partial_json;
         yield { type: "call_input", id: block.id, json: block.json };
       }
     } else if (event.type === "content_block_stop") {
       const block = this.blocks.get(event.index);
       if (block?.type === "text") yield { type: "text_end" };
-      else if (
-        block?.id &&
-        (block.type === "tool_use" || block.type === "server_tool_use") &&
-        !isCodeExecution(block.name)
-      )
-        yield { type: "call_end", id: block.id, input: strictJson(block.json) };
+      else if (block?.id && block.call) yield { type: "call_end", id: block.id, input: strictJson(block.json) };
     }
   }
 }
