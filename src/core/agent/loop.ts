@@ -47,7 +47,7 @@ type EarlyRuns = {
 
 export type ConfirmAnswer = "once" | "always" | "no";
 
-// What the loop tells its host. clue's terminal UI and `clue ask` each implement it.
+// What the loop tells its host. orbit's terminal UI and `orbit ask` each implement it.
 export type AgentEvents = {
   thinking(note: string | null): void;
   text(delta: string): void;
@@ -57,7 +57,7 @@ export type AgentEvents = {
   toolUpdate(id: string, label: string, note?: string, subagent?: SubagentInfo): void;
   toolEnd(record: ToolRecord): void;
   review(id: string, state: "reviewing" | "approved" | "held", detail?: string): void;
-  // `note` says why clue asks when it isn't the usual approval, such as a reviewer's flag.
+  // `note` says why orbit asks when it isn't the usual approval, such as a reviewer's flag.
   confirm(label: string, subject: string, pattern: string, note?: string): Promise<ConfirmAnswer>;
   question(question: Question): Promise<string | null>;
   notice(text: string, tone?: "info" | "warn" | "error"): void;
@@ -142,7 +142,7 @@ export class Agent {
       .join("\n")
       .trim();
     if (stop !== "end_turn" || !text) {
-      // A summary clue can't use is still billed.
+      // A summary orbit can't use is still billed.
       session.append({ t: "spend", usage, cost, model, at: Date.now() });
       if (stop === "end_turn") return { problem: "The summary came back empty." };
       return { problem: `The summary didn't finish (${stop}).` };
@@ -664,7 +664,7 @@ export class Agent {
     if (decision.action === "deny") {
       return finish(
         {
-          content: `clue refused this action because of ${decision.reason}. Tell the user, and don't try to work around it.`,
+          content: `orbit refused this action because of ${decision.reason}. Tell the user, and don't try to work around it.`,
           isError: true,
         },
         label,
@@ -692,7 +692,7 @@ export class Agent {
         if (!this.options.interactive || signal.aborted) {
           return finish(
             {
-              content: `clue held this action: ${verdict.reviewer} reviewed it and ${verdict.reason ?? "did not approve it"}. Tell the user what you wanted to do and why.`,
+              content: `orbit held this action: ${verdict.reviewer} reviewed it and ${verdict.reason ?? "did not approve it"}. Tell the user what you wanted to do and why.`,
               isError: true,
             },
             label,
@@ -712,7 +712,7 @@ export class Agent {
         return finish(
           {
             content:
-              "This action needs the user's approval, and clue is running non-interactively. Report what you wanted to do instead.",
+              "This action needs the user's approval, and orbit is running non-interactively. Report what you wanted to do instead.",
             isError: true,
           },
           label,

@@ -1,6 +1,6 @@
 # The reviewer that checks risky actions in auto mode: the fast model of the
 # session's provider, such as Claude Haiku. It picks "clear" or "caution".
-# A caution doesn't block: clue shows the user the reason and asks them.
+# A caution doesn't block: orbit shows the user the reason and asks them.
 
 instructions: >-
   You are the security reviewer for one pending coding-agent action. Using the

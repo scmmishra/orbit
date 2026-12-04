@@ -39,7 +39,7 @@ test("the authorize URL asks for a code with PKCE, as the Codex CLI does", () =>
     code_challenge_method: "S256",
     id_token_add_organizations: "true",
     codex_cli_simplified_flow: "true",
-    originator: "clue",
+    originator: "orbit",
     state,
   });
   expect(verifier.length).toBeGreaterThanOrEqual(43);
@@ -123,7 +123,7 @@ test("the host refreshes a token about to expire once, and saves the new tokens"
   expect(auth.grants.length).toBe(grants + 1);
 });
 
-test("a host takes tokens another clue already refreshed", async () => {
+test("a host takes tokens another orbit already refreshed", async () => {
   const saved = await expiring();
   const secret = memorySecret(JSON.stringify(saved));
   let clock = Date.now();
@@ -136,18 +136,18 @@ test("a host takes tokens another clue already refreshed", async () => {
   // Ten minutes before the expiry, the tokens in memory are still good.
   clock = saved.expiresAt - 600_000;
   expect((await plan.current())!.access).toBe(saved.access);
-  // Another clue refreshed them and saved the new ones. These run out within the margin.
-  secret.value = JSON.stringify({ ...saved, access: "from-another-clue", expiresAt: saved.expiresAt + 3_600_000 });
+  // Another orbit refreshed them and saved the new ones. These run out within the margin.
+  secret.value = JSON.stringify({ ...saved, access: "from-another-orbit", expiresAt: saved.expiresAt + 3_600_000 });
   clock = saved.expiresAt - 60_000;
   const grants = auth.grants.length;
-  expect((await plan.current())!.access).toBe("from-another-clue");
+  expect((await plan.current())!.access).toBe("from-another-orbit");
   expect(auth.grants.length).toBe(grants);
 });
 
-test("a host that loses a refresh to another clue takes the tokens that clue saved", async () => {
+test("a host that loses a refresh to another orbit takes the tokens that orbit saved", async () => {
   const saved = await expiring();
   const secret = memorySecret(JSON.stringify(saved));
-  // The other clue spends the refresh token while this one's request is on its way.
+  // The other orbit spends the refresh token while this one's request is on its way.
   const racing: typeof signIn = {
     ...signIn,
     async refresh(tokens) {
@@ -164,14 +164,14 @@ test("a host that loses a refresh to another clue takes the tokens that clue sav
 test("a refresh the server refuses asks the user to sign in again", async () => {
   const secret = memorySecret(JSON.stringify({ access: "a", refresh: "spent", expiresAt: 0 }));
   const plan = new PlanTokens("openai", secret, async () => signIn);
-  await expect(plan.current()).rejects.toThrow("Run `clue login openai`");
+  await expect(plan.current()).rejects.toThrow("Run `orbit login openai`");
   expect(await new PlanTokens("openai", memorySecret(null), async () => signIn).current()).toBeNull();
 });
 
 test("a turn on a ChatGPT sign-in sends the refreshed token", async () => {
   const plan = new PlanTokens("openai", memorySecret(JSON.stringify(await expiring())), async () => signIn);
   const core = new Core({
-    home: realpathSync(mkdtempSync(join(tmpdir(), "clue-sign-in-"))),
+    home: realpathSync(mkdtempSync(join(tmpdir(), "orbit-sign-in-"))),
     credential: async () => {
       const tokens = (await plan.current())!;
       return {
@@ -182,7 +182,7 @@ test("a turn on a ChatGPT sign-in sends the refreshed token", async () => {
       };
     },
   });
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-sign-in-project-")));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orbit-sign-in-project-")));
   const agent = new Agent({
     core,
     cwd,

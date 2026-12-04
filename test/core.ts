@@ -12,7 +12,7 @@ export const testCredential = async (): Promise<Credential> => ({
   ...(process.env.ANTHROPIC_BASE_URL && { baseUrl: process.env.ANTHROPIC_BASE_URL }),
 });
 
-// A model request with clue's system prompt and tools, as the loop sends one on Anthropic.
+// A model request with orbit's system prompt and tools, as the loop sends one on Anthropic.
 export const modelRequest = (fields: Pick<ModelRequest, "model" | "effort" | "messages"> & Partial<ModelRequest>) => ({
   system: systemPrompt("anthropic"),
   tools: toolDefinitions("anthropic", { subagent: fields.subagent }),
@@ -20,5 +20,5 @@ export const modelRequest = (fields: Pick<ModelRequest, "model" | "effort" | "me
 });
 
 // The core that in-process tests share. Its home is the throwaway folder from test/setup.ts.
-// Scripts that tests spawn inherit that folder through CLUE_HOME.
-export const testCore = new Core({ home: process.env.CLUE_HOME!, credential: testCredential });
+// Scripts that tests spawn inherit that folder through ORBIT_HOME.
+export const testCore = new Core({ home: process.env.ORBIT_HOME!, credential: testCredential });

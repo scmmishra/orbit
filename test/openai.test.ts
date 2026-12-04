@@ -16,7 +16,7 @@ const servers: ReturnType<typeof startMockOpenAI>[] = [];
 afterAll(() => servers.forEach((server) => server.stop(true)));
 
 const MODEL = "gpt-6.2-sol";
-const folder = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `clue-${name}-`)));
+const folder = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `orbit-${name}-`)));
 
 // A host on OpenAI, with a key against its own mock server, or a ChatGPT sign-in against the
 // mock's backend path.
@@ -33,7 +33,7 @@ function host(kind: "api_key" | "oauth" = "api_key") {
 
 function project() {
   const cwd = folder("openai-project");
-  writeFileSync(join(cwd, "package.json"), '{ "name": "clue" }\n');
+  writeFileSync(join(cwd, "package.json"), '{ "name": "orbit" }\n');
   return cwd;
 }
 
@@ -70,7 +70,7 @@ const kinds = (body: OpenAIBody) => body.input.map((item) => item.type ?? item.r
 
 beforeEach(() => servers.forEach((server) => server.failures.splice(0)));
 
-test("a plain reply runs on OpenAI with clue's prompt and tools, and costs OpenAI's prices", async () => {
+test("a plain reply runs on OpenAI with orbit's prompt and tools, and costs OpenAI's prices", async () => {
   const { core, bodies } = host();
   const run = agent(core, project());
   const turn = await run.runTurn("say hello", signal());
@@ -112,7 +112,7 @@ test("a tool call runs, and its result goes back with the reasoning unchanged", 
   expect(kinds(second)).toEqual(["user", "reasoning", "message", "function_call", "function_call_output"]);
   const output = second.input.at(-1)!;
   expect(output.call_id).toBe(second.input[3].call_id);
-  expect(output.output).toContain('"name": "clue"');
+  expect(output.output).toContain('"name": "orbit"');
   // The mock refuses a reasoning item that changed, so the second request proves it came back whole.
   expect(second.input[1]).toEqual({
     type: "reasoning",
@@ -150,7 +150,7 @@ test("an image goes as an input image", async () => {
   });
 });
 
-test("a web search shows as clue's web_search, and goes back with its reply", async () => {
+test("a web search shows as orbit's web_search, and goes back with its reply", async () => {
   const { core, bodies } = host();
   const run = agent(core, project());
   const turn = await run.runTurn("search the web", signal());
@@ -222,7 +222,7 @@ async function failWith(fault: { status: number; code?: string }, times = 1) {
   return { error: null, tries: server.received.length };
 }
 
-test("each kind of API error becomes clue's ModelError", async () => {
+test("each kind of API error becomes orbit's ModelError", async () => {
   const auth = await failWith({ status: 401 });
   expect(auth.error).toBeInstanceOf(ModelError);
   expect([auth.error?.kind, auth.error?.status, auth.tries]).toEqual(["auth", 401, 1]);
@@ -278,7 +278,7 @@ test("a turn whose tool input stays broken asks again, then fails", async () => 
   expect(bodies().length).toBe(3);
 });
 
-test("a refusal and a cut-off reply map to clue's stops", async () => {
+test("a refusal and a cut-off reply map to orbit's stops", async () => {
   const { core } = host();
   const run = agent(core, project());
   expect((await run.runTurn("decline this", signal())).stop).toBe("refusal");
@@ -295,7 +295,7 @@ test("a ChatGPT sign-in reaches the backend with its account, and costs nothing"
   expect(first.headers).toMatchObject({
     authorization: "Bearer plan-token",
     "chatgpt-account-id": "account-1",
-    originator: "clue",
+    originator: "orbit",
   });
   // The backend routes the prompt cache by session-id, so both requests of the turn share one.
   expect(first.headers["session-id"]).toBe(first.body.prompt_cache_key!);

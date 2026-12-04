@@ -4,7 +4,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 // https://platform.claude.com/docs/en/build-with-claude/message-threads
 //
 // The session stays the source of truth. The thread is a copy the API holds for a few minutes, so
-// a request continues it only when clue is sure the copy matches. Otherwise the request sends the
+// a request continues it only when orbit is sure the copy matches. Otherwise the request sends the
 // whole conversation and creates a new thread. A request the API refuses for a thread reason is
 // sent again the same way.
 
@@ -18,7 +18,7 @@ export const THREADS_BETA = "message-threads-2026-08-12";
 export const THREAD_IDLE_MS = 270_000;
 
 // The fields the API checks on every continue. A change to one needs a new thread. `system` and
-// `tools` are not sent on a continue, so the API can't check them, and clue checks them here.
+// `tools` are not sent on a continue, so the API can't check them, and orbit checks them here.
 // `betas` and `fallbacks` are added separately.
 const FIXED_FIELDS = [
   "model",
@@ -72,7 +72,7 @@ function continuable(message: Message) {
 
 // Thread refusals in a row, without a recorded reply between them, before threads turn off. A
 // refused continue is sent again as a create, and the API refuses a create only when it can't
-// thread the request at all, so two refusals in a row mean something clue doesn't expect.
+// thread the request at all, so two refusals in a row mean something orbit doesn't expect.
 const MAX_REFUSALS = 2;
 
 // The statuses of a refusal that may be about the thread even without a thread error code, for
@@ -113,7 +113,7 @@ export class MessageThread {
   // messages after the last reply, without system and tools, to continue it.
   prepare(request: Request): Request {
     // A reply can be continued once. A request that never reaches `record()`, because it failed
-    // or was stopped, leaves no reply to continue: the API may hold one clue never received.
+    // or was stopped, leaves no reply to continue: the API may hold one orbit never received.
     const held = this.held;
     this.held = null;
     this.sent = null;
@@ -180,7 +180,7 @@ export class MessageThread {
     this.refusals += 1;
     const lostAgain = code === "thread_not_found" && sent.continued && this.lost;
     if (code === "thread_not_found" && sent.continued) this.lost = true;
-    // The API can't thread this conversation, or refuses it in a way clue doesn't know. Creating
+    // The API can't thread this conversation, or refuses it in a way orbit doesn't know. Creating
     // the thread again would only fail again.
     if (code === "thread_unsupported_request" || lostAgain || !REPLAY_CODES.has(code) || this.refusals > MAX_REFUSALS)
       this.off = true;

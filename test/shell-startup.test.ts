@@ -8,7 +8,7 @@ const hostModule = join(import.meta.dir, "../src/core/host.ts");
 const SCRIPT = `
 const { shell } = await import(${JSON.stringify(shellModule)});
 const { Core } = await import(${JSON.stringify(hostModule)});
-const core = new Core({ home: process.env.CLUE_HOME, credential: () => Promise.reject(new Error("no model calls")) });
+const core = new Core({ home: process.env.ORBIT_HOME, credential: () => Promise.reject(new Error("no model calls")) });
 const context = { core, cwd: process.cwd(), signal: new AbortController().signal, undo: { noteShell() {} }, progress() {} };
 const result = await shell.run({ command: process.env.TEST_COMMAND }, context);
 console.log(result.content);
@@ -17,20 +17,20 @@ process.exit(0);
 `;
 
 function setup(shell: string, startup: Record<string, string>) {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-shell-")));
-  const clue = join(home, ".clue");
-  mkdirSync(clue);
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "orbit-shell-")));
+  const orbit = join(home, ".orbit");
+  mkdirSync(orbit);
   for (const [name, text] of Object.entries(startup)) writeFileSync(join(home, name), text);
   const run = async (command: string, env: Record<string, string> = {}) => {
     const proc = Bun.spawn(["bun", "-e", SCRIPT], {
       cwd: home,
-      env: { ...process.env, HOME: home, SHELL: shell, CLUE_HOME: clue, TEST_COMMAND: command, ZDOTDIR: home, ...env },
+      env: { ...process.env, HOME: home, SHELL: shell, ORBIT_HOME: orbit, TEST_COMMAND: command, ZDOTDIR: home, ...env },
       stdout: "pipe",
       stderr: "pipe",
     });
     return (await new Response(proc.stdout).text()) + (await new Response(proc.stderr).text());
   };
-  return { home, clue, run };
+  return { home, orbit, run };
 }
 
 // Linux CI machines don't have zsh.
@@ -84,12 +84,12 @@ test.each(shells)(
 zshTest(
   "completion functions stay out of the snapshot",
   async () => {
-    const { clue, run } = setup("/bin/zsh", { ".zshrc": "_private() { echo hidden; }\nvisible() { echo shown; }\n" });
+    const { orbit, run } = setup("/bin/zsh", { ".zshrc": "_private() { echo hidden; }\nvisible() { echo shown; }\n" });
     await run("true");
-    const snapshot = readFileSync(join(clue, "shell-snapshot.sh"), "utf8");
+    const snapshot = readFileSync(join(orbit, "shell-snapshot.sh"), "utf8");
     expect(snapshot).toContain("visible");
     expect(snapshot).not.toContain("_private");
-    expect(statSync(join(clue, "shell-snapshot.sh")).mode & 0o777).toBe(0o600);
+    expect(statSync(join(orbit, "shell-snapshot.sh")).mode & 0o777).toBe(0o600);
   },
   20_000,
 );
@@ -127,32 +127,32 @@ zshTest(
 zshTest(
   "a missing snapshot captures again",
   async () => {
-    const { clue, run } = setup("/bin/zsh", { ".zshrc": "alias hello='echo back'\n" });
+    const { orbit, run } = setup("/bin/zsh", { ".zshrc": "alias hello='echo back'\n" });
     await run("hello");
-    rmSnapshot(clue);
+    rmSnapshot(orbit);
     expect(await run("hello")).toContain("back");
-    expect(existsSync(join(clue, "shell-snapshot.sh"))).toBe(true);
+    expect(existsSync(join(orbit, "shell-snapshot.sh"))).toBe(true);
   },
   20_000,
 );
 
-const rmSnapshot = (clue: string) => Bun.spawnSync(["rm", join(clue, "shell-snapshot.sh")]);
+const rmSnapshot = (orbit: string) => Bun.spawnSync(["rm", join(orbit, "shell-snapshot.sh")]);
 
 test("a shell with no support runs commands as before", async () => {
-  const { clue, run } = setup("/bin/sh", {});
+  const { orbit, run } = setup("/bin/sh", {});
   expect(await run("echo plain")).toContain("plain");
-  expect(existsSync(join(clue, "shell-snapshot.sh"))).toBe(false);
+  expect(existsSync(join(orbit, "shell-snapshot.sh"))).toBe(false);
 }, 20_000);
 
 test.each(shells)(
   "%s commands get the environment of this launch, not the one that filled the cache",
   async (shell, file) => {
     const { run } = setup(shell, { [file]: "export FROM_RC=yes\n" });
-    await run("true", { CLUE_TEST_PROFILE: "prod" });
-    expect(await run('echo "profile=[$CLUE_TEST_PROFILE] rc=[$FROM_RC]"', { CLUE_TEST_PROFILE: "dev" })).toContain(
+    await run("true", { ORBIT_TEST_PROFILE: "prod" });
+    expect(await run('echo "profile=[$ORBIT_TEST_PROFILE] rc=[$FROM_RC]"', { ORBIT_TEST_PROFILE: "dev" })).toContain(
       "profile=[dev] rc=[yes]",
     );
-    expect(await run('echo "profile=[$CLUE_TEST_PROFILE]"')).toContain("profile=[]");
+    expect(await run('echo "profile=[$ORBIT_TEST_PROFILE]"')).toContain("profile=[]");
   },
   30_000,
 );
@@ -182,16 +182,16 @@ test.each(shells)(
 );
 
 test("the capture doesn't depend on the launch's variables", async () => {
-  const { clue, run } = setup("/bin/bash", { ".bash_profile": "export FROM_RC=yes\n" });
-  await run("true", { CLUE_TEST_SECRET: "from-the-launch" });
-  expect(readFileSync(join(clue, "shell-env.json"), "utf8")).not.toContain("from-the-launch");
+  const { orbit, run } = setup("/bin/bash", { ".bash_profile": "export FROM_RC=yes\n" });
+  await run("true", { ORBIT_TEST_SECRET: "from-the-launch" });
+  expect(readFileSync(join(orbit, "shell-env.json"), "utf8")).not.toContain("from-the-launch");
 }, 20_000);
 
 test("stopping all processes also kills a command that ignores SIGTERM", async () => {
   const script = `
 const { shell } = await import(${JSON.stringify(shellModule)});
 const { Core } = await import(${JSON.stringify(hostModule)});
-const core = new Core({ home: process.env.CLUE_HOME, credential: () => Promise.reject(new Error("no model calls")) });
+const core = new Core({ home: process.env.ORBIT_HOME, credential: () => Promise.reject(new Error("no model calls")) });
 const context = { core, cwd: process.cwd(), signal: new AbortController().signal, undo: { noteShell() {} }, progress() {} };
 const { content } = await shell.run({ command: "trap '' TERM; echo pid=$$; sleep 25.5", wait_ms: 500 }, context);
 const pid = Number(content.match(/pid=(\\d+)/)[1]);
@@ -205,8 +205,8 @@ console.log(alive ? "still alive" : "gone");
 process.exit(0);
 `;
   const proc = Bun.spawn(["bun", "-e", script], {
-    cwd: realpathSync(mkdtempSync(join(tmpdir(), "clue-stop-"))),
-    env: { ...process.env, SHELL: "/bin/sh", CLUE_HOME: mkdtempSync(join(tmpdir(), "clue-stop-home-")) },
+    cwd: realpathSync(mkdtempSync(join(tmpdir(), "orbit-stop-"))),
+    env: { ...process.env, SHELL: "/bin/sh", ORBIT_HOME: mkdtempSync(join(tmpdir(), "orbit-stop-home-")) },
     stdout: "pipe",
     stderr: "inherit",
   });

@@ -10,7 +10,7 @@ export type Skill = { name: string; description: string; dir: string };
 // The project's folders and the host's, then the folders other agents share. The user owns
 // ~/.claude and ~/.agents, so they stay in the real home folder whatever the host's home is.
 const skillDirs = (core: Core, cwd: string) => [
-  join(cwd, ".clue", "skills"),
+  join(cwd, ".orbit", "skills"),
   core.paths.skills,
   join(cwd, ".claude", "skills"),
   join(homedir(), ".claude", "skills"),

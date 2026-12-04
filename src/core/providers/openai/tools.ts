@@ -1,10 +1,10 @@
 import { isObject } from "../../fs";
 import type { ToolDefinition } from "../types";
 
-// clue's tools as the Responses API takes them, then its own web search, which clue knows as web_search.
+// orbit's tools as the Responses API takes them, then its own web search, which orbit knows as web_search.
 
 // Whether the API's strict mode can take a schema: every object lists all its properties as
-// required and allows no others. An optional property, as many of clue's tools have, rules it out.
+// required and allows no others. An optional property, as many of orbit's tools have, rules it out.
 export function fitsStrict(schema: unknown): boolean {
   if (!isObject(schema)) return true;
   if (Array.isArray(schema.anyOf) && !schema.anyOf.every(fitsStrict)) return false;

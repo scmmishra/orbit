@@ -1,9 +1,9 @@
-// Every test runs against a throwaway clue home, never the user's ~/.clue.
+// Every test runs against a throwaway orbit home, never the user's ~/.orbit.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-process.env.CLUE_HOME = mkdtempSync(join(tmpdir(), "clue-home-"));
+process.env.ORBIT_HOME = mkdtempSync(join(tmpdir(), "orbit-home-"));
 
 // Tests reach only the mock API, with a test key. A key or an address from the shell stays out.
 for (const name of [
@@ -14,7 +14,7 @@ for (const name of [
   "OPENAI_BASE_URL",
   "GEMINI_API_KEY",
   "GOOGLE_GEMINI_BASE_URL",
-  "CLUE_GOOGLE_CLIENT_ID",
-  "CLUE_GOOGLE_CLIENT_SECRET",
+  "ORBIT_GOOGLE_CLIENT_ID",
+  "ORBIT_GOOGLE_CLIENT_SECRET",
 ])
   delete process.env[name];

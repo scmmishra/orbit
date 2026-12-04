@@ -1,4 +1,4 @@
-// Rebuilds dist/clue when the source changes, so a shell alias or link to it stays current.
+// Rebuilds dist/orbit when the source changes, so a shell alias or link to it stays current.
 //   bun run build:watch
 // A running session keeps its old build. A new session starts the latest one.
 
@@ -30,7 +30,7 @@ async function build() {
   console.log(
     failed
       ? `${time} build failed, keeping the last good build`
-      : `${time} built dist/clue in ${((Date.now() - start) / 1000).toFixed(1)}s`,
+      : `${time} built dist/orbit in ${((Date.now() - start) / 1000).toFixed(1)}s`,
   );
   building = false;
   if (again) {

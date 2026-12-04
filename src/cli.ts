@@ -1,8 +1,8 @@
-// Runs a clue command: reads settings, builds the core, and starts the command or the app.
+// Runs a orbit command: reads settings, builds the core, and starts the command or the app.
 
 import { existsSync } from "node:fs";
 import { credential, HOSTS } from "./auth";
-import { CLUE_HOME, loadSettings, settingsWarnings, type ClueSettings } from "./config";
+import { ORBIT_HOME, loadSettings, settingsWarnings, type OrbitSettings } from "./config";
 import {
   Core,
   EFFORTS,
@@ -27,15 +27,15 @@ import {
 import type { Parsed } from "./main";
 
 function fail(message: string): never {
-  process.stderr.write(`clue: ${message}\n`);
+  process.stderr.write(`orbit: ${message}\n`);
   process.exit(2);
 }
 
-function settingsFrom(flags: Parsed["flags"]): ClueSettings {
-  const overrides: Partial<ClueSettings> = {};
-  const envMode = process.env.CLUE_PERMISSION_MODE;
+function settingsFrom(flags: Parsed["flags"]): OrbitSettings {
+  const overrides: Partial<OrbitSettings> = {};
+  const envMode = process.env.ORBIT_PERMISSION_MODE;
   if (envMode && !PERMISSION_MODES.includes(envMode as PermissionMode))
-    fail(`CLUE_PERMISSION_MODE must be one of ${PERMISSION_MODES.join(", ")}`);
+    fail(`ORBIT_PERMISSION_MODE must be one of ${PERMISSION_MODES.join(", ")}`);
   if (typeof flags.model === "string") overrides.model = flags.model;
   if (typeof flags.effort === "string") {
     if (!EFFORTS.includes(flags.effort as Effort)) fail(`--effort must be one of ${EFFORTS.join(", ")}`);
@@ -53,7 +53,7 @@ function settingsFrom(flags: Parsed["flags"]): ClueSettings {
 // Loads a session by id or name, for a person at the prompt.
 function sessionByReference(core: Core, reference: string): Session {
   const matches = resolveSession(core, reference, realFolder(process.cwd()));
-  if (matches.length === 0) fail(`no session named ${reference} or with that id. Run clue -r to pick one.`);
+  if (matches.length === 0) fail(`no session named ${reference} or with that id. Run orbit -r to pick one.`);
   if (matches.length > 1)
     fail(
       `several sessions are named ${reference}. Resume one by id:\n${matches.map((meta) => `  ${meta.id}  ${meta.cwd}`).join("\n")}`,
@@ -76,7 +76,7 @@ async function readStdin() {
 
 // Runs every command but --version and help, which main.ts answers without loading this.
 export async function run({ command, positional, flags }: Parsed) {
-  const core = new Core({ home: CLUE_HOME, credential });
+  const core = new Core({ home: ORBIT_HOME, credential });
 
   if (command === "config") {
     const { runConfig } = await import("./commands/config");
@@ -105,7 +105,7 @@ export async function run({ command, positional, flags }: Parsed) {
   if (command === "login" || command === "logout") {
     const provider = positional[0] ?? "anthropic";
     const providers = new Intl.ListFormat("en", { type: "disjunction" }).format(Object.keys(HOSTS));
-    if (!Object.hasOwn(HOSTS, provider)) fail(`clue ${command} takes ${providers}.`);
+    if (!Object.hasOwn(HOSTS, provider)) fail(`orbit ${command} takes ${providers}.`);
     const { login, logout } = await import("./commands/login");
     return command === "login" ? login(provider as ProviderId) : logout(provider as ProviderId);
   }
@@ -120,7 +120,7 @@ export async function run({ command, positional, flags }: Parsed) {
   }
 
   if (flags.name !== undefined) {
-    if (command === "ask") fail("--name doesn't work with clue ask.");
+    if (command === "ask") fail("--name doesn't work with orbit ask.");
     if (flags.name === true) fail("--name needs a name.");
     if (flags.continue || flags.pick || flags.resume)
       fail("--name only works for a new session. Use /rename after resuming.");
@@ -135,17 +135,17 @@ export async function run({ command, positional, flags }: Parsed) {
   const warnings = settingsWarnings();
 
   if (command === "ask") {
-    for (const warning of warnings) process.stderr.write(`clue: ${warning}\n`);
+    for (const warning of warnings) process.stderr.write(`orbit: ${warning}\n`);
     const prompt = [positional.join(" "), await readStdin()].filter(Boolean).join("\n\n");
-    if (!prompt) fail("clue ask needs a prompt, as arguments or on stdin.");
-    if (flags.resume !== undefined) fail("clue ask starts a new session. Use clue -r <id> to continue one.");
+    if (!prompt) fail("orbit ask needs a prompt, as arguments or on stdin.");
+    if (flags.resume !== undefined) fail("orbit ask starts a new session. Use orbit -r <id> to continue one.");
     const session = Session.create(core, process.cwd(), providerOf(settings.model));
     const { runAsk } = await import("./commands/ask");
     return runAsk(core, prompt, settings, session, flags.json === true);
   }
 
   if (!process.stdin.isTTY || !process.stdout.isTTY)
-    fail("the interactive shell needs a terminal. Use `clue ask` in scripts.");
+    fail("the interactive shell needs a terminal. Use `orbit ask` in scripts.");
 
   let session: Session | null = null;
   let resumed = false;
@@ -156,12 +156,12 @@ export async function run({ command, positional, flags }: Parsed) {
     const file = latestSessionFile(core, process.cwd());
     session = file ? Session.load(core, file) : null;
     resumed = session !== null && !session.isEmpty;
-    if (!session) process.stderr.write("clue: no earlier session in this folder. Starting a new one.\n");
+    if (!session) process.stderr.write("orbit: no earlier session in this folder. Starting a new one.\n");
   }
 
   const { App } = await import("./app");
   if (flags.pick && !session) {
-    // clue -r with no id: pick first, then start.
+    // orbit -r with no id: pick first, then start.
     const [{ Screen, Keyboard }, { pickSession }] = await Promise.all([import("./ui/screen"), import("./ui/picker")]);
     const screen = new Screen();
     const keyboard = new Keyboard();
@@ -194,7 +194,7 @@ export async function run({ command, positional, flags }: Parsed) {
     prompt: existing ? undefined : prompt,
     droppedPrompt: Boolean(existing && prompt),
     warnings,
-    benchReady: process.env.CLUE_BENCH_READY === "1",
+    benchReady: process.env.ORBIT_BENCH_READY === "1",
   });
   await app.start();
 }

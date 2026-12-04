@@ -104,7 +104,7 @@ test("around an advisor call, context size comes from the last message entry", (
 });
 
 test("the report's cost is the session's total", () => {
-  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-usage-"))), "anthropic");
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "orbit-usage-"))), "anthropic");
   session.turns.push(turn({ cost: 0.25 }), turn({ cost: null }));
   session.rewound.push(turn({ cost: 0.5 }));
   session.compactions.push({ cost: 0.5, usage: turn().usage, model: "claude-opus-5-5", at: 0 } as never);

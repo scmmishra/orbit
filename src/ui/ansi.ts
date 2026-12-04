@@ -1,4 +1,4 @@
-// Terminal styling on Bun's native ANSI functions. Greys, one blue for clue's own glyphs,
+// Terminal styling on Bun's native ANSI functions. Greys, one blue for orbit's own glyphs,
 // plus red, green and orange for errors, diffs and warnings. NO_COLOR turns every style
 // into plain text.
 

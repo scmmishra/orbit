@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { CLUE_HOME, paths } from "../config";
+import { ORBIT_HOME, paths } from "../config";
 import { ensureDir, type ImageBlock } from "../core";
 import { columns, rows, style, width } from "./ansi";
 import { FilePicker, MAX_ROWS, mentionText, type RecentPaths } from "./file-mention";
@@ -68,7 +68,7 @@ export class Editor {
     if (!entry.trim() || this.history.at(-1) === entry) return;
     this.history.push(entry);
     try {
-      ensureDir(CLUE_HOME);
+      ensureDir(ORBIT_HOME);
       appendFileSync(paths.history, `${JSON.stringify(entry)}\n`);
     } catch {}
   }

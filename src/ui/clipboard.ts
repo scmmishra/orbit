@@ -33,16 +33,16 @@ export function copyMethod(
   return env.TERM === "dumb" ? null : "terminal";
 }
 
-// OSC 52 with the text in base64, for the system clipboard. It ends with ESC \ like clue's
+// OSC 52 with the text in base64, for the system clipboard. It ends with ESC \ like orbit's
 // other codes, since a BEL could ring.
 export const osc52 = (text: string) => `\x1b]52;c;${Buffer.from(text).toString("base64")}\x1b\\`;
 
 // Puts text on the clipboard. False when pbcopy failed. A terminal never says whether it
 // took an OSC 52 code, so that counts as done. pbcopy reads its input in the locale's
 // encoding, so LANG is set for anything outside ASCII.
-// Tests set CLUE_TEST_CLIPBOARD_OUT to a file, which gets the text in its place.
+// Tests set ORBIT_TEST_CLIPBOARD_OUT to a file, which gets the text in its place.
 export async function writeClipboard(text: string, method: CopyMethod = "pbcopy"): Promise<boolean> {
-  const fake = process.env.CLUE_TEST_CLIPBOARD_OUT;
+  const fake = process.env.ORBIT_TEST_CLIPBOARD_OUT;
   if (fake !== undefined) {
     await Bun.write(fake, text);
     return true;
@@ -68,7 +68,7 @@ export async function writeClipboard(text: string, method: CopyMethod = "pbcopy"
 // Tests point this at an image file, or at a missing one for an empty clipboard,
 // so the test machine's clipboard stays out of it.
 function readClipboard() {
-  const fake = process.env.CLUE_TEST_CLIPBOARD_IMAGE;
+  const fake = process.env.ORBIT_TEST_CLIPBOARD_IMAGE;
   if (fake !== undefined) return existsSync(fake) ? new Bun.Image(fake) : null;
   return Bun.Image.fromClipboard();
 }

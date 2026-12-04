@@ -43,7 +43,7 @@ import { describeError } from "./errors";
 import { MissingCredentials, setUp } from "./auth";
 import { mcpCommand } from "./commands/mcp";
 import { lastReply } from "./copy";
-import type { ClueSettings } from "./config";
+import type { OrbitSettings } from "./config";
 import { duration, homePath, style, tokens } from "./ui/ansi";
 import { Editor, type Command } from "./ui/editor";
 import { listPaths, recentPaths } from "./ui/file-mention";
@@ -73,7 +73,7 @@ const COMMANDS: Command[] = [
   { name: "compact", description: "replace the conversation with a summary" },
   { name: "undo", description: "restore the files changed in the last turn" },
   { name: "usage", description: "context, tokens and cost of this session" },
-  { name: "exit", description: "quit clue" },
+  { name: "exit", description: "quit orbit" },
 ];
 
 const DOUBLE_PRESS_MS = 1500;
@@ -85,7 +85,7 @@ export function renameProblem(core: Core, cwd: string, name: string, self: strin
   const format = nameFormatProblem(name);
   if (format) return format;
   if (!nameTaken(core, cwd, name, self)) return null;
-  return `A session named ${name} already exists here. Resume it with clue -r ${name}.`;
+  return `A session named ${name} already exists here. Resume it with orbit -r ${name}.`;
 }
 
 // Who owns the keyboard and the live area. Each mode has one key handler and one renderer,
@@ -97,7 +97,7 @@ const blank = (): LiveFrame => ({ lines: [] });
 
 export type AppOptions = {
   core: Core;
-  settings: ClueSettings;
+  settings: OrbitSettings;
   session: Session;
   resumed: boolean;
   // Sent as the first message once the prompt is ready.
@@ -146,7 +146,7 @@ export class App {
   private warming: AbortController | null = null;
   // A resumed session warms the cache on the first key, so reading a session costs nothing.
   private warmOnKey = false;
-  private settings: ClueSettings;
+  private settings: OrbitSettings;
   private branch: string | null = null;
   // The message waiting for the turn to end. Only one can wait.
   private queued: Steer | null = null;
@@ -258,7 +258,7 @@ export class App {
     this.warmOnKey = this.options.resumed;
 
     process.on("SIGTERM", () => this.exit(0));
-    // The terminal is gone, so exit can't draw. Commands ignore SIGHUP, so clue must stop them.
+    // The terminal is gone, so exit can't draw. Commands ignore SIGHUP, so orbit must stop them.
     process.on("SIGHUP", () => void this.core.processes.stopAll().finally(() => process.exit(129)));
     process.stdout.on("resize", () => this.screen.refresh());
 
@@ -361,7 +361,7 @@ export class App {
     this.enter("idle");
   }
 
-  // A paste with no text can mean the clipboard holds an image, so clue looks for one.
+  // A paste with no text can mean the clipboard holds an image, so orbit looks for one.
   private async paste(text: string) {
     return text.trim() ? this.insertPaste(text) : this.pasteClipboard(text);
   }
@@ -834,7 +834,7 @@ export class App {
     this.screen.suspend();
     const pager = new Pager(
       () => detailLines(this.session),
-      `clue  session ${this.session.name ?? this.session.id}`,
+      `orbit  session ${this.session.name ?? this.session.id}`,
       () => {
         this.pager = null;
         clearInterval(timer);
@@ -858,7 +858,7 @@ export class App {
           ),
           "",
           `  ${style.muted("enter send · shift+enter, alt+enter or \\ newline · ↑↓ history · @ file · tab complete · shift+tab permission mode")}`,
-          `  ${style.muted("while clue works: enter steer the turn · tab queue for after it · ↑ edit")}`,
+          `  ${style.muted("while orbit works: enter steer the turn · tab queue for after it · ↑ edit")}`,
           `  ${style.muted("esc interrupt · esc esc rewind · ctrl+c interrupt · ctrl+o detail · ctrl+d exit")}`,
           "",
         ]);
@@ -977,7 +977,7 @@ export class App {
     void this.mcp?.closeAll();
     if (!quiet && !this.session.isEmpty)
       process.stdout.write(
-        `${style.faint(`  Resume this session with: clue -r ${this.session.name ?? this.session.id}`)}\n`,
+        `${style.faint(`  Resume this session with: orbit -r ${this.session.name ?? this.session.id}`)}\n`,
       );
     process.exit(code);
   }

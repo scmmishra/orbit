@@ -14,28 +14,28 @@ import {
   type Settings,
 } from "./core";
 
-export const CLUE_HOME = process.env.CLUE_HOME ?? join(homedir(), ".clue");
+export const ORBIT_HOME = process.env.ORBIT_HOME ?? join(homedir(), ".orbit");
 
-// clue's home is also the core's home. These are the terminal app's own files in it. The core
+// orbit's home is also the core's home. These are the terminal app's own files in it. The core
 // works out the paths of its own files.
 export const paths = {
-  settings: join(CLUE_HOME, "settings.json"),
-  history: join(CLUE_HOME, "history"),
-  credentials: join(CLUE_HOME, "credentials"),
+  settings: join(ORBIT_HOME, "settings.json"),
+  history: join(ORBIT_HOME, "history"),
+  credentials: join(ORBIT_HOME, "credentials"),
 };
 
 // settings.json: the core's settings, and the terminal's bell.
-export type ClueSettings = Settings & { bell: boolean };
+export type OrbitSettings = Settings & { bell: boolean };
 
-const DEFAULTS: ClueSettings = { ...DEFAULT_SETTINGS, bell: true };
+const DEFAULTS: OrbitSettings = { ...DEFAULT_SETTINGS, bell: true };
 
-// settings.json, then CLUE_* environment variables, then command-line flags.
-export function loadSettings(flags: Partial<ClueSettings> = {}): ClueSettings {
-  const file = readJson<Partial<ClueSettings>>(paths.settings, {});
-  const env: Partial<ClueSettings> = {};
-  if (process.env.CLUE_MODEL) env.model = process.env.CLUE_MODEL;
-  if (process.env.CLUE_EFFORT) env.effort = process.env.CLUE_EFFORT as Effort;
-  if (process.env.CLUE_PERMISSION_MODE) env.permission_mode = process.env.CLUE_PERMISSION_MODE as PermissionMode;
+// settings.json, then ORBIT_* environment variables, then command-line flags.
+export function loadSettings(flags: Partial<OrbitSettings> = {}): OrbitSettings {
+  const file = readJson<Partial<OrbitSettings>>(paths.settings, {});
+  const env: Partial<OrbitSettings> = {};
+  if (process.env.ORBIT_MODEL) env.model = process.env.ORBIT_MODEL;
+  if (process.env.ORBIT_EFFORT) env.effort = process.env.ORBIT_EFFORT as Effort;
+  if (process.env.ORBIT_PERMISSION_MODE) env.permission_mode = process.env.ORBIT_PERMISSION_MODE as PermissionMode;
   const merged = { ...DEFAULTS, ...file, ...env, ...stripUndefined(flags) };
   if (!EFFORTS.includes(merged.effort)) merged.effort = DEFAULTS.effort;
   if (!PERMISSION_MODES.includes(merged.permission_mode)) merged.permission_mode = DEFAULTS.permission_mode;
@@ -45,9 +45,9 @@ export function loadSettings(flags: Partial<ClueSettings> = {}): ClueSettings {
 const stripUndefined = <T extends object>(value: T) =>
   Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as Partial<T>;
 
-export async function saveSetting<K extends keyof ClueSettings>(key: K, value: ClueSettings[K]) {
-  ensureDir(CLUE_HOME);
-  const file = readJson<Partial<ClueSettings>>(paths.settings, {});
+export async function saveSetting<K extends keyof OrbitSettings>(key: K, value: OrbitSettings[K]) {
+  ensureDir(ORBIT_HOME);
+  const file = readJson<Partial<OrbitSettings>>(paths.settings, {});
   file[key] = value;
   await Bun.write(paths.settings, `${JSON.stringify(file, null, 2)}\n`);
 }
@@ -84,7 +84,7 @@ export function settingsProblems(text: string): string[] {
   try {
     settings = JSON.parse(text);
   } catch {
-    return ["settings.json isn't valid JSON, so clue is using its defaults and your permission rules are off"];
+    return ["settings.json isn't valid JSON, so orbit is using its defaults and your permission rules are off"];
   }
   if (!isObject(settings)) return ["settings.json must be a JSON object"];
   const problems = Object.entries(settings).flatMap(([key, value]) => checkSetting(key, value) ?? []);
@@ -96,6 +96,6 @@ export function settingsProblems(text: string): string[] {
 export function settingsWarnings() {
   if (!existsSync(paths.settings)) return [];
   return settingsProblems(readFileSync(paths.settings, "utf8")).map(
-    (problem) => `${problem}. Fix it with clue config edit.`,
+    (problem) => `${problem}. Fix it with orbit config edit.`,
   );
 }

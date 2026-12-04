@@ -1,25 +1,25 @@
 #!/usr/bin/env bun
-// clue's entry point. It does as little as possible before the first paint:
+// orbit's entry point. It does as little as possible before the first paint:
 // parse flags, and answer --version and help without loading anything else.
 // Every other command loads cli.ts, which reads settings and hands off.
 
 import { VERSION } from "./version";
 
-const HELP = `clue ${VERSION}: a coding agent for the terminal
+const HELP = `orbit ${VERSION}: a coding agent for the terminal
 
 Usage
-  clue [prompt]              start a session in this folder
-  clue -c                    continue the latest session in this folder
-  clue -r [id|name]          pick a session from this folder, or resume any one by id or name
-  clue ask [prompt]          one request; prompt from arguments or stdin
-  clue login | logout        save or remove Claude credentials
-  clue login openai          sign in with a ChatGPT plan; logout openai removes it
-  clue login google          sign in with a Google AI plan; needs CLUE_GOOGLE_CLIENT_ID
-  clue mcp <command>         manage MCP servers (list, add, remove, login, ...)
-  clue config <command>      show or change settings (show, path, edit, set, unset)
-  clue upgrade               install the latest release
-  clue doctor                check credentials, settings, MCP servers and the terminal
-  clue usage                 cost and cache use across sessions; --here for this folder, --since 30d
+  orbit [prompt]             start a session in this folder
+  orbit -c                   continue the latest session in this folder
+  orbit -r [id|name]         pick a session from this folder, or resume any one by id or name
+  orbit ask [prompt]         one request; prompt from arguments or stdin
+  orbit login | logout       save or remove Claude credentials
+  orbit login openai         sign in with a ChatGPT plan; logout openai removes it
+  orbit login google         sign in with a Google AI plan; needs ORBIT_GOOGLE_CLIENT_ID
+  orbit mcp <command>        manage MCP servers (list, add, remove, login, ...)
+  orbit config <command>     show or change settings (show, path, edit, set, unset)
+  orbit upgrade              install the latest release
+  orbit doctor               check credentials, settings, MCP servers and the terminal
+  orbit usage                cost and cache use across sessions; --here for this folder, --since 30d
 
 Options
   --model <id>               model for this run, such as sonnet, gpt-6.2-sol or gemini-4-neon
@@ -39,7 +39,7 @@ function parse(argv: string[]): Parsed {
   const takesValue = new Set(["model", "effort", "permission-mode", "resume", "name", "since"]);
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
-    // `clue mcp` and `clue config` have their own arguments, such as `--project` and `--`. They reach them untouched.
+    // `orbit mcp` and `orbit config` have their own arguments, such as `--project` and `--`. They reach them untouched.
     if ((arg === "mcp" || arg === "config") && positional.length === 0) {
       positional.push(...argv.slice(index));
       break;
@@ -86,6 +86,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  process.stderr.write(`clue: ${(error as Error)?.stack ?? error}\n`);
+  process.stderr.write(`orbit: ${(error as Error)?.stack ?? error}\n`);
   process.exit(1);
 });

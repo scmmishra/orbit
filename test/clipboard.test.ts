@@ -11,14 +11,14 @@ const PNG = Buffer.from(
 );
 
 const onClipboard = async (width: number, height: number, format: "png" | "jpeg") => {
-  const file = join(mkdtempSync(join(tmpdir(), "clue-clipboard-test-")), `clip.${format}`);
+  const file = join(mkdtempSync(join(tmpdir(), "orbit-clipboard-test-")), `clip.${format}`);
   const image = new Bun.Image(PNG).resize(width, height, { fit: "fill" });
   writeFileSync(file, await (format === "png" ? image.png() : image.jpeg()).bytes());
-  process.env.CLUE_TEST_CLIPBOARD_IMAGE = file;
+  process.env.ORBIT_TEST_CLIPBOARD_IMAGE = file;
 };
 
 afterEach(() => {
-  delete process.env.CLUE_TEST_CLIPBOARD_IMAGE;
+  delete process.env.ORBIT_TEST_CLIPBOARD_IMAGE;
 });
 
 test("a small clipboard image is sent as PNG at full size", async () => {
@@ -38,6 +38,6 @@ test("a large clipboard image is shrunk to webp", async () => {
 });
 
 test("an empty clipboard gives no image", async () => {
-  process.env.CLUE_TEST_CLIPBOARD_IMAGE = join(tmpdir(), "clue-no-such-clipboard.png");
+  process.env.ORBIT_TEST_CLIPBOARD_IMAGE = join(tmpdir(), "orbit-no-such-clipboard.png");
   expect(await clipboardImage()).toBeNull();
 });

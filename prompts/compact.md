@@ -1,4 +1,4 @@
-Stop here and write a summary of the conversation so far. clue replaces the conversation with it, so the work can go on in a fresh context. Don't call any tools, and don't carry on with the task. Reply with only the summary.
+Stop here and write a summary of the conversation so far. orbit replaces the conversation with it, so the work can go on in a fresh context. Don't call any tools, and don't carry on with the task. Reply with only the summary.
 
 Apart from the files on disk, the summary may be all that's left of the conversation. Write it for yourself, picking the work up again with nothing else to go on. Keep it as short as it can be without losing anything below. Use short bullets, one line each.
 
@@ -15,7 +15,7 @@ Judge each item by whether the work still needs it, not by how recent it is.
 
 Leave out what the work no longer needs, however recent: file contents that can be read again, command output already acted on, searches that found nothing, and back-and-forth that ended in a decision. Say where to find something instead of copying it.
 
-Leave out what clue sends again on its own: the system prompt, project instruction files such as AGENTS.md, the <context> block and the list of skills.
+Leave out what orbit sends again on its own: the system prompt, project instruction files such as AGENTS.md, the <context> block and the list of skills.
 
 The latest messages stay after the summary, word for word. Cover them briefly anyway, so the summary makes sense on its own.
 

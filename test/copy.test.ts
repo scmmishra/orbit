@@ -12,7 +12,7 @@ test("the last reply is the assistant text since the last prompt", () => {
   const messages: Message[] = [
     { role: "user", content: "first prompt" },
     { role: "assistant", content: [text("an old answer")] },
-    { role: "user", content: [text("<context>clue's own</context>"), text("second prompt")] },
+    { role: "user", content: [text("<context>orbit's own</context>"), text("second prompt")] },
     {
       role: "assistant",
       content: [text("Let me look."), { type: "tool_call", id: "t1", name: "read_file", input: { path: "a" } }],
@@ -41,12 +41,12 @@ test("an OSC 52 copy carries the text as base64 and ends without a bell", () => 
 });
 
 test("the clipboard writer can be pointed at a file", async () => {
-  const file = join(mkdtempSync(join(tmpdir(), "clue-copy-")), "clip.txt");
-  process.env.CLUE_TEST_CLIPBOARD_OUT = file;
+  const file = join(mkdtempSync(join(tmpdir(), "orbit-copy-")), "clip.txt");
+  process.env.ORBIT_TEST_CLIPBOARD_OUT = file;
   try {
     expect(await writeClipboard("héllo")).toBe(true);
     expect(readFileSync(file, "utf8")).toBe("héllo");
   } finally {
-    delete process.env.CLUE_TEST_CLIPBOARD_OUT;
+    delete process.env.ORBIT_TEST_CLIPBOARD_OUT;
   }
 });

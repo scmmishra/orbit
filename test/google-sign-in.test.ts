@@ -20,8 +20,8 @@ afterAll(() => {
 });
 afterEach(() => {
   auth.options.withoutPlan = false;
-  delete process.env.CLUE_GOOGLE_CLIENT_ID;
-  delete process.env.CLUE_GOOGLE_CLIENT_SECRET;
+  delete process.env.ORBIT_GOOGLE_CLIENT_ID;
+  delete process.env.ORBIT_GOOGLE_CLIENT_SECRET;
 });
 
 const client = { id: "client-1", secret: "secret-1" };
@@ -120,7 +120,7 @@ test("the host refreshes the plan's tokens with their key, and saves them", asyn
 
 test("a turn on a plan reaches the per-user quota route with its token, and costs nothing", async () => {
   const core = new Core({
-    home: realpathSync(mkdtempSync(join(tmpdir(), "clue-google-plan-"))),
+    home: realpathSync(mkdtempSync(join(tmpdir(), "orbit-google-plan-"))),
     credential: async () => ({ type: "oauth", token: "ya29.plan", baseUrl: `${api.url.origin}/v1beta` }),
   });
   const provider = await core.provider("google");
@@ -137,8 +137,8 @@ test("a turn on a plan reaches the per-user quota route with its token, and cost
   expect(sent.headers.authorization).toBe("Bearer ya29.plan");
   expect(sent.headers["x-goog-api-key"]).toBeUndefined();
   expect(sent.headers.dpop).toBeUndefined();
-  expect(sent.headers["user-agent"]).toMatch(/^clue\//);
-  // Google refuses its model list to a plan, so clue checks its own table.
+  expect(sent.headers["user-agent"]).toMatch(/^orbit\//);
+  // Google refuses its model list to a plan, so orbit checks its own table.
   await provider.checkModel("gemini-4-carbon", 2000);
   await expect(provider.checkModel("gemini-3.8-flash", 2000)).rejects.toThrow("isn't one of the models");
 });
@@ -146,12 +146,12 @@ test("a turn on a plan reaches the per-user quota route with its token, and cost
 test("the host offers the plan sign-in only with an OAuth client", async () => {
   expect([HOSTS.google.login, HOSTS.google.plan]).toEqual([undefined, undefined]);
   expect(setUp("google")).toBe("Set GEMINI_API_KEY");
-  process.env.CLUE_GOOGLE_CLIENT_ID = "client-1";
-  process.env.CLUE_GOOGLE_CLIENT_SECRET = "secret-1";
-  expect(HOSTS.google.login).toBe("clue login google");
+  process.env.ORBIT_GOOGLE_CLIENT_ID = "client-1";
+  process.env.ORBIT_GOOGLE_CLIENT_SECRET = "secret-1";
+  expect(HOSTS.google.login).toBe("orbit login google");
   expect(HOSTS.google.plan?.name).toBe("Google AI plan");
   expect(HOSTS.google.plan).toBe(HOSTS.google.plan);
-  expect(setUp("google")).toBe("Run `clue login google`, or set GEMINI_API_KEY");
+  expect(setUp("google")).toBe("Run `orbit login google`, or set GEMINI_API_KEY");
   const loaded = await HOSTS.google.plan!.signIn();
   expect(new URL(loaded.authorize(REDIRECT).url).searchParams.get("client_id")).toBe("client-1");
 });

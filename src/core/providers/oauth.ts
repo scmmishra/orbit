@@ -15,7 +15,7 @@ export function pkce() {
 
 export const randomState = () => random(32);
 
-// A token's claims, without checking its signature: clue only reads what the server just sent it.
+// A token's claims, without checking its signature: orbit only reads what the server just sent it.
 export function jwtClaims(token: unknown): Record<string, unknown> {
   if (typeof token !== "string") return {};
   try {

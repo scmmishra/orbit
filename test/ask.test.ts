@@ -10,7 +10,7 @@ import { modelRequest, testCredential, testCore } from "./core";
 const provider = new AnthropicProvider(testCredential);
 
 let server: ReturnType<typeof startMockApi>;
-const home = mkdtempSync(join(tmpdir(), "clue-test-"));
+const home = mkdtempSync(join(tmpdir(), "orbit-test-"));
 
 beforeAll(() => {
   server = startMockApi();
@@ -22,7 +22,7 @@ const run = async (args: string[], options: { cwd?: string; home?: string } = {}
     cwd: options.cwd ?? join(import.meta.dir, ".."),
     env: {
       ...process.env,
-      CLUE_HOME: options.home ?? home,
+      ORBIT_HOME: options.home ?? home,
       ANTHROPIC_BASE_URL: server.url.origin,
       ANTHROPIC_API_KEY: "sk-ant-test",
     },
@@ -37,11 +37,11 @@ const run = async (args: string[], options: { cwd?: string; home?: string } = {}
   return { stdout, stderr, code };
 };
 
-test("clue ask runs a tool and returns the final answer as JSON", async () => {
+test("orbit ask runs a tool and returns the final answer as JSON", async () => {
   const { stdout, stderr, code } = await run(["ask", "--json", "what is this package?"]);
   expect(code, stderr).toBe(0);
   const result = JSON.parse(stdout);
-  expect(result.final_output).toContain("The package is called **clue**");
+  expect(result.final_output).toContain("The package is called **orbit**");
   expect(result.tools).toBe(1);
   expect(result.cost_usd).toBeGreaterThan(0);
 
@@ -52,7 +52,7 @@ test("clue ask runs a tool and returns the final answer as JSON", async () => {
   expect(first.messages[0].content[0].text.startsWith("<context>")).toBe(true);
   const toolResult = second.messages.at(-1).content[0];
   expect(toolResult.type).toBe("tool_result");
-  expect(toolResult.content).toContain('"name": "clue"');
+  expect(toolResult.content).toContain('"name": "orbit"');
   // History is append-only: the second request starts with the first request's messages, unchanged.
   expect(JSON.stringify(second.messages.slice(0, first.messages.length))).toBe(JSON.stringify(first.messages));
 });
@@ -66,10 +66,10 @@ test("the system prompt and tools are byte-identical across sessions", async () 
   expect(JSON.stringify(a.tools)).toBe(JSON.stringify(b.tools));
 });
 
-// A turn on a saved session, in a new process, as `clue -r` would run it.
+// A turn on a saved session, in a new process, as `orbit -r` would run it.
 const continueSession = (file: string | undefined, prompt: string) =>
   Bun.spawn(["bun", join(import.meta.dir, "agent-turn.ts"), file!, prompt], {
-    env: { ...process.env, CLUE_HOME: home, ANTHROPIC_BASE_URL: server.url.origin, ANTHROPIC_API_KEY: "sk-ant-test" },
+    env: { ...process.env, ORBIT_HOME: home, ANTHROPIC_BASE_URL: server.url.origin, ANTHROPIC_API_KEY: "sk-ant-test" },
     stdout: "ignore",
     stderr: "inherit",
   }).exited;
@@ -118,9 +118,9 @@ test("a 400 turns off only a feature it names", () => {
   expect(request.thinking.display).toBe("updates");
 });
 
-test("clue mcp passes --, --project and --all through to the command", async () => {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-mcp-")));
-  const mcpHome = mkdtempSync(join(tmpdir(), "clue-mcp-home-"));
+test("orbit mcp passes --, --project and --all through to the command", async () => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orbit-mcp-")));
+  const mcpHome = mkdtempSync(join(tmpdir(), "orbit-mcp-home-"));
   const project = join(cwd, ".mcp.json");
 
   await run(["mcp", "add", "local", "--", "true", "--flag"], { cwd, home: mcpHome });

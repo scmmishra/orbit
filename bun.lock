@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "clue",
+      "name": "orbit",
       "dependencies": {
         "@anthropic-ai/sdk": "^1.3.0",
         "@modelcontextprotocol/sdk": "^1.32.2",

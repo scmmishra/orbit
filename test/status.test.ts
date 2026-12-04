@@ -13,13 +13,13 @@ const capture = () => {
   return { out, screen: new Screen(out as unknown as NodeJS.WriteStream) };
 };
 
-test("each status is one OSC 7501 report that names clue", () => {
-  expect(statusReport("idle")).toBe("\x1b]7501;state=idle:app=clue\x1b\\");
-  expect(statusReport("working")).toBe("\x1b]7501;state=working:app=clue\x1b\\");
-  expect(statusReport("done")).toBe("\x1b]7501;state=done:app=clue\x1b\\");
-  expect(statusReport("error")).toBe("\x1b]7501;state=error:app=clue\x1b\\");
-  expect(statusReport("blocked-permission")).toBe("\x1b]7501;state=blocked:kind=permission:app=clue\x1b\\");
-  expect(statusReport("blocked-question")).toBe("\x1b]7501;state=blocked:kind=question:app=clue\x1b\\");
+test("each status is one OSC 7501 report that names orbit", () => {
+  expect(statusReport("idle")).toBe("\x1b]7501;state=idle:app=orbit\x1b\\");
+  expect(statusReport("working")).toBe("\x1b]7501;state=working:app=orbit\x1b\\");
+  expect(statusReport("done")).toBe("\x1b]7501;state=done:app=orbit\x1b\\");
+  expect(statusReport("error")).toBe("\x1b]7501;state=error:app=orbit\x1b\\");
+  expect(statusReport("blocked-permission")).toBe("\x1b]7501;state=blocked:kind=permission:app=orbit\x1b\\");
+  expect(statusReport("blocked-question")).toBe("\x1b]7501;state=blocked:kind=question:app=orbit\x1b\\");
 });
 
 test("clear removes the record, so it names no app", () => {
@@ -63,7 +63,7 @@ test("a question reports blocked until it is answered or dismissed", async () =>
   expect(out.text).toContain(statusReport("working"));
 });
 
-test("clue rings when it needs you, and after long unattended work", () => {
+test("orbit rings when it needs you, and after long unattended work", () => {
   expect(shouldRing("blocked-permission", 0)).toBe(true);
   expect(shouldRing("blocked-question", 0)).toBe(true);
   expect(shouldRing("done", 29_999)).toBe(false);
@@ -72,7 +72,7 @@ test("clue rings when it needs you, and after long unattended work", () => {
   expect(shouldRing("error", 30_000)).toBe(true);
 });
 
-test("clue never rings for idle, working or clear, however long it took", () => {
+test("orbit never rings for idle, working or clear, however long it took", () => {
   for (const status of ["idle", "working", "clear"] as const) expect(shouldRing(status, 3_600_000)).toBe(false);
 });
 
@@ -115,7 +115,7 @@ test("the bell defaults to on and settings.json can turn it off", async () => {
 
 const runSession = async (settings?: object) => {
   const server = startMockApi();
-  const home = mkdtempSync(join(tmpdir(), "clue-status-home-"));
+  const home = mkdtempSync(join(tmpdir(), "orbit-status-home-"));
   if (settings) writeFileSync(join(home, "settings.json"), JSON.stringify(settings));
   let output = "";
   const decoder = new TextDecoder();
@@ -125,11 +125,11 @@ const runSession = async (settings?: object) => {
     data: (_terminal, data) => (output += decoder.decode(data, { stream: true })),
   });
   const proc = Bun.spawn(["bun", join(import.meta.dir, "../src/main.ts"), "--permission-mode", "ask"], {
-    cwd: mkdtempSync(join(tmpdir(), "clue-status-")),
+    cwd: mkdtempSync(join(tmpdir(), "orbit-status-")),
     env: {
       ...process.env,
       SHELL: "/bin/sh",
-      CLUE_HOME: home,
+      ORBIT_HOME: home,
       ANTHROPIC_BASE_URL: server.url.origin,
       ANTHROPIC_API_KEY: "sk-ant-test",
     },
@@ -155,7 +155,7 @@ const runSession = async (settings?: object) => {
   return output;
 };
 
-test("clue reports each state to the terminal across a real session, and rings once for the prompt", async () => {
+test("orbit reports each state to the terminal across a real session, and rings once for the prompt", async () => {
   const output = await runSession();
   const reports = [...output.matchAll(/\x1b\]7501;state=([a-z]+(?::kind=[a-z]+)?)/g)].map((match) => match[1]);
   expect(reports).toEqual(["idle", "working", "blocked:kind=permission", "working", "done", "clear"]);

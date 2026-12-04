@@ -14,7 +14,7 @@ beforeAll(() => {
 });
 afterAll(() => server.stop(true));
 
-const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "clue-turns-")));
+const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "orbit-turns-")));
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, webSearches: 0 };
 const turnAt = (prompt: string, transcript: number | undefined, startedAt: number): TurnRecord =>
   ({
@@ -76,7 +76,7 @@ test("a session from before turn positions pairs prompts in order", () => {
   ]);
 });
 
-test("a session's title never comes from a steering or clue's own message", () => {
+test("a session's title never comes from a steering or orbit's own message", () => {
   const session = Session.create(testCore, folder(), "anthropic");
   session.appendMessage({
     role: "user",

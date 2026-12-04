@@ -1,4 +1,4 @@
-// Benchmarks clue's tools outside the agent loop: each tool's run() is called
+// Benchmarks orbit's tools outside the agent loop: each tool's run() is called
 // directly against a generated repository, and compared with the fastest
 // straightforward way to do the same job.
 //   bun benchmarks/tools.ts [--runs 50]
@@ -19,9 +19,9 @@ import { skillTool } from "../src/core/tools/skills";
 import type { ToolContext } from "../src/core/tools/types";
 import { benchCore } from "./core";
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "clue-tools-bench-")));
-// The benchmark's own home, so nothing touches ~/.clue.
-const core = benchCore(join(root, ".clue-home"));
+const root = realpathSync(mkdtempSync(join(tmpdir(), "orbit-tools-bench-")));
+// The benchmark's own home, so nothing touches ~/.orbit.
+const core = benchCore(join(root, ".orbit-home"));
 let prefetched: PrefetchedStatus | null = null;
 
 const runsFlag = process.argv.indexOf("--runs");
@@ -162,7 +162,7 @@ async function compare(group: string, rows: Row[], runs = RUNS) {
   }
 }
 
-console.error(`clue tool benchmarks: ${RUNS} runs each, Bun ${Bun.version}, ${process.platform}-${process.arch}`);
+console.error(`orbit tool benchmarks: ${RUNS} runs each, Bun ${Bun.version}, ${process.platform}-${process.arch}`);
 const generated = Bun.nanoseconds();
 await generate();
 console.error(
@@ -288,7 +288,7 @@ await compare("in-process tools", [
 ]);
 
 // Skills: 40 skills on disk.
-const skillsHome = join(repo, ".clue", "skills");
+const skillsHome = join(repo, ".orbit", "skills");
 for (let index = 0; index < 40; index++) {
   mkdirSync(join(skillsHome, `skill${index}`), { recursive: true });
   await Bun.write(
@@ -320,6 +320,6 @@ await compare("skills and first-turn setup", [
 
 console.log(lines.join("\n"));
 await core.processes.stopAll();
-// CLUE_BENCH_KEEP=1 leaves the generated repository in place, for trying other tools on it.
-if (process.env.CLUE_BENCH_KEEP) console.error(`kept ${repo}`);
+// ORBIT_BENCH_KEEP=1 leaves the generated repository in place, for trying other tools on it.
+if (process.env.ORBIT_BENCH_KEEP) console.error(`kept ${repo}`);
 else rmSync(root, { recursive: true, force: true });

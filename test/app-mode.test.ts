@@ -35,7 +35,7 @@ type Inside = {
 
 // An App with one message in its session, and a screen that draws nothing.
 function app() {
-  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-app-mode-"))), "anthropic");
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "orbit-app-mode-"))), "anthropic");
   session.ephemeral = true;
   session.appendMessage({ role: "user", content: "fix it" });
   const inside = new App({ core: testCore, settings: loadSettings(), session, resumed: false }) as unknown as Inside;
@@ -132,7 +132,7 @@ test("ctrl+c cancels the /resume list", async () => {
     testCore,
     screen as never,
     keyboard as never,
-    mkdtempSync(join(tmpdir(), "clue-app-resume-")),
+    mkdtempSync(join(tmpdir(), "orbit-app-resume-")),
   );
   handler(CTRL_C);
   expect(await choice).toBeNull();

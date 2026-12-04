@@ -16,7 +16,7 @@ const API_URL = "https://api.openai.com/v1";
 const CHATGPT_URL = "https://chatgpt.com/backend-api/codex";
 // The backend expects an `originator` on every request. Codex sends its own name, pi and OpenCode
 // send theirs (codex-rs/login default_client.rs, pi's openai-codex-responses.js).
-const ORIGINATOR = "clue";
+const ORIGINATOR = "orbit";
 
 // What one conversation keeps between requests: the key its requests share, so they reach the
 // same prompt cache.
@@ -46,7 +46,7 @@ function target(credential: Credential): Target {
   return { url: credential.baseUrl ?? API_URL, plan: false, headers: { ...json, authorization: `Bearer ${key}` } };
 }
 
-// clue's efforts are the API's reasoning efforts by name, from low to max.
+// orbit's efforts are the API's reasoning efforts by name, from low to max.
 const reasoning = (effort: string) => ({ effort, summary: "auto" });
 
 // The body every request shares. The ChatGPT backend takes only streamed requests that store
@@ -86,7 +86,7 @@ function stopOf(response: Item, output: Item[]): Stop {
   return output.some((item) => item.type === "function_call") ? "tool_use" : "end_turn";
 }
 
-// An API error code as one of clue's kinds.
+// An API error code as one of orbit's kinds.
 function kindOfCode(code: unknown): ModelErrorKind {
   if (code === "rate_limit_exceeded" || code === "usage_limit_reached") return "rate_limit";
   if (code === "server_error" || code === "internal_error" || code === "server_is_overloaded") return "server";
@@ -113,7 +113,7 @@ async function httpError(response: Response) {
   return { error, code };
 }
 
-// Turns the API's stream events into clue's, for one reply.
+// Turns the API's stream events into orbit's, for one reply.
 class StreamReader {
   // The finished output items, by their place in the reply.
   readonly items = new Map<number, Item>();

@@ -32,7 +32,7 @@ export const MCP_USAGE = [
   "/mcp remove <name>                    remove a server and its login",
 ];
 
-// Runs one /mcp (or `clue mcp`) command on the manager's folder. Prints through `print`.
+// Runs one /mcp (or `orbit mcp`) command on the manager's folder. Prints through `print`.
 export async function mcpCommand(args: string[], manager: McpManager, print: (lines: string[]) => void) {
   const { core, cwd } = manager;
   const [sub, ...rest] = args;

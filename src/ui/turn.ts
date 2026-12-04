@@ -34,11 +34,11 @@ import type { Key, LiveFrame, Screen } from "./screen";
 // Pieces shared by the live view and by replaying a saved session.
 
 export function header() {
-  return style.muted(`clue ${VERSION} · /help for commands`);
+  return style.muted(`orbit ${VERSION} · /help for commands`);
 }
 
 // The line under the input: permission mode, model, effort and what the session
-// has cost, then the folder. A folder too long for the line loses its start: "…/mentioninator/clue (main)".
+// has cost, then the folder. A folder too long for the line loses its start: "…/mentioninator/orbit (main)".
 export function statusLine({
   mode,
   model,
@@ -64,7 +64,7 @@ export function statusLine({
 export const BAR = "┃ ";
 
 // A prompt as it goes to the scrollback, with the bar on every row, wrapped rows included.
-// clue wraps it at the current width, so it does not reflow when the window resizes, and
+// orbit wraps it at the current width, so it does not reflow when the window resizes, and
 // copying it includes the bars.
 export function promptLines(prompt: string) {
   return markPrompt(wrappedPromptLines(prompt));
@@ -132,7 +132,7 @@ export function toolFile(record: Pick<ToolRecord, "name" | "input">) {
 }
 
 // A file:// URL with the host, as ls --hyperlink writes them, so a terminal can tell a file
-// on this machine from one on a server. clue runs in the session's folder, so a relative
+// on this machine from one on a server. orbit runs in the session's folder, so a relative
 // path joins it, in a resumed session too.
 let host: string | undefined;
 // Most paths need neither normalizing nor escaping, and resume links every row.
@@ -364,7 +364,7 @@ export class TurnView implements AgentEvents {
   private wroteText = false;
   private lastAnswerAt = now();
 
-  // `composer` draws the input under the turn, so the user can type while clue works.
+  // `composer` draws the input under the turn, so the user can type while orbit works.
   constructor(
     private screen: Screen,
     private composer?: () => LiveFrame,

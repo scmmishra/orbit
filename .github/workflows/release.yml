@@ -63,14 +63,14 @@ jobs:
         run: bun scripts/build.ts --all
 
       - name: Check the version in the binary
-        run: test "v$(dist/clue-darwin-arm64 --version)" = "$TAG"
+        run: test "v$(dist/orbit-darwin-arm64 --version)" = "$TAG"
 
-      # The plain binaries stay, because clue upgrade in 0.3.0 and earlier downloads them.
+      # The release also carries the plain binaries, as releases before the rename did.
       - name: Compress the binaries and write checksums
         run: |
           cd dist
-          gzip -9 -k clue-darwin-arm64 clue-darwin-x64 clue-linux-arm64 clue-linux-x64
-          shasum -a 256 clue-* > SHA256SUMS
+          gzip -9 -k orbit-darwin-arm64 orbit-darwin-x64 orbit-linux-arm64 orbit-linux-x64
+          shasum -a 256 orbit-* > SHA256SUMS
           cat SHA256SUMS
 
       - name: Publish the release
@@ -78,9 +78,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$TAG" \
-            dist/clue-darwin-arm64 dist/clue-darwin-x64 \
-            dist/clue-linux-arm64 dist/clue-linux-x64 \
-            dist/clue-darwin-arm64.gz dist/clue-darwin-x64.gz \
-            dist/clue-linux-arm64.gz dist/clue-linux-x64.gz \
+            dist/orbit-darwin-arm64 dist/orbit-darwin-x64 \
+            dist/orbit-linux-arm64 dist/orbit-linux-x64 \
+            dist/orbit-darwin-arm64.gz dist/orbit-darwin-x64.gz \
+            dist/orbit-linux-arm64.gz dist/orbit-linux-x64.gz \
             dist/SHA256SUMS \
-            --target "$GITHUB_SHA" --title "clue $TAG" --notes-file "$RUNNER_TEMP/notes.md"
+            --target "$GITHUB_SHA" --title "orbit $TAG" --notes-file "$RUNNER_TEMP/notes.md"

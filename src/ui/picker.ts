@@ -17,7 +17,7 @@ export function ago(at: number) {
 }
 
 // One row of the list. The name or ID comes first, because it is what tells sessions apart, and
-// what `clue -r <id or name>` takes. Every row is from the same folder, so the folder isn't shown.
+// what `orbit -r <id or name>` takes. Every row is from the same folder, so the folder isn't shown.
 export function sessionRow(meta: SessionMeta, labelWidth: number, max: number, active: boolean) {
   const label = pad(truncate(meta.name ?? meta.id, labelWidth), labelWidth);
   const right = `${pad(ago(meta.updated), 9)} ${String(meta.prompts).padStart(4)}`;
@@ -33,7 +33,7 @@ export function sessionRow(meta: SessionMeta, labelWidth: number, max: number, a
 export const sessionsIn = (core: Core, cwd: string, query = "") =>
   listSessions(core, query).filter((meta) => meta.cwd === realFolder(cwd));
 
-// Lists the sessions of this folder only. `clue -r <id or name>` still opens a session from another folder.
+// Lists the sessions of this folder only. `orbit -r <id or name>` still opens a session from another folder.
 export function pickSession(core: Core, screen: Screen, keyboard: Keyboard, cwd: string): Promise<SessionMeta | null> {
   return new Promise((resolve) => {
     let query = "";

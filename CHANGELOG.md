@@ -1,29 +1,31 @@
 # Changelog
 
-All notable changes to clue are listed here. The release workflow publishes the section for the version in `package.json` as that release's notes.
+All notable changes to orbit are listed here. The release workflow publishes the section for the version in `package.json` as that release's notes.
 
 ## Unreleased
 
-**Breaking.** This release removes features. The settings keys `fast`, `review` and `copy` no longer work. `clue doctor` and `clue config` report each one as "isn't a setting". A `permission.install_skill` rule shows as "isn't a tool". Remove them with `clue config edit`.
+**Breaking.** clue is now called orbit. The command is `orbit`, its home is `~/.orbit`, and every `CLUE_*` variable is now `ORBIT_*`, such as `ORBIT_HOME`. orbit reads nothing from `~/.clue`. To keep your sessions and settings, run `mv ~/.clue ~/.orbit`. Saved keys and sign-ins don't carry over, so run `orbit login` again. Project skills move from `.clue/skills` to `.orbit/skills`. A clue install can't upgrade itself to orbit. Install orbit again with the install command.
 
-- `clue dream` is gone, and sessions no longer load its memories. clue stops reading `~/.clue/dreams/`.
+**Breaking.** This release removes features. The settings keys `fast`, `review` and `copy` no longer work. `orbit doctor` and `orbit config` report each one as "isn't a setting". A `permission.install_skill` rule shows as "isn't a tool". Remove them with `orbit config edit`.
+
+- `orbit dream` is gone, and sessions no longer load its memories. orbit stops reading `~/.orbit/dreams/`.
 - `/copy <request>` is gone, with the `copy` setting. `/copy` still copies the whole last reply.
-- clue no longer uses OpenRouter. Claude Haiku reviews actions in `auto` mode, and the `review` setting is gone. `OPENROUTER_API_KEY` has no effect, and `clue doctor` no longer shows a reviewer row.
-- Fast mode is gone: `/fast`, `--fast` and the `fast` setting. The status line and reply footers no longer mark fast replies, and `clue usage` no longer has a fast mode line. Sessions keep the cost they recorded.
+- orbit no longer uses OpenRouter. Claude Haiku reviews actions in `auto` mode, and the `review` setting is gone. `OPENROUTER_API_KEY` has no effect, and `orbit doctor` no longer shows a reviewer row.
+- Fast mode is gone: `/fast`, `--fast` and the `fast` setting. The status line and reply footers no longer mark fast replies, and `orbit usage` no longer has a fast mode line. Sessions keep the cost they recorded.
 - `/cost` is gone. Use `/usage`, which it was an alias for.
-- The `install_skill` tool is gone. To add a skill, put its folder in `~/.clue/skills/` or another skills folder clue reads. A `permission.install_skill` rule now shows as "isn't a tool" in `clue doctor`.
-- Sessions now save messages in clue's own format, and their first line names the model provider. clue 0.16.2 and older can't read the messages of a session this version writes. Sessions from older versions open as before.
-- `clue ask --json` reports `max_tokens` as the stop reason when a reply fills the context window. It reported the API's `model_context_window_exceeded` before. Other stop reasons the API adds report as `end_turn`.
-- clue runs OpenAI's GPT models through the Responses API: sol 6.2 (`gpt-6.2-sol`), astra 6.2, terra 6.1 and luna 6. Set `OPENAI_API_KEY` to bill per token, or run `clue login openai` to sign in with a ChatGPT plan in the browser. clue keeps the sign-in in the OS keychain, else in `~/.clue/openai-chatgpt.json`, and refreshes its token before it expires. A session on a ChatGPT plan costs $0 in `clue usage`. `OPENAI_API_KEY` comes first when both are set.
+- The `install_skill` tool is gone. To add a skill, put its folder in `~/.orbit/skills/` or another skills folder orbit reads. A `permission.install_skill` rule now shows as "isn't a tool" in `orbit doctor`.
+- Sessions now save messages in orbit's own format, and their first line names the model provider. Versions 0.16.2 and older can't read the messages of a session this version writes. Sessions from older versions open as before.
+- `orbit ask --json` reports `max_tokens` as the stop reason when a reply fills the context window. It reported the API's `model_context_window_exceeded` before. Other stop reasons the API adds report as `end_turn`.
+- orbit runs OpenAI's GPT models through the Responses API: sol 6.2 (`gpt-6.2-sol`), astra 6.2, terra 6.1 and luna 6. Set `OPENAI_API_KEY` to bill per token, or run `orbit login openai` to sign in with a ChatGPT plan in the browser. orbit keeps the sign-in in the OS keychain, else in `~/.orbit/openai-chatgpt.json`, and refreshes its token before it expires. A session on a ChatGPT plan costs $0 in `orbit usage`. `OPENAI_API_KEY` comes first when both are set.
 - Each model belongs to one provider, and a session keeps the provider it started on. Once a session has started, `/model` lists only its provider's models, and picking another provider's model asks you to run `/new`. `--model` with another provider's model fails when it resumes a session. A subagent runs on its parent's provider.
 - On OpenAI, there is no advisor, and the only web tool is OpenAI's web search, shown as `web_search`. The system prompt names only the web tools the session's provider has.
-- Messages that name the provider, such as a declined request or missing credentials, name the session's provider. A message about missing or rejected credentials now says "Run `clue login`, or set ANTHROPIC_API_KEY." on every provider that has a login.
-- clue runs Google's Gemini models through the Interactions API: neon 4 (`gemini-4-neon`), carbon 4, hydrogen 4 and flash-lite 3.5. Set `GEMINI_API_KEY` to a key from Google AI Studio. `GOOGLE_GEMINI_BASE_URL` sends the requests to another server. Hydrogen reviews actions in `auto` mode on Google. `clue doctor` reports where the Gemini credentials come from.
-- `clue login google` signs in to a Google AI plan in the browser, through the sign-in Google offers third-party apps. It needs an OAuth client that Google approved for that sign-in. clue has none of its own yet, so the command exists only when `CLUE_GOOGLE_CLIENT_ID` and `CLUE_GOOGLE_CLIENT_SECRET` name one. clue keeps the sign-in in the OS keychain, else in `~/.clue/google-ai-plan.json`. A session on the plan costs $0 in `clue usage`. `GEMINI_API_KEY` comes first when both are set.
+- Messages that name the provider, such as a declined request or missing credentials, name the session's provider. A message about missing or rejected credentials now says "Run `orbit login`, or set ANTHROPIC_API_KEY." on every provider that has a login.
+- orbit runs Google's Gemini models through the Interactions API: neon 4 (`gemini-4-neon`), carbon 4, hydrogen 4 and flash-lite 3.5. Set `GEMINI_API_KEY` to a key from Google AI Studio. `GOOGLE_GEMINI_BASE_URL` sends the requests to another server. Hydrogen reviews actions in `auto` mode on Google. `orbit doctor` reports where the Gemini credentials come from.
+- `orbit login google` signs in to a Google AI plan in the browser, through the sign-in Google offers third-party apps. It needs an OAuth client that Google approved for that sign-in. orbit has none of its own yet, so the command exists only when `ORBIT_GOOGLE_CLIENT_ID` and `ORBIT_GOOGLE_CLIENT_SECRET` name one. orbit keeps the sign-in in the OS keychain, else in `~/.orbit/google-ai-plan.json`. A session on the plan costs $0 in `orbit usage`. `GEMINI_API_KEY` comes first when both are set.
 - On Google, there is no advisor, and the only web tool is Google Search, shown as `web_search`. A session's thoughts go back to Gemini unchanged on the next request, and a session resumed on Google keeps them.
-- **Breaking.** `clue login` and `clue logout` take a provider: `clue login openai`. With no provider they work on Anthropic, as before.
-- **Breaking.** `clue doctor` shows a credentials line for each provider, named "Claude credentials", "OpenAI credentials" and "Gemini credentials", in place of "credentials". It fails only when the provider of the model in your settings has none.
-- **Breaking.** For programs that import `clue/core`: `Session.create` and the `Session` constructor take a provider id.
+- **Breaking.** `orbit login` and `orbit logout` take a provider: `orbit login openai`. With no provider they work on Anthropic, as before.
+- **Breaking.** `orbit doctor` shows a credentials line for each provider, named "Claude credentials", "OpenAI credentials" and "Gemini credentials", in place of "credentials". It fails only when the provider of the model in your settings has none.
+- **Breaking.** For programs that import `orbit/core`: `Session.create` and the `Session` constructor take a provider id.
 
 ## 0.16.2
 

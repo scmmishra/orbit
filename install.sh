@@ -1,38 +1,38 @@
 #!/usr/bin/env bash
-# Installs clue from the latest GitHub release, or updates an existing install.
+# Installs orbit from the latest GitHub release, or updates an existing install.
 #
-#   curl -fsSL https://raw.githubusercontent.com/scmmishra/clue/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/scmmishra/orbit/main/install.sh | bash
 #
-# Set CLUE_INSTALL_DIR to install somewhere other than ~/.local/bin.
-# `clue upgrade` runs this script after it checks for a newer release.
+# Set ORBIT_INSTALL_DIR to install somewhere other than ~/.local/bin.
+# `orbit upgrade` runs this script after it checks for a newer release.
 set -euo pipefail
 
-REPO="scmmishra/clue"
-INSTALL_DIR="${CLUE_INSTALL_DIR:-$HOME/.local/bin}"
-TARGET="$INSTALL_DIR/clue"
+REPO="scmmishra/orbit"
+INSTALL_DIR="${ORBIT_INSTALL_DIR:-$HOME/.local/bin}"
+TARGET="$INSTALL_DIR/orbit"
 # For testing a release built on this machine: a folder with the assets and SHA256SUMS.
-LOCAL_RELEASE="${CLUE_LOCAL_RELEASE:-}"
+LOCAL_RELEASE="${ORBIT_LOCAL_RELEASE:-}"
 
 fail() {
-  echo "clue install: $*" >&2
+  echo "orbit install: $*" >&2
   exit 1
 }
 
 warn() {
-  echo "clue install: $*" >&2
+  echo "orbit install: $*" >&2
 }
 
 case "$(uname -s)" in
   Darwin) os=darwin ;;
   Linux) os=linux ;;
-  *) fail "clue runs on macOS and Linux." ;;
+  *) fail "orbit runs on macOS and Linux." ;;
 esac
 case "$(uname -m)" in
   arm64 | aarch64) arch=arm64 ;;
   x86_64 | amd64) arch=x64 ;;
-  *) fail "clue runs on arm64 and x86_64 machines." ;;
+  *) fail "orbit runs on arm64 and x86_64 machines." ;;
 esac
-asset="clue-$os-$arch"
+asset="orbit-$os-$arch"
 
 command -v curl > /dev/null || fail "curl is required."
 
@@ -64,7 +64,7 @@ download() {
   fi
 }
 
-tag="${CLUE_VERSION:-}"
+tag="${ORBIT_VERSION:-}"
 if [[ -z "$LOCAL_RELEASE" ]]; then
   if [[ -z "$tag" ]]; then
     echo "Finding the latest release"
@@ -77,7 +77,7 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-echo "Downloading clue $tag for $os-$arch"
+echo "Downloading orbit $tag for $os-$arch"
 download SHA256SUMS
 # Releases before 0.4.0 have no compressed files.
 file="$asset"
@@ -107,13 +107,13 @@ cp "$tmp/$asset" "$TARGET.new"
 mv -f "$TARGET.new" "$TARGET"
 
 if [[ -n "$was_installed" ]]; then
-  echo "Updated clue to $tag at $TARGET."
+  echo "Updated orbit to $tag at $TARGET."
 else
-  echo "Installed clue $tag to $TARGET."
+  echo "Installed orbit $tag to $TARGET."
 fi
 
 case ":$PATH:" in
   *":$INSTALL_DIR:"*) ;;
-  *) warn "$INSTALL_DIR is not on your PATH. Add it to your shell profile to run clue." ;;
+  *) warn "$INSTALL_DIR is not on your PATH. Add it to your shell profile to run orbit." ;;
 esac
-[[ -n "$was_installed" ]] || echo "Next: run \`clue login\`, or set ANTHROPIC_API_KEY, then run \`clue\` in a project."
+[[ -n "$was_installed" ]] || echo "Next: run \`orbit login\`, or set ANTHROPIC_API_KEY, then run \`orbit\` in a project."

@@ -44,7 +44,7 @@ function restore(path: string, previous: FileSnapshot | null) {
   if (realpathSync(dirname(path)) !== dirname(path)) throw new Error("its folder moved");
   if (existsSync(path) && lstatSync(path).isSymbolicLink()) throw new Error("it is now a symlink");
   if (!previous) return rmSync(path, { force: true });
-  const temporary = `${path}.clue-undo-${process.pid}`;
+  const temporary = `${path}.orbit-undo-${process.pid}`;
   try {
     writeFileSync(temporary, previous.content);
     chmodSync(temporary, previous.mode);
@@ -101,7 +101,7 @@ export class UndoStack {
     this.track();
   }
 
-  // Whether clue can restore everything changed since the turn with this id.
+  // Whether orbit can restore everything changed since the turn with this id.
   covers(id: number) {
     return id >= this.floor;
   }

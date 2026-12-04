@@ -16,7 +16,7 @@ import { Session } from "../src/core/sessions/session";
 import { sessionsIn } from "../src/ui/picker";
 import { testCore } from "./core";
 
-const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "clue-names-")));
+const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "orbit-names-")));
 const unique = (() => {
   let next = 0;
   return () => `name-${Date.now().toString(36)}-${next++}`;
@@ -109,7 +109,7 @@ test("a name taken in this folder is refused, and says how to resume it", () => 
   saved(cwd, name);
   expect(nameTaken(testCore, cwd, name)).toBe(true);
   expect(renameProblem(testCore, cwd, name, "another-session")).toBe(
-    `A session named ${name} already exists here. Resume it with clue -r ${name}.`,
+    `A session named ${name} already exists here. Resume it with orbit -r ${name}.`,
   );
 });
 
@@ -198,7 +198,7 @@ test("the picker lists only this folder's sessions, even through a symlink", () 
   const here = folder();
   const mine = saved(here, unique());
   const other = saved(folder(), unique());
-  const link = join(mkdtempSync(join(tmpdir(), "clue-link-")), "here");
+  const link = join(mkdtempSync(join(tmpdir(), "orbit-link-")), "here");
   symlinkSync(here, link);
   expect(ids(sessionsIn(testCore, here))).toEqual([mine.id]);
   expect(ids(sessionsIn(testCore, link))).toEqual([mine.id]);
@@ -222,7 +222,7 @@ const run = async (args: string[], cwd: string, env: Record<string, string> = {}
   return { stdout, stderr, code };
 };
 
-// Starts clue in a terminal, as far as its first paint, and returns what it printed.
+// Starts orbit in a terminal, as far as its first paint, and returns what it printed.
 const firstPaint = async (args: string[], cwd: string, env: Record<string, string> = {}) => {
   let output = "";
   const decoder = new TextDecoder();
@@ -233,7 +233,7 @@ const firstPaint = async (args: string[], cwd: string, env: Record<string, strin
   });
   const proc = Bun.spawn(["bun", join(import.meta.dir, "../src/main.ts"), ...args], {
     cwd,
-    env: { ...process.env, CLUE_BENCH_READY: "1", ...env },
+    env: { ...process.env, ORBIT_BENCH_READY: "1", ...env },
     terminal,
   });
   const code = await proc.exited;
@@ -244,7 +244,7 @@ const firstPaint = async (args: string[], cwd: string, env: Record<string, strin
   return { output: Bun.stripANSI(output), code };
 };
 
-const ONLY_NEW = "clue: --name only works for a new session. Use /rename after resuming.";
+const ONLY_NEW = "orbit: --name only works for a new session. Use /rename after resuming.";
 
 test.each([
   ["-c", ["--name", "x", "-c"]],
@@ -263,9 +263,9 @@ test("--name with no value stops", async () => {
   expect(code).toBe(2);
 });
 
-test("--name is for the interactive shell, not clue ask", async () => {
+test("--name is for the interactive shell, not orbit ask", async () => {
   const { stderr, code } = await run(["ask", "--name", "x", "hello"], folder());
-  expect(stderr).toContain("--name doesn't work with clue ask");
+  expect(stderr).toContain("--name doesn't work with orbit ask");
   expect(code).toBe(2);
 });
 
@@ -292,7 +292,7 @@ test("--name with an invalid name stops", async () => {
   expect(code).toBe(2);
 });
 
-test("clue --name shows the name when the session is resumed by it", async () => {
+test("orbit --name shows the name when the session is resumed by it", async () => {
   const cwd = folder();
   const name = unique();
   const session = saved(cwd, name);
@@ -302,7 +302,7 @@ test("clue --name shows the name when the session is resumed by it", async () =>
   expect(session.name).toBe(name);
 });
 
-test("clue -r with a name resumes from another folder, in the session's own folder", async () => {
+test("orbit -r with a name resumes from another folder, in the session's own folder", async () => {
   const name = unique();
   saved(folder(), name);
   const { output, code } = await firstPaint(["-r", name], folder());
@@ -310,7 +310,7 @@ test("clue -r with a name resumes from another folder, in the session's own fold
   expect(output).toContain(`session ${name} · `);
 });
 
-test("clue -r with a name used in several other folders lists them and stops", async () => {
+test("orbit -r with a name used in several other folders lists them and stops", async () => {
   const name = unique();
   const [a, b] = [saved(folder(), name), saved(folder(), name)];
   const { output, code } = await firstPaint(["-r", name], folder());
@@ -319,20 +319,20 @@ test("clue -r with a name used in several other folders lists them and stops", a
   for (const text of [a.cwd, b.cwd, a.id, b.id]) expect(output).toContain(text);
 });
 
-test("clue -r with an unknown name says so", async () => {
+test("orbit -r with an unknown name says so", async () => {
   const { output, code } = await firstPaint(["-r", unique()], folder());
-  expect(output).toContain("Run clue -r to pick one.");
+  expect(output).toContain("Run orbit -r to pick one.");
   expect(code).toBe(2);
 });
 
-test("clue ask refuses to resume a session", async () => {
+test("orbit ask refuses to resume a session", async () => {
   const { stderr, code } = await run(["ask", "--resume", "abc", "hello"], folder());
-  expect(stderr).toContain("clue ask starts a new session");
+  expect(stderr).toContain("orbit ask starts a new session");
   expect(code).toBe(2);
 });
 
 test("an index from before names is upgraded, and its sessions still resolve", async () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-old-index-")));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "orbit-old-index-")));
   const cwd = folder();
   const id = "old-session";
   const dir = join(home, "sessions", projectKey(cwd));
@@ -348,7 +348,7 @@ test("an index from before names is upgraded, and its sessions still resolve", a
   old.run("CREATE VIRTUAL TABLE prompts USING fts5(session_id UNINDEXED, text)");
   old.run("INSERT INTO sessions VALUES (?, ?, 'hi', 1, 0)", [id, cwd]);
   old.close();
-  const { output, code } = await firstPaint(["-r", id], cwd, { CLUE_HOME: home });
+  const { output, code } = await firstPaint(["-r", id], cwd, { ORBIT_HOME: home });
   expect(code).toBe(0);
   expect(output).toContain(`session ${id} · `);
 });

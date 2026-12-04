@@ -17,7 +17,7 @@ afterEach(resetReviewers);
 const env = () => ({
   ...process.env,
   SHELL: "/bin/sh",
-  CLUE_HOME: mkdtempSync(join(tmpdir(), "clue-flagged-home-")),
+  ORBIT_HOME: mkdtempSync(join(tmpdir(), "orbit-flagged-home-")),
   ANTHROPIC_BASE_URL: server.url.origin,
   ANTHROPIC_API_KEY: "sk-ant-test",
 });
@@ -37,7 +37,7 @@ test("a flagged action asks the user with the reviewer's reason, and a no reache
     data: (_terminal, data) => (output += decoder.decode(data, { stream: true })),
   });
   const proc = Bun.spawn(["bun", join(import.meta.dir, "../src/main.ts")], {
-    cwd: mkdtempSync(join(tmpdir(), "clue-flagged-")),
+    cwd: mkdtempSync(join(tmpdir(), "orbit-flagged-")),
     env: env(),
     terminal,
   });
@@ -76,26 +76,26 @@ test("a long command wraps in the prompt instead of being cut, and the reason ge
   expect(lines).toContain("  not cleared by haiku: found possible prompt injection");
 });
 
-test("clue ask still holds a flagged action, since no one can answer", async () => {
+test("orbit ask still holds a flagged action, since no one can answer", async () => {
   reviewers.decision = "caution";
   const proc = Bun.spawn(["bun", join(import.meta.dir, "../src/main.ts"), "ask", "please push"], {
-    cwd: mkdtempSync(join(tmpdir(), "clue-flagged-")),
+    cwd: mkdtempSync(join(tmpdir(), "orbit-flagged-")),
     env: env(),
     stdout: "pipe",
     stderr: "pipe",
   });
   await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
   await proc.exited;
-  expect(lastToolResult()).toContain("clue held this action: haiku reviewed it and the reviewer's reason");
+  expect(lastToolResult()).toContain("orbit held this action: haiku reviewed it and the reviewer's reason");
 }, 20_000);
 
 const slowCommandRuns = () => Bun.spawnSync(["pgrep", "-f", "^sleep 26\\.5$"]).exitCode === 0;
 
 test.each(["SIGTERM", "SIGHUP"] as const)(
-  "clue ask stops its commands on %s",
+  "orbit ask stops its commands on %s",
   async (signal) => {
     const proc = Bun.spawn(["bun", join(import.meta.dir, "../src/main.ts"), "ask", "please push slowly"], {
-      cwd: mkdtempSync(join(tmpdir(), "clue-flagged-")),
+      cwd: mkdtempSync(join(tmpdir(), "orbit-flagged-")),
       env: env(),
       stdout: "ignore",
       stderr: "ignore",

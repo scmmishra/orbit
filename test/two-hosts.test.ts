@@ -13,7 +13,7 @@ import {
   providerOf,
   resolveSession,
   Session,
-} from "clue/core";
+} from "orbit/core";
 import type { AnthropicProvider } from "../src/core/providers/anthropic/provider";
 import { modelRequest } from "./core";
 import { startMockApi } from "./mock-api";
@@ -29,7 +29,7 @@ afterAll(() => servers.forEach((server) => server.stop(true)));
 function host() {
   const server = startMockApi();
   servers.push(server);
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-host-")));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "orbit-host-")));
   // The providers the core asked a credential for, in order.
   const asked: string[] = [];
   const core = new Core({
@@ -75,7 +75,7 @@ function filesIn(dir: string): string[] {
 }
 
 test("two hosts in one project keep their own client, sessions and files", async () => {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-project-")));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orbit-project-")));
   writeFileSync(join(cwd, "package.json"), '{ "name": "shared" }\n');
   const a = host();
   const b = host();
@@ -112,7 +112,7 @@ test("two hosts in one project keep their own client, sessions and files", async
 });
 
 test("a host stops only its own background commands", async () => {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-project-")));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orbit-project-")));
   const a = host();
   const b = host();
   const running = await a.core.processes.start("sleep 31.5", cwd);
@@ -141,9 +141,9 @@ test("a feature one host's API rejects stays on for the other host", async () =>
 
 test("a host's missing credential stops only its own turns, with the host's own error", async () => {
   class NoKey extends Error {}
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-project-")));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orbit-project-")));
   const missing = new Core({
-    home: realpathSync(mkdtempSync(join(tmpdir(), "clue-host-"))),
+    home: realpathSync(mkdtempSync(join(tmpdir(), "orbit-host-"))),
     credential: () => Promise.reject(new NoKey("no key here")),
   });
   const b = host();
@@ -161,7 +161,7 @@ test("a new credential from the host reaches the next request", async () => {
 
   let current = 0;
   const core = new Core({
-    home: realpathSync(mkdtempSync(join(tmpdir(), "clue-host-"))),
+    home: realpathSync(mkdtempSync(join(tmpdir(), "orbit-host-"))),
     credential: async () => ({ type: "api_key", key: `sk-ant-test-${current}`, baseUrl: two[current]!.url.origin }),
   });
   const provider = await core.provider("anthropic");
@@ -173,7 +173,7 @@ test("a new credential from the host reaches the next request", async () => {
 
 // A host on one provider's mock server, which asks only for that provider's credential.
 function hostOn(baseUrl: string) {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-host-")));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "orbit-host-")));
   const asked: string[] = [];
   const core = new Core({
     home,
@@ -186,7 +186,7 @@ function hostOn(baseUrl: string) {
 }
 
 test("three hosts on three providers in one process share nothing", async () => {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-project-")));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orbit-project-")));
   writeFileSync(join(cwd, "package.json"), '{ "name": "shared" }\n');
   const a = host();
   const openai = startMockOpenAI();

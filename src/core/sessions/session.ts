@@ -8,11 +8,11 @@ import { PROVIDERS, type ProviderId } from "../providers/registry";
 import type { Message, Spend, ToolResultBlock, Usage } from "../providers/types";
 import { realFolder, sessionFile } from "./lookup";
 
-// A session is an append-only JSONL file. Message records hold clue's messages as they were
+// A session is an append-only JSONL file. Message records hold orbit's messages as they were
 // sent, with what only the provider reads kept in each block, so a resume sends them again
 // unchanged.
 
-// Sessions from before clue had its own message types have no provider in their header. They
+// Sessions from before orbit had its own message types have no provider in their header. They
 // all ran on Anthropic, and their message records hold the Anthropic API's messages.
 const LEGACY_PROVIDER: ProviderId = "anthropic";
 const legacy = PROVIDERS[LEGACY_PROVIDER].legacy;
@@ -74,7 +74,7 @@ export type CompactionRecord = {
   summary?: string;
   // How many of the latest messages stay after the summary, without their thinking.
   kept?: number;
-  // Sessions from before clue wrote its own summaries: the API's message with its summary.
+  // Sessions from before orbit wrote its own summaries: the API's message with its summary.
   message?: unknown;
   usage: Usage;
   cost: number | null;
@@ -97,7 +97,7 @@ export type SessionRecord =
   // Older sessions have no provider. They ran on Anthropic.
   | { t: "session"; id: string; cwd: string; created: number; version: string; provider?: ProviderId }
   | { t: "msg"; message: Message }
-  // Sessions from before clue had its own message types: an Anthropic API message.
+  // Sessions from before orbit had its own message types: an Anthropic API message.
   | { t: "message"; message: unknown }
   | { t: "tool"; tool: ToolRecord }
   | { t: "turn"; turn: TurnRecord }
@@ -109,7 +109,7 @@ export type SessionRecord =
 // The text that stands in for the messages a compaction summarized. The note tells Claude how
 // the summary and the messages kept after it fit together.
 export const summaryText = (summary: string) =>
-  `<summary>\n${summary}\n</summary>\n\nclue compacted this conversation to save space, and this summary replaces its earlier part. The messages after it, if any, are the latest part, word for word. Where they differ from the summary, they are more current. Continue from where the work stopped. Files may have changed since you read them, so read a file again before you edit it.`;
+  `<summary>\n${summary}\n</summary>\n\norbit compacted this conversation to save space, and this summary replaces its earlier part. The messages after it, if any, are the latest part, word for word. Where they differ from the summary, they are more current. Continue from where the work stopped. Files may have changed since you read them, so read a file again before you edit it.`;
 
 const summaryMessage = (text: string): Message => ({ role: "user", content: [{ type: "text", text }] });
 
@@ -125,17 +125,17 @@ export function withoutThinking(message: Message): Message {
   return { ...message, content: content.length ? content : [{ type: "text", text: NO_TEXT }] };
 }
 
-// The <context> block clue sends with the first prompt.
+// The <context> block orbit sends with the first prompt.
 const holdsContext = (message: Message) =>
   message.role === "user" &&
   Array.isArray(message.content) &&
   message.content.some((block) => block.type === "text" && block.text.startsWith("<context>"));
 
-// What clue added after a compaction during a turn, before it kept the latest messages. Older
+// What orbit added after a compaction during a turn, before it kept the latest messages. Older
 // sessions have it. The user didn't type it.
 export const CONTINUE_PROMPT = "Continue with the task.";
 
-// The text a person typed, or null for tool results and clue's own messages.
+// The text a person typed, or null for tool results and orbit's own messages.
 export function promptText(message: Message) {
   if (message.role !== "user") return null;
   if (typeof message.content === "string") return message.content === CONTINUE_PROMPT ? null : message.content;
@@ -210,7 +210,7 @@ export class Session {
   revision = 0;
   // The first message is a compaction's summary, which isn't in the transcript.
   summarized = false;
-  // The session holds a summary the API wrote, so its thinking was tied to messages clue no longer sends.
+  // The session holds a summary the API wrote, so its thinking was tied to messages orbit no longer sends.
   private legacy = false;
   // Every message of the session, for showing it again on resume.
   transcript: Message[] = [];
@@ -254,7 +254,7 @@ export class Session {
   }
 
   // Loads a session file. Returns null when the file is missing or unreadable, or its provider
-  // is one this clue doesn't have.
+  // is one this orbit doesn't have.
   static load(core: Core, file: string): Session | null {
     if (!existsSync(file)) return null;
     let session: Session | null = null;
@@ -456,7 +456,7 @@ export class Session {
               type: "tool_result",
               callId: block.id,
               content:
-                "clue stopped before this tool call finished. It may have partly run, so check before repeating it.",
+                "orbit stopped before this tool call finished. It may have partly run, so check before repeating it.",
               isError: true,
             },
           ]

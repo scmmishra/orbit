@@ -11,7 +11,7 @@ import { subagent } from "../src/core/tools/misc";
 import type { ToolContext } from "../src/core/tools/types";
 import { testCore } from "./core";
 
-const dir = mkdtempSync(join(tmpdir(), "clue-tools-"));
+const dir = mkdtempSync(join(tmpdir(), "orbit-tools-"));
 const context = (): ToolContext => ({
   core: testCore,
   cwd: dir,
@@ -287,13 +287,13 @@ test("read_file says plainly when a path is missing or is a folder", async () =>
 
 test("an image's type comes from its bytes, not its extension", async () => {
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-  const file = join(mkdtempSync(join(tmpdir(), "clue-image-")), "named-wrong.jpg");
+  const file = join(mkdtempSync(join(tmpdir(), "orbit-image-")), "named-wrong.jpg");
   writeFileSync(file, Buffer.from(png, "base64"));
   const { block } = await encodeImage(file, 70);
   expect(block.mediaType).toBe("image/png");
 });
 
-test("a subagent takes an effort clue knows", () => {
+test("a subagent takes an effort orbit knows", () => {
   const base = { task: "t", description: "d" };
   expect(subagent.validate(base)).toBeNull();
   expect(subagent.validate({ ...base, model: "haiku", effort: "low" })).toBeNull();

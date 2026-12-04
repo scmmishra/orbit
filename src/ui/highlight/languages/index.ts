@@ -5,5 +5,5 @@ import { DIFF } from "./diff";
 import { MARKUP } from "./markup";
 import { SCRIPTING } from "./scripting";
 
-// Every language clue colors. Each one's first name keys its entry in precompiled.ts.
+// Every language orbit colors. Each one's first name keys its entry in precompiled.ts.
 export const LANGUAGES: Language[] = [...C_LIKE, ...SCRIPTING, ...DATA, ...MARKUP, ...DIFF];

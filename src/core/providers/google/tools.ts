@@ -1,10 +1,10 @@
 import type { ToolDefinition } from "../types";
 
-// clue's tools as the Interactions API takes them, then Google Search, which clue knows as
+// orbit's tools as the Interactions API takes them, then Google Search, which orbit knows as
 // web_search. Gemini 3 and 4 models take Search and function calls in one request
 // (aistudio.google.com/docs/function-calling).
 //
-// `parameters` takes a JSON Schema. clue's tools use only keywords the API documents (type,
+// `parameters` takes a JSON Schema. orbit's tools use only keywords the API documents (type,
 // properties, required, items, enum, description), plus additionalProperties and minItems, which
 // structured output documents. So the schemas go as they are.
 export function apiTools(tools: ToolDefinition[]) {

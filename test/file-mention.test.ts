@@ -114,7 +114,7 @@ test.each([
 });
 
 function project(files: string[]) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "clue-mention-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "orbit-mention-")));
   for (const file of files) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), "");
@@ -170,7 +170,7 @@ test("inside a folder, recent files come first", () => {
 });
 
 function gitProject() {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-recent-")));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orbit-recent-")));
   const git = (...args: string[]) =>
     Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
       cwd,
@@ -202,7 +202,7 @@ test("recent files are changes, then new files, then files from recent commits, 
   expect([...recent.keys()]).toEqual(["changed.ts", "new.ts", "sub/late.ts", "old.ts"]);
 });
 
-test("recent paths are relative to the folder clue runs in", async () => {
+test("recent paths are relative to the folder orbit runs in", async () => {
   const { cwd, write, commit } = gitProject();
   write("sub/late.ts");
   write("other.ts");
@@ -211,7 +211,7 @@ test("recent paths are relative to the folder clue runs in", async () => {
 });
 
 test("outside git, or in a repository with no commits, nothing is recent", async () => {
-  const plain = realpathSync(mkdtempSync(join(tmpdir(), "clue-recent-")));
+  const plain = realpathSync(mkdtempSync(join(tmpdir(), "orbit-recent-")));
   expect((await recentPaths(plain)).size).toBe(0);
   const { cwd, write } = gitProject();
   write("new.ts");

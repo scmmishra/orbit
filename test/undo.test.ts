@@ -22,7 +22,7 @@ import { undoReport } from "../src/ui/undo";
 import { testCore } from "./core";
 
 function setup() {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "clue-undo-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "orbit-undo-")));
   const readStamps = new Map<string, number>();
   const undo = new UndoStack(readStamps);
   const context: ToolContext = {

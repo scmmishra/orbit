@@ -8,7 +8,7 @@ import type { ModelInfo } from "../provider";
 // change on January 1, 2027, and gemini-4-argon, which Google deprecated and routes to Carbon.
 
 // Cost of one Google Search, in dollars: $14 per 1,000 requests on Gemini 3 and newer models.
-// Google gives 5,000 a month for free, which clue doesn't count.
+// Google gives 5,000 a month for free, which orbit doesn't count.
 const SEARCH = 0.014;
 const CONTEXT = 1_048_576;
 
@@ -46,7 +46,7 @@ export const GEMINI_MODELS: Record<string, ModelInfo> = {
     output: 2.5,
     cacheRead: 0.03,
     cacheWrite: 0,
-    // Flash-Lite bills $35 per 1,000 grounded prompts, after 1,500 free a day. clue counts each
+    // Flash-Lite bills $35 per 1,000 grounded prompts, after 1,500 free a day. orbit counts each
     // search as one prompt.
     webSearch: 0.035,
     context: CONTEXT,
@@ -55,13 +55,13 @@ export const GEMINI_MODELS: Record<string, ModelInfo> = {
 
 // The highest thinking level each model takes. Neon and Hydrogen take xhigh, and Carbon stops at
 // high, from their pages under aistudio.google.com/docs/models. Flash-Lite stops at high, from fx's
-// model table (vercel-labs/fx, google_gemini_models.zig). A model clue doesn't know gets high.
+// model table (vercel-labs/fx, google_gemini_models.zig). A model orbit doesn't know gets high.
 const TOP_LEVEL: Record<string, "high" | "xhigh"> = {
   "gemini-4-neon": "xhigh",
   "gemini-4-hydrogen": "xhigh",
 };
 
-// clue's effort as the model's thinking level: the level of the same name, up to the model's highest.
+// orbit's effort as the model's thinking level: the level of the same name, up to the model's highest.
 export function thinkingLevel(model: string, effort: string) {
   const top = TOP_LEVEL[model] ?? "high";
   if (effort === "max" || (effort === "xhigh" && top === "high")) return top;

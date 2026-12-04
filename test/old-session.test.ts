@@ -8,9 +8,9 @@ import { replay } from "../src/ui/replay";
 import { testCore } from "./core";
 import { requests, startMockApi } from "./mock-api";
 
-// A session file from before clue had its own message types. It holds the Anthropic API's
+// A session file from before orbit had its own message types. It holds the Anthropic API's
 // messages, in `message` records, and its header names no provider. The first part is a file
-// clue 0.16.2 wrote against the mock API. The last turn adds blocks the mock never sends.
+// version 0.16.2 wrote against the mock API. The last turn adds blocks the mock never sends.
 const FIXTURE = join(import.meta.dir, "fixtures", "old-session.jsonl");
 const parse = (text: string) =>
   text
@@ -34,18 +34,18 @@ afterAll(() => server.stop(true));
 function copy(cwd: string) {
   const file = new Session(testCore, "old-session", cwd, "anthropic").file;
   mkdirSync(dirname(file), { recursive: true });
-  const text = readFileSync(FIXTURE, "utf8").replaceAll("/tmp/clue-old-session", cwd);
+  const text = readFileSync(FIXTURE, "utf8").replaceAll("/tmp/orbit-old-session", cwd);
   writeFileSync(file, text);
   return file;
 }
 
 // Compared as JSON text, so a change in the order of a block's fields fails too.
-test("every stored message converts to clue's types and back unchanged", () => {
+test("every stored message converts to orbit's types and back unchanged", () => {
   for (const message of stored) expect(JSON.stringify(toApi(fromApi(message)))).toBe(JSON.stringify(message));
 });
 
 test("an old session loads on the Anthropic provider", () => {
-  const session = Session.load(testCore, copy("/tmp/clue-old-session"))!;
+  const session = Session.load(testCore, copy("/tmp/orbit-old-session"))!;
   expect(session.provider).toBe("anthropic");
   expect(session.transcript).toHaveLength(stored.length);
   expect(session.turns.map((turn) => turn.prompt)).toEqual([
@@ -59,7 +59,7 @@ test("an old session loads on the Anthropic provider", () => {
 });
 
 test("an old session replays its tools, server calls and text", () => {
-  const session = Session.load(testCore, copy("/tmp/clue-old-session"))!;
+  const session = Session.load(testCore, copy("/tmp/orbit-old-session"))!;
   const text = Bun.stripANSI(replay(session).lines.join("\n"));
   expect(text).toContain("Read package.json");
   expect(text).toContain('Searched the web for "bun 1.3"');
@@ -67,8 +67,8 @@ test("an old session replays its tools, server calls and text", () => {
   expect(text).toContain("It is a single dot.");
 });
 
-test("a resumed old session sends its messages as they were stored, and appends clue's records", async () => {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-old-")));
+test("a resumed old session sends its messages as they were stored, and appends orbit's records", async () => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orbit-old-")));
   const file = copy(cwd);
   const copied = parse(readFileSync(file, "utf8"));
   requests.length = 0;
@@ -97,8 +97,8 @@ test("a resumed old session sends its messages as they were stored, and appends 
   expect(reloaded.transcript.slice(0, stored.length).map(toApi)).toEqual(messages(copied));
 }, 15_000);
 
-test("a new session names its provider, and a file with a provider clue lacks doesn't load", () => {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "clue-new-")));
+test("a new session names its provider, and a file with a provider orbit lacks doesn't load", () => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orbit-new-")));
   const session = Session.create(testCore, cwd, "anthropic");
   session.appendMessage({ role: "user", content: "hi" });
   const [header, message] = parse(readFileSync(session.file, "utf8"));

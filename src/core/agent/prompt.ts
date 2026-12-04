@@ -1,4 +1,4 @@
-// clue's system prompt lives in prompts/system.md. Bun embeds it in the binary
+// orbit's system prompt lives in prompts/system.md. Bun embeds it in the binary
 // at build time, so nothing is read from disk at launch.
 //
 // It must stay byte-identical across sessions so the provider caches it. Anything that

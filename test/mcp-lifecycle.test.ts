@@ -49,7 +49,7 @@ afterEach(async () => {
 });
 
 const manager = () => {
-  const made = new McpManager(testCore, mkdtempSync(join(tmpdir(), "clue-mcp-life-")));
+  const made = new McpManager(testCore, mkdtempSync(join(tmpdir(), "orbit-mcp-life-")));
   const stop = cleanup;
   cleanup = async () => {
     await made.closeAll();
@@ -114,7 +114,7 @@ test("connecting a ready server again closes the old client first", async () => 
 });
 
 test("a server that accepts and then dies stops being retried", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "clue-mcp-dies-"));
+  const dir = mkdtempSync(join(tmpdir(), "orbit-mcp-dies-"));
   const starts = join(dir, "starts");
   const script = join(dir, "server.ts");
   // Answers initialize and tools/list over stdio, then exits.

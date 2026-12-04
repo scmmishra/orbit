@@ -1,7 +1,7 @@
 import { isObject } from "../../fs";
 import type { AssistantBlock, AssistantMessage, Message, UserBlock } from "../types";
 
-// clue's messages to and from the Responses API's items. A reply is a list of output items, such as
+// orbit's messages to and from the Responses API's items. A reply is a list of output items, such as
 // reasoning, a message and function calls, and the next request sends them back as input items.
 // Requests set `store: false`, so the API keeps nothing between them and every item goes back whole.
 
@@ -9,7 +9,7 @@ export type Item = Record<string, unknown>;
 
 const opaque = (item: Item) => ({ type: "opaque" as const, native: item });
 
-// The fields of an item that clue has no name for, if there are any.
+// The fields of an item that orbit has no name for, if there are any.
 function rest(item: Item, known: string[]) {
   const fields = Object.fromEntries(Object.entries(item).filter(([key]) => !known.includes(key)));
   return Object.keys(fields).length ? fields : undefined;
@@ -33,13 +33,13 @@ export function callInput(text: string): Record<string, unknown> | null {
   }
 }
 
-// What a web search looked for, as clue's web_search input.
+// What a web search looked for, as orbit's web_search input.
 export function searchInput(item: Item): { query?: string } {
   const action = isObject(item.action) ? item.action : {};
   return typeof action.query === "string" ? { query: action.query } : {};
 }
 
-// One output item as clue's block. Reasoning and web searches keep their whole item, which goes
+// One output item as orbit's block. Reasoning and web searches keep their whole item, which goes
 // back unchanged. A message keeps its id and annotations, a call its item id.
 export function fromItem(item: Item): AssistantBlock {
   switch (item.type) {

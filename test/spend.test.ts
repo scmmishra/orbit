@@ -15,13 +15,13 @@ beforeAll(() => {
 afterAll(() => server.stop(true));
 
 async function ask(prompt: string) {
-  const home = mkdtempSync(join(tmpdir(), "clue-spend-"));
+  const home = mkdtempSync(join(tmpdir(), "orbit-spend-"));
   const run = async (...args: string[]) => {
     const proc = Bun.spawn(["bun", join(import.meta.dir, "../src/main.ts"), "ask", "--json", ...args], {
-      cwd: realpathSync(mkdtempSync(join(tmpdir(), "clue-spend-cwd-"))),
+      cwd: realpathSync(mkdtempSync(join(tmpdir(), "orbit-spend-cwd-"))),
       env: {
         ...process.env,
-        CLUE_HOME: home,
+        ORBIT_HOME: home,
         ANTHROPIC_BASE_URL: server.url.origin,
         ANTHROPIC_API_KEY: "sk-ant-test",
       },
@@ -43,9 +43,9 @@ async function ask(prompt: string) {
   const found = async (id: string) => {
     const code = `const { listSessions } = await import(${JSON.stringify(join(import.meta.dir, "../src/core/sessions/lookup.ts"))});
 const { Core } = await import(${JSON.stringify(join(import.meta.dir, "../src/core/host.ts"))});
-console.log(listSessions(new Core({ home: process.env.CLUE_HOME, credential: () => Promise.reject(new Error("no model calls")) })).map((meta) => meta.id).join(" "), ${JSON.stringify(id)}.length);
+console.log(listSessions(new Core({ home: process.env.ORBIT_HOME, credential: () => Promise.reject(new Error("no model calls")) })).map((meta) => meta.id).join(" "), ${JSON.stringify(id)}.length);
 process.exit(0);`;
-    const proc = Bun.spawn(["bun", "-e", code], { env: { ...process.env, CLUE_HOME: home }, stdout: "pipe" });
+    const proc = Bun.spawn(["bun", "-e", code], { env: { ...process.env, ORBIT_HOME: home }, stdout: "pipe" });
     return new Response(proc.stdout).text();
   };
   return { result: await run(prompt), records, found };
@@ -106,7 +106,7 @@ test("/usage shows what was spent after a rewind to the first prompt", () => {
 });
 
 test("spending outside a turn counts toward the session and /usage", () => {
-  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-spend-"))), "anthropic");
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "orbit-spend-"))), "anthropic");
   session.append({ t: "spend", usage: turn(0).usage, cost: 0.75, model: "claude-opus-5-5", at: 1 });
   expect(session.spent).toBe(0.75);
   const text = usageReport(session.turns, session.compactions, session.rewound, session.spends).join("\n");
@@ -119,7 +119,7 @@ test("token prices add up, and each web search costs a cent", () => {
 });
 
 test("the session's total counts turns, rewound turns and compactions", () => {
-  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-spent-"))), "anthropic");
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "orbit-spent-"))), "anthropic");
   expect(session.spent).toBe(0);
   session.turns.push({ cost: 0.25 } as TurnRecord, { cost: null } as TurnRecord);
   session.rewound.push({ cost: 0.5 } as TurnRecord);

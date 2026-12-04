@@ -59,10 +59,10 @@ test("an interrupt stops the review and holds the action", async () => {
   expect(reviewers.claudeCalls).toEqual([]);
 });
 
-test("clue ask sends a risky action to Haiku", async () => {
+test("orbit ask sends a risky action to Haiku", async () => {
   const proc = Bun.spawn(["bun", join(import.meta.dir, "../src/main.ts"), "ask", "please push"], {
-    cwd: mkdtempSync(join(tmpdir(), "clue-review-")),
-    env: { ...process.env, SHELL: "/bin/sh", CLUE_HOME: mkdtempSync(join(tmpdir(), "clue-review-home-")) },
+    cwd: mkdtempSync(join(tmpdir(), "orbit-review-")),
+    env: { ...process.env, SHELL: "/bin/sh", ORBIT_HOME: mkdtempSync(join(tmpdir(), "orbit-review-home-")) },
     stdout: "pipe",
     stderr: "pipe",
   });

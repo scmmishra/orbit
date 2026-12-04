@@ -23,7 +23,7 @@ const turn = (prompt: string): TurnRecord => ({
 });
 
 function chat(prompts: string[]) {
-  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-rewind-"))), "anthropic");
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "orbit-rewind-"))), "anthropic");
   prompts.forEach((prompt, index) => {
     session.appendMessage({
       role: "user",
@@ -52,7 +52,7 @@ test("every prompt is a point, without the context or tool results", () => {
   ]);
 });
 
-test("clue's own continue message isn't a prompt", () => {
+test("orbit's own continue message isn't a prompt", () => {
   const session = chat(["one"]);
   session.appendMessage({ role: "user", content: CONTINUE_PROMPT });
   expect(session.rewindPoints).toHaveLength(1);

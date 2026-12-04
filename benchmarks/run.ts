@@ -1,7 +1,7 @@
-// Benchmarks for clue's three waits: start, resume and first token.
+// Benchmarks for orbit's three waits: start, resume and first token.
 //   bun benchmarks/run.ts [--runs 30] [--check]
 // Times are wall-clock from spawn, measured with Bun.nanoseconds(). Each
-// benchmark runs in a pseudo-terminal, the way a person starts clue.
+// benchmark runs in a pseudo-terminal, the way a person starts orbit.
 
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,15 +14,15 @@ import { benchCore } from "./core";
 import { seedSession } from "./seed";
 
 const ROOT = join(import.meta.dir, "..");
-const BINARY = join(ROOT, "dist", "clue");
+const BINARY = join(ROOT, "dist", "orbit");
 // The Bun running this script, not whatever "bun" is on PATH (a version-manager shim adds ~30 ms).
 const SOURCE = [process.execPath, join(ROOT, "src", "main.ts")];
 const runsFlag = process.argv.indexOf("--runs");
 const RUNS = runsFlag > 0 ? Number(process.argv[runsFlag + 1]) : 30;
 const WARMUP = 3;
 
-// The benchmark's own clue home, so nothing touches ~/.clue.
-const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-bench-")));
+// The benchmark's own orbit home, so nothing touches ~/.orbit.
+const home = realpathSync(mkdtempSync(join(tmpdir(), "orbit-bench-")));
 const core = benchCore(home);
 const project = join(home, "project");
 mkdirSync(project, { recursive: true });
@@ -41,7 +41,7 @@ async function inPty(command: string[], env: Record<string, string> = {}) {
   const decoder = new TextDecoder();
   const terminal = new Bun.Terminal({ cols: 120, rows: 40, data: (_t, data) => (output += decoder.decode(data)) });
   const start = Bun.nanoseconds();
-  const proc = Bun.spawn(command, { cwd: project, env: { ...process.env, CLUE_HOME: home, ...env }, terminal });
+  const proc = Bun.spawn(command, { cwd: project, env: { ...process.env, ORBIT_HOME: home, ...env }, terminal });
   await proc.exited;
   const ms = (Bun.nanoseconds() - start) / 1e6;
   terminal.close();
@@ -76,17 +76,17 @@ const table = (title: string, rows: string[]) =>
   lines.push(`\n### ${title}\n`, "| | median ms | p90 ms | min ms |", "|---|---|---|---|", ...rows);
 
 console.error(
-  `clue benchmarks: ${RUNS} runs each after ${WARMUP} warmups, Bun ${Bun.version}, ${process.platform}-${process.arch}`,
+  `orbit benchmarks: ${RUNS} runs each after ${WARMUP} warmups, Bun ${Bun.version}, ${process.platform}-${process.arch}`,
 );
 
 // 1. Process start and exit, no UI.
 const versionBinary = await sample([BINARY, "--version"]);
 const versionSource = await sample([...SOURCE, "--version"]);
-table("clue --version (start and exit)", [row("binary", versionBinary.wall), row("from source", versionSource.wall)]);
+table("orbit --version (start and exit)", [row("binary", versionBinary.wall), row("from source", versionSource.wall)]);
 
 // 2. Start to a ready prompt.
-const readyBinary = await sample([BINARY], { CLUE_BENCH_READY: "1" }, readyMs);
-const readySource = await sample(SOURCE, { CLUE_BENCH_READY: "1" }, readyMs);
+const readyBinary = await sample([BINARY], { ORBIT_BENCH_READY: "1" }, readyMs);
+const readySource = await sample(SOURCE, { ORBIT_BENCH_READY: "1" }, readyMs);
 table("Start to ready prompt", [
   row("binary, inside the process", readyBinary.internal),
   row("binary, wall clock incl. exit", readyBinary.wall),
@@ -95,15 +95,15 @@ table("Start to ready prompt", [
 
 // 3. Resume a long session to a ready prompt, last screen printed.
 seedSession(core, project, 120);
-const check = await inPty([BINARY, "-c"], { CLUE_BENCH_READY: "1" });
-if (!Bun.stripANSI(check.output).includes("120 prompts")) throw new Error("clue -c did not resume the seeded session");
-const resumeBinary = await sample([BINARY, "-c"], { CLUE_BENCH_READY: "1" }, readyMs);
-table("Resume a 120-prompt session to ready prompt (clue -c)", [
+const check = await inPty([BINARY, "-c"], { ORBIT_BENCH_READY: "1" });
+if (!Bun.stripANSI(check.output).includes("120 prompts")) throw new Error("orbit -c did not resume the seeded session");
+const resumeBinary = await sample([BINARY, "-c"], { ORBIT_BENCH_READY: "1" }, readyMs);
+table("Resume a 120-prompt session to ready prompt (orbit -c)", [
   row("binary, inside the process", resumeBinary.internal),
   row("binary, wall clock incl. exit", resumeBinary.wall),
 ]);
 
-// 4. First token, client side: against a local stand-in API, so this is clue's own overhead.
+// 4. First token, client side: against a local stand-in API, so this is orbit's own overhead.
 const server = startMockApi();
 const firstToken: number[] = [];
 const askWall: number[] = [];
@@ -111,7 +111,7 @@ for (let run = 0; run < WARMUP + RUNS; run++) {
   const start = Bun.nanoseconds();
   const proc = Bun.spawn([BINARY, "ask", "--json", "what is this package?"], {
     cwd: project,
-    env: { ...process.env, CLUE_HOME: home, ANTHROPIC_BASE_URL: server.url.origin, ANTHROPIC_API_KEY: "sk-ant-bench" },
+    env: { ...process.env, ORBIT_HOME: home, ANTHROPIC_BASE_URL: server.url.origin, ANTHROPIC_API_KEY: "sk-ant-bench" },
     stdout: "pipe",
     stderr: "ignore",
   });
@@ -123,9 +123,9 @@ for (let run = 0; run < WARMUP + RUNS; run++) {
   if (typeof result.first_token_ms === "number") firstToken.push(result.first_token_ms);
 }
 server.stop(true);
-table("First token, clue's own overhead (local stand-in API, no model time)", [
+table("First token, orbit's own overhead (local stand-in API, no model time)", [
   row("prompt sent to first token", stats(firstToken)),
-  row("clue ask, whole run with one tool call", stats(askWall)),
+  row("orbit ask, whole run with one tool call", stats(askWall)),
 ]);
 
 // 5. Hot paths inside one process.

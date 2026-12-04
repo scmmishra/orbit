@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOSTS, setUp, type AuthSource } from "../auth";
-import { CLUE_HOME, loadSettings, paths, settingsWarnings } from "../config";
+import { ORBIT_HOME, loadSettings, paths, settingsWarnings } from "../config";
 import { McpManager, providerName, providerOf, resolveModel, type Core, type ProviderId } from "../core";
 import { VERSION } from "../version";
 import { style, width } from "../ui/ansi";
@@ -24,7 +24,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 async function versionCheck() {
   try {
     const latest = await latestTag();
-    if (isNewer(latest, VERSION)) return warn("version", `${VERSION}. ${latest} is available. Run \`clue upgrade\`.`);
+    if (isNewer(latest, VERSION)) return warn("version", `${VERSION}. ${latest} is available. Run \`orbit upgrade\`.`);
     return ok("version", `${VERSION}, up to date`);
   } catch (error) {
     return warn("version", `${VERSION}. The latest release couldn't be checked: ${message(error)}`);
@@ -68,14 +68,14 @@ function settingsCheck() {
 }
 
 function homeCheck() {
-  const probe = join(CLUE_HOME, `.doctor-${process.pid}`);
+  const probe = join(ORBIT_HOME, `.doctor-${process.pid}`);
   try {
-    mkdirSync(CLUE_HOME, { recursive: true });
+    mkdirSync(ORBIT_HOME, { recursive: true });
     writeFileSync(probe, "");
     rmSync(probe);
-    return ok("home", CLUE_HOME);
+    return ok("home", ORBIT_HOME);
   } catch (error) {
-    return fail("home", `${CLUE_HOME} isn't writable: ${message(error)}`);
+    return fail("home", `${ORBIT_HOME} isn't writable: ${message(error)}`);
   }
 }
 

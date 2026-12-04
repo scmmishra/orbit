@@ -1,4 +1,4 @@
-// clue's core: the agent loop, sessions, tools, permissions, MCP servers and skills. A program runs
+// orbit's core: the agent loop, sessions, tools, permissions, MCP servers and skills. A program runs
 // it by building a Core from a CoreHost, and passes that Core to every part it uses. Everything a
 // host may use is exported here. The rest of src/core is internal.
 
@@ -37,7 +37,7 @@ export {
   resolveModel,
 } from "./providers/models";
 
-// The providers, and what a model call reports, in clue's terms.
+// The providers, and what a model call reports, in orbit's terms.
 export { DEFAULT_PROVIDER, providerName, providerSignIn, type ProviderId } from "./providers/registry";
 export type { OAuthClient, SignIn, SignInTokens } from "./providers/provider";
 export {
@@ -94,7 +94,7 @@ export {
   type ServerConfig,
 } from "./mcp/config";
 
-// Images in a prompt, and helpers the clue app shares with the core.
+// Images in a prompt, and helpers the orbit app shares with the core.
 export { display, encodeImage, isLargeImage, MAX_IMAGE_BYTES, shrinkImage } from "./tools/files";
 export { msSince, now, uptimeMs } from "./clock";
 export { ensureDir, isObject, readJson, type JsonObject } from "./fs";
