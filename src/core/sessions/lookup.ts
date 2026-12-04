@@ -63,13 +63,9 @@ export const nameFormatProblem = (name: string) =>
 export const sessionNamedIn = (core: Core, cwd: string, name: string) =>
   sessionsNamed(core, name).find((meta) => meta.cwd === cwd) ?? null;
 
-// Why a session in this folder can't take this name, or null when it can.
-export function nameProblem(core: Core, cwd: string, name: string, self?: string) {
-  const format = nameFormatProblem(name);
-  if (format) return format;
-  if (!sessionsNamed(core, name).some((meta) => meta.cwd === cwd && meta.id !== self)) return null;
-  return `A session named ${name} already exists here. Resume it with clue -r ${name}.`;
-}
+// True when another session in this folder has this name. `self` is the session that asks.
+export const nameTaken = (core: Core, cwd: string, name: string, self?: string) =>
+  sessionsNamed(core, name).some((meta) => meta.cwd === cwd && meta.id !== self);
 
 // The sessions an id or name points at: an exact id, then a name, here before elsewhere,
 // then an id prefix. More than one result means the name is used in several other folders.

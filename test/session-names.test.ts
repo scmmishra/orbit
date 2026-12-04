@@ -3,7 +3,15 @@ import { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { listSessions, nameProblem, projectKey, resolveSession, sessionFile } from "../src/core/sessions/lookup";
+import { renameProblem } from "../src/app";
+import {
+  listSessions,
+  nameFormatProblem,
+  nameTaken,
+  projectKey,
+  resolveSession,
+  sessionFile,
+} from "../src/core/sessions/lookup";
 import { Session } from "../src/core/sessions/session";
 import { sessionsIn } from "../src/ui/picker";
 import { testCore } from "./core";
@@ -88,18 +96,19 @@ test("a subagent's session stays out of the index", () => {
 });
 
 test.each(["", "has space", "a/b", "-flag", "a".repeat(65), "naïve", "a:b"])("%j is not a valid name", (name) => {
-  expect(nameProblem(testCore, folder(), name)).toContain("A session name");
+  expect(nameFormatProblem(name)).toContain("A session name");
 });
 
 test.each(["auth-fix", "a", "v1.2_final", "A".repeat(64)])("%s is a valid name", (name) => {
-  expect(nameProblem(testCore, folder(), name)).toBeNull();
+  expect(nameFormatProblem(name)).toBeNull();
 });
 
 test("a name taken in this folder is refused, and says how to resume it", () => {
   const cwd = folder();
   const name = unique();
   saved(cwd, name);
-  expect(nameProblem(testCore, cwd, name)).toBe(
+  expect(nameTaken(testCore, cwd, name)).toBe(true);
+  expect(renameProblem(testCore, cwd, name, "another-session")).toBe(
     `A session named ${name} already exists here. Resume it with clue -r ${name}.`,
   );
 });
@@ -108,7 +117,7 @@ test("names compare without case, and show the capitals as typed", () => {
   const cwd = folder();
   const name = `Auth-${unique()}`;
   const session = saved(cwd, name);
-  expect(nameProblem(testCore, cwd, name.toLowerCase())).toContain("already exists");
+  expect(nameTaken(testCore, cwd, name.toLowerCase())).toBe(true);
   expect(ids(resolveSession(testCore, name.toUpperCase(), cwd))).toEqual([session.id]);
   expect(resolveSession(testCore, name.toUpperCase(), cwd)[0].name).toBe(name);
 });
@@ -116,14 +125,14 @@ test("names compare without case, and show the capitals as typed", () => {
 test("two folders can use the same name", () => {
   const name = unique();
   saved(folder(), name);
-  expect(nameProblem(testCore, folder(), name)).toBeNull();
+  expect(nameTaken(testCore, folder(), name)).toBe(false);
 });
 
 test("a session can change the case of its own name", () => {
   const cwd = folder();
   const name = `lower-${unique()}`;
   const session = saved(cwd, name);
-  expect(nameProblem(testCore, cwd, name.toUpperCase(), session.id)).toBeNull();
+  expect(nameTaken(testCore, cwd, name.toUpperCase(), session.id)).toBe(false);
 });
 
 test("a deleted session frees its name", () => {
@@ -131,7 +140,7 @@ test("a deleted session frees its name", () => {
   const name = unique();
   const session = saved(cwd, name);
   rmSync(session.file);
-  expect(nameProblem(testCore, cwd, name)).toBeNull();
+  expect(nameTaken(testCore, cwd, name)).toBe(false);
 });
 
 test("an exact id wins over a session with that name", () => {

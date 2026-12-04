@@ -354,7 +354,7 @@ export class Permissions {
         : fieldOf(input, "path")
           ? pathRule(this.rules, tool.name, this.cwd, subject)
           : ruleFor(this.rules, tool.name, subject);
-    if (rule === "deny") return { action: "deny", subject, reason: "a deny rule in ~/.clue/settings.json" };
+    if (rule === "deny") return { action: "deny", subject, reason: "a deny rule in the user's permission settings" };
     if (tool.readOnly) return { action: "run", subject };
     if (rule === "allow") return { action: "run", subject };
     if (this.granted(tool.name, subject, runsCommand)) return { action: "run", subject };

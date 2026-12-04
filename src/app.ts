@@ -15,7 +15,8 @@ import {
   McpManager,
   modelLabel,
   msSince,
-  nameProblem,
+  nameFormatProblem,
+  nameTaken,
   now,
   PAIR_EFFORTS,
   pairEffort,
@@ -75,6 +76,14 @@ const COMMANDS: Command[] = [
 const DOUBLE_PRESS_MS = 1500;
 // A slash command's name has no second slash, so a pasted path like /tmp/a.png is a prompt.
 const SLASH_COMMAND = /^\/[\w-]*(\s|$)/;
+
+// Why /rename can't give this session the name, or null when it can.
+export function renameProblem(core: Core, cwd: string, name: string, self: string) {
+  const format = nameFormatProblem(name);
+  if (format) return format;
+  if (!nameTaken(core, cwd, name, self)) return null;
+  return `A session named ${name} already exists here. Resume it with clue -r ${name}.`;
+}
 
 // Who owns the keyboard and the live area. Each mode has one key handler and one renderer,
 // set together by App.enter, so they can't disagree.
@@ -893,7 +902,7 @@ export class App {
               ? `This session is ${style.bold(this.session.name)}.`
               : style.muted("This session has no name. Set one with /rename <name>."),
           );
-        const problem = nameProblem(this.core, this.cwd, name, this.session.id);
+        const problem = renameProblem(this.core, this.cwd, name, this.session.id);
         if (problem) return say(style.red(problem));
         this.session.rename(name);
         return say(`Session is now ${style.bold(name)}.`);

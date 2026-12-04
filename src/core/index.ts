@@ -58,7 +58,7 @@ export {
   latestSessionFile,
   listSessions,
   nameFormatProblem,
-  nameProblem,
+  nameTaken,
   realFolder,
   resolveSession,
   sessionFile,
