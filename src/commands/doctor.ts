@@ -3,10 +3,7 @@ import { join } from "node:path";
 import { getClient } from "../client";
 import { resolveAuth, type AuthSource } from "../auth";
 import { CLUE_HOME, loadSettings, paths, settingsWarnings } from "../config";
-import { VERSION } from "../core/version";
-import { resolveModel } from "../core/agent/models";
-import type { Core } from "../core/host";
-import { McpManager } from "../core/mcp/manager";
+import { McpManager, resolveModel, VERSION, type Core } from "../core";
 import { style, width } from "../ui/ansi";
 import { isNewer, latestTag } from "./upgrade";
 

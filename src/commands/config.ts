@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import { openEditor } from "../ui/open-editor";
 import { checkSetting, isSetting, loadSettings, paths, settingsProblems } from "../config";
-import { isObject, readJson, type JsonObject } from "../core/fs";
+import { isObject, readJson, type JsonObject } from "../core";
 
 const USAGE = `Usage:
   clue config show [--json]         the settings in use, and where each comes from

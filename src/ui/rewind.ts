@@ -1,6 +1,4 @@
-import type { UndoResult } from "../core/agent/undo";
-import type { RewindPoint } from "../core/sessions/session";
-import { display } from "../core/tools/files";
+import { display, type RewindPoint, type UndoResult } from "../core";
 import { columns, rows as terminalRows, style, truncate } from "./ansi";
 import { MAX_ROWS } from "./file-mention";
 import type { Key } from "./screen";

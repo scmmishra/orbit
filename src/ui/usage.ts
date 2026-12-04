@@ -1,11 +1,12 @@
-import { DEFAULT_COMPACT_AT, modelLabel } from "../core/agent/models";
 import {
+  DEFAULT_COMPACT_AT,
   lastContextSize,
+  modelLabel,
   totalCost,
   type CompactionRecord,
   type SpendRecord,
   type TurnRecord,
-} from "../core/sessions/session";
+} from "../core";
 import { money, style, tokens } from "./ansi";
 
 const LABEL_WIDTH = 10;

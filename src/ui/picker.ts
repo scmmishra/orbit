@@ -1,6 +1,4 @@
-import type { Core } from "../core/host";
-import { listSessions, realFolder } from "../core/sessions/lookup";
-import type { SessionMeta } from "../core/sessions/session-index";
+import { listSessions, realFolder, type Core, type SessionMeta } from "../core";
 import { columns, pad, rows, style, truncate, width } from "./ansi";
 import type { Key, Keyboard, Screen } from "./screen";
 

@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
-import { VERSION } from "../core/version";
+import { VERSION } from "../core";
 import installer from "../../install.sh" with { type: "text" };
 
 // Set by scripts/build.ts: "release" for published binaries, "local" for a build on this machine.

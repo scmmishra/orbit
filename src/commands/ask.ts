@@ -1,12 +1,16 @@
-import { Agent, type AgentEvents } from "../core/agent/loop";
-import { modelLabel } from "../core/agent/models";
+import {
+  Agent,
+  discoverSkills,
+  McpManager,
+  modelLabel,
+  Permissions,
+  type AgentEvents,
+  type Core,
+  type Session,
+  type Usage,
+} from "../core";
 import { getClient } from "../client";
 import type { ClueSettings } from "../config";
-import type { Core } from "../core/host";
-import { McpManager } from "../core/mcp/manager";
-import { Permissions } from "../core/permissions/permissions";
-import type { Session, Usage } from "../core/sessions/session";
-import { discoverSkills } from "../core/skills";
 import { describeError } from "../errors";
 
 // One request without the interactive shell. The answer goes to stdout;

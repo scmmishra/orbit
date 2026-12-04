@@ -1,4 +1,4 @@
-import { promptText, steerText, type Session, type ToolRecord, type TurnRecord } from "../core/sessions/session";
+import { promptText, steerText, type Session, type ToolRecord, type TurnRecord } from "../core";
 import { columns, duration, money, rows, style, truncate, wrapLine } from "./ansi";
 import { renderMarkdown } from "./markdown";
 import type { Key } from "./screen";

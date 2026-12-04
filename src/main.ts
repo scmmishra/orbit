@@ -5,19 +5,25 @@
 import { existsSync } from "node:fs";
 import { getClient } from "./client";
 import { CLUE_HOME, loadSettings, settingsWarnings, type ClueSettings } from "./config";
-import { Core } from "./core/host";
-import { EFFORTS, PERMISSION_MODES, type Effort, type PermissionMode } from "./core/settings";
-import { VERSION } from "./core/version";
 import {
+  Core,
+  EFFORTS,
   latestSessionFile,
+  McpManager,
   nameFormatProblem,
+  pairEffort,
+  PERMISSION_MODES,
   realFolder,
+  resolveModel,
   resolveSession,
+  Session,
   sessionFile,
   sessionNamedIn,
-} from "./core/sessions/lookup";
-import { Session } from "./core/sessions/session";
-import type { SessionMeta } from "./core/sessions/session-index";
+  VERSION,
+  type Effort,
+  type PermissionMode,
+  type SessionMeta,
+} from "./core";
 
 const HELP = `clue ${VERSION}: a coding agent for the terminal
 
@@ -173,10 +179,7 @@ async function main() {
   }
 
   if (command === "mcp") {
-    const [{ mcpCommand }, { McpManager }] = await Promise.all([
-      import("./commands/mcp"),
-      import("./core/mcp/manager"),
-    ]);
+    const { mcpCommand } = await import("./commands/mcp");
     const manager = new McpManager(core, process.cwd());
     manager.startAll();
     await mcpCommand(positional, manager, (lines) => process.stdout.write(`${lines.join("\n")}\n`));
@@ -194,7 +197,6 @@ async function main() {
   }
 
   const settings = settingsFrom(flags);
-  const { pairEffort, resolveModel } = await import("./core/agent/models");
   settings.model = resolveModel(settings.model);
   settings.effort = pairEffort(settings.model, settings.effort);
 

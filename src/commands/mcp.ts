@@ -1,13 +1,14 @@
 import {
+  forgetLogin,
   loadServers,
   projectMcpFile,
   removeServer,
   saveServer,
   setApproval,
   transportOf,
+  type McpManager,
   type ServerConfig,
-} from "../core/mcp/config";
-import { forgetLogin, type McpManager } from "../core/mcp/manager";
+} from "../core";
 import { homePath, style } from "../ui/ansi";
 
 const STATUS_STYLE: Record<string, (text: string) => string> = {

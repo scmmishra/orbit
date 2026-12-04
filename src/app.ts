@@ -1,34 +1,45 @@
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { Agent, type AgentEvents, type Steer } from "./core/agent/loop";
-import { msSince, now, uptimeMs } from "./core/clock";
-import { describeError } from "./errors";
-import { gitBranch } from "./core/agent/context";
 import {
   advisorOf,
+  Agent,
   apiModel,
   compactAt,
+  discoverSkills,
+  display,
+  EFFORTS,
+  encodeImage,
+  gitBranch,
   KNOWN_MODELS,
+  McpManager,
   modelLabel,
+  msSince,
+  nameProblem,
+  now,
   PAIR_EFFORTS,
   pairEffort,
+  PERMISSION_MODES,
+  Permissions,
   resolveModel,
-} from "./core/agent/models";
+  Session,
+  sessionFile,
+  uptimeMs,
+  type AgentEvents,
+  type Core,
+  type Effort,
+  type PermissionMode,
+  type PromptImage,
+  type Question,
+  type Skill,
+  type Steer,
+  type TurnRecord,
+} from "./core";
+import { describeError } from "./errors";
 import { getClient, MissingCredentials, preconnect } from "./client";
 import { mcpCommand } from "./commands/mcp";
 import { lastReply } from "./copy";
 import type { ClueSettings } from "./config";
-import { EFFORTS, PERMISSION_MODES, type Effort, type PermissionMode } from "./core/settings";
-import type { Core } from "./core/host";
-import { McpManager } from "./core/mcp/manager";
-import { Permissions } from "./core/permissions/permissions";
-import { nameProblem, sessionFile } from "./core/sessions/lookup";
-import { Session, type PromptImage, type TurnRecord } from "./core/sessions/session";
-import { encodeImage } from "./core/tools/files";
-import { display } from "./core/tools/files";
-import { discoverSkills, type Skill } from "./core/skills";
-import type { Question } from "./core/tools/types";
 import { duration, homePath, style, tokens } from "./ui/ansi";
 import { Editor, type Command } from "./ui/editor";
 import { listPaths, recentPaths } from "./ui/file-mention";

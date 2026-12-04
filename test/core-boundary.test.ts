@@ -40,3 +40,19 @@ const e = await import("./e");`;
 test("the core imports nothing from outside src/core", () => {
   expect(crossings()).toEqual([]);
 });
+
+// The app is one host of the core, so it uses only what the index exports, as other hosts do.
+test("the app reaches the core only through its index", () => {
+  const SRC = join(ROOT, "src");
+  const found: string[] = [];
+  for (const path of new Glob("**/*.ts").scanSync({ cwd: SRC })) {
+    const file = join(SRC, path);
+    if (file.startsWith(`${CORE}/`)) continue;
+    for (const [, specifier] of readFileSync(file, "utf8").matchAll(SPECIFIER)) {
+      if (!specifier.startsWith(".")) continue;
+      const target = resolve(dirname(file), specifier);
+      if (target.startsWith(`${CORE}/`)) found.push(`${relative(ROOT, file)} -> ${relative(ROOT, target)}`);
+    }
+  }
+  expect(found).toEqual([]);
+});

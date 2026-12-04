@@ -1,16 +1,18 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { ensureDir, isObject, readJson } from "./core/fs";
-import { ruleProblems } from "./core/permissions/permissions";
 import {
   DEFAULT_SETTINGS,
   EFFORTS,
+  ensureDir,
+  isObject,
   PERMISSION_MODES,
+  readJson,
+  ruleProblems,
   type Effort,
   type PermissionMode,
   type Settings,
-} from "./core/settings";
+} from "./core";
 
 export const CLUE_HOME = process.env.CLUE_HOME ?? join(homedir(), ".clue");
 
