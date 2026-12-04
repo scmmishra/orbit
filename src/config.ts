@@ -46,7 +46,6 @@ const RULE_TOOLS = [
   "shell",
   "subagent",
   "skill",
-  "install_skill",
   "capability_search",
   "mcp_call",
   "ask_user_question",

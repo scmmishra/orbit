@@ -1,7 +1,7 @@
-import { cpSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { homedir } from "node:os";
-import { ensureDir, paths } from "../config";
+import { paths } from "../config";
 import { checkFields, type Tool } from "./types";
 
 export type Skill = { name: string; description: string; dir: string };
@@ -88,44 +88,5 @@ export const skillTool: Tool<{ name: string; resource?: string }> = {
     const resources = listResources(skill.dir);
     const text = readFileSync(join(skill.dir, "SKILL.md"), "utf8");
     return { content: resources.length ? `${text}\n\nFiles in this skill: ${resources.join(", ")}` : text };
-  },
-};
-
-export const installSkill: Tool<{ source: string }> = {
-  name: "install_skill",
-  description:
-    "Install a skill into ~/.clue/skills from a local folder or a git repository URL. The folder must contain SKILL.md.",
-  schema: {
-    type: "object",
-    properties: { source: { type: "string", description: "Local folder path or git URL." } },
-    required: ["source"],
-    additionalProperties: false,
-  },
-  kind: "skill",
-  label: (input, done) => `${done ? "Installed" : "Installing"} skill from ${input.source}`,
-  validate: (input) => checkFields(input, { source: "string" }),
-  async run(input, context) {
-    ensureDir(paths.skills);
-    let dir = resolve(context.cwd, input.source);
-    if (/^(https?:|git@)/.test(input.source)) {
-      const target = join(paths.skills, basename(input.source).replace(/\.git$/, ""));
-      if (existsSync(target)) return { content: `${target} already exists.`, isError: true };
-      const proc = Bun.spawn(["git", "clone", "--depth", "1", input.source, target], {
-        stdout: "pipe",
-        stderr: "pipe",
-        signal: context.signal,
-      });
-      if ((await proc.exited) !== 0) return { content: await new Response(proc.stderr).text(), isError: true };
-      dir = target;
-    } else {
-      if (!existsSync(join(dir, "SKILL.md"))) return { content: `${input.source} has no SKILL.md.`, isError: true };
-      const target = join(paths.skills, basename(dir));
-      if (existsSync(target)) return { content: `${target} already exists.`, isError: true };
-      cpSync(dir, target, { recursive: true });
-      dir = target;
-    }
-    if (!existsSync(join(dir, "SKILL.md")))
-      return { content: `Installed ${dir}, but it has no SKILL.md at its root.`, isError: true };
-    return { content: `Installed skill at ${dir}. It is available from the next session.` };
   },
 };

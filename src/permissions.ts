@@ -202,7 +202,6 @@ export function subjectOf(tool: Tool, input: unknown): string {
   }
   if (tool.name === "mcp_call") return `${String(field("server"))}.${String(field("tool"))}`;
   if (field("path")) return String(field("path"));
-  if (tool.name === "install_skill") return String(field("source") ?? "");
   return "";
 }
 
@@ -281,8 +280,6 @@ export function approvalQuestion(tool: Tool, input: unknown) {
       return `Write ${subject}?`;
     case "mcp_call":
       return `Call ${subject}?`;
-    case "install_skill":
-      return `Install a skill from ${subject}?`;
     default:
       return `Allow ${tool.name}${subject ? ` ${subject}` : ""}?`;
   }
