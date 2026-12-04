@@ -72,7 +72,7 @@ function readInstructions(file: string) {
   }
 }
 
-// Instruction files from the git root down to the folder clue started in, plus the AGENTS.md in the
+// Instruction files from the git root down to the session's folder, plus the AGENTS.md in the
 // host's home.
 export function instructionFiles(cwd: string, agentsFile: string): string[] {
   const root = gitRoot(cwd) ?? cwd;

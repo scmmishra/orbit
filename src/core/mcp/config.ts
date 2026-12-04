@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ensureDir, readJson } from "../fs";
 import type { Core } from "../host";
@@ -76,5 +76,3 @@ export function setApproval(core: Core, cwd: string, entry: Approvable, value: "
   approvals[cwd][entry.name] = value === "approved" ? `approved:${configHash(entry.config)}` : "rejected";
   writeFileSync(core.paths.approvals, `${JSON.stringify(approvals, null, 2)}\n`);
 }
-
-export const hasProjectMcp = (cwd: string) => existsSync(projectMcpFile(cwd));

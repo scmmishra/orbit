@@ -46,7 +46,7 @@ type EarlyRuns = {
 
 export type ConfirmAnswer = "once" | "always" | "no";
 
-// What the loop tells the interface. The terminal UI and `clue ask` each implement it.
+// What the loop tells its host. clue's terminal UI and `clue ask` each implement it.
 export type AgentEvents = {
   thinking(note: string | null): void;
   text(delta: string): void;

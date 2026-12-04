@@ -105,7 +105,7 @@ async function captureState(paths: ShellFiles): Promise<ShellState> {
       stdin: "ignore",
       env: captureBase(),
       // An interactive shell takes the terminal's foreground while it starts. Without its own
-      // session it would do that to clue's terminal, and a key pressed then would suspend clue.
+      // session it would do that to the host's terminal, and a key pressed then would suspend the host.
       detached: true,
     });
     const timer = setTimeout(() => proc.kill(), 10_000);

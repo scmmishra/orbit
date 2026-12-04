@@ -1,5 +1,5 @@
-// Runs one turn on a saved session, in its own process. The API client is cached per process,
-// so a test that starts its own mock server can't share one with the other test files.
+// Runs one turn on a saved session, in its own process, against the API that ANTHROPIC_BASE_URL
+// names.
 import { Agent } from "../src/core/agent/loop";
 import { Permissions } from "../src/core/permissions/permissions";
 import { Session } from "../src/core/sessions/session";

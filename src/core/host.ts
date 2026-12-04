@@ -16,7 +16,7 @@ export type CoreHost = {
 };
 
 // The files the core keeps under a host's home.
-export function corePaths(home: string) {
+function corePaths(home: string) {
   return {
     home,
     agents: join(home, "AGENTS.md"),
