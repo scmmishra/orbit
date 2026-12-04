@@ -129,7 +129,7 @@ async function captureState(paths: ShellFiles): Promise<ShellState> {
   return { startup: {}, hasSnapshot: false };
 }
 
-export class UserShell {
+export class ShellEnv {
   private state: Promise<ShellState> | null = null;
 
   constructor(private paths: ShellFiles) {}

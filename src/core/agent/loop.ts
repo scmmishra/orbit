@@ -19,11 +19,11 @@ import { findTool } from "../tools";
 import type { Skill } from "../skills";
 import { clip, type Question, type SubagentChoice, type ToolContext, type ToolOutput } from "../tools/types";
 import { keptCount } from "./compaction";
-import { buildContext } from "./context";
+import { buildContext, prefetchGitStatus, type PrefetchedStatus } from "./context";
 import { msSince, now } from "../clock";
 import { advisorOf, apiModel, compactAt, emptyUsage, modelLabel, responseCost, responseUsage } from "./models";
 import { COMPACT_PROMPT } from "./prompt";
-import { dropRejectedFeature, toolInputBroken } from "../providers/anthropic";
+import { toolInputBroken } from "../providers/anthropic";
 import { MessageThread, threadErrorCode } from "./thread";
 import { UndoStack, type UndoResult } from "./undo";
 
@@ -115,6 +115,7 @@ export class Agent {
   private streamed: StreamUsage | null = null;
   // Sits between this agent's requests and the SDK. Subagents have short sessions and go without.
   readonly thread: MessageThread | undefined;
+  private gitStatus: PrefetchedStatus | null = null;
 
   constructor(private options: AgentOptions) {
     this.undo.startAt(options.session.transcript.length);
@@ -123,6 +124,12 @@ export class Agent {
 
   get session() {
     return this.options.session;
+  }
+
+  // Starts the git status the first turn sends, so it is ready when the user sends a prompt.
+  // Does nothing when the session already sent its context.
+  prefetchGitStatus() {
+    if (this.options.session.needsContext) this.gitStatus = prefetchGitStatus(this.options.cwd);
   }
 
   // Replaces the older messages with a summary Claude writes, and keeps the latest ones as they
@@ -243,7 +250,9 @@ export class Agent {
         this.options.skills(),
         this.options.mcp.configuredNames(),
         this.seenInstructions,
+        this.gitStatus,
       );
+      this.gitStatus = null;
       session.appendMessage({
         role: "user",
         content: [{ type: "text", text: context }, { type: "text", text: prompt }, ...images],
@@ -316,7 +325,7 @@ export class Agent {
         if (
           error instanceof Sdk.BadRequestError &&
           featureRetries < MAX_FEATURE_RETRIES &&
-          dropRejectedFeature(error)
+          this.options.core.provider.dropRejectedFeature(error)
         ) {
           featureRetries += 1;
           continue;

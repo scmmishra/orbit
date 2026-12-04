@@ -2,10 +2,12 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildRequest, dropRejectedFeature } from "../src/core/providers/anthropic";
+import { AnthropicProvider } from "../src/core/providers/anthropic";
 import { Session } from "../src/core/sessions/session";
 import { requests, startMockApi, threadFaults, wire } from "./mock-api";
-import { testCore } from "./core";
+import { testClient, testCore } from "./core";
+
+const provider = new AnthropicProvider(testClient);
 
 let server: ReturnType<typeof startMockApi>;
 const home = mkdtempSync(join(tmpdir(), "clue-test-"));
@@ -108,8 +110,8 @@ test("a torn line followed by one record keeps that record", () => {
 });
 
 test("a 400 turns off only a feature it names", () => {
-  expect(dropRejectedFeature(new Error("messages.0: image exceeds the size limit"))).toBe(false);
-  const request = buildRequest({ model: "claude-opus-5-5", effort: "medium", messages: [] }) as any;
+  expect(provider.dropRejectedFeature(new Error("messages.0: image exceeds the size limit"))).toBe(false);
+  const request = provider.buildRequest({ model: "claude-opus-5-5", effort: "medium", messages: [] }) as any;
   expect(request.fallbacks).toBe("default");
   expect(request.thinking.display).toBe("updates");
 });

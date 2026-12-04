@@ -2,10 +2,12 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildRequest } from "../src/core/providers/anthropic";
+import { AnthropicProvider } from "../src/core/providers/anthropic";
 import { fingerprint, MessageThread, THREAD_IDLE_MS, THREADS_BETA } from "../src/core/agent/thread";
 import { Session } from "../src/core/sessions/session";
-import { testCore } from "./core";
+import { testClient, testCore } from "./core";
+
+const provider = new AnthropicProvider(testClient);
 
 const options = {
   model: "claude-opus-5-5",
@@ -35,13 +37,13 @@ const apiError = (status: number, code: string) => ({
 function threaded(revision = () => 0) {
   const clock = { now: 0 };
   const thread = new MessageThread(revision, () => clock.now);
-  thread.prepare(buildRequest(options));
+  thread.prepare(provider.buildRequest(options));
   thread.record(reply);
   return { thread, clock };
 }
 
 test("the first request creates a thread with the whole request", () => {
-  const request = buildRequest(options);
+  const request = provider.buildRequest(options);
   const sent = new MessageThread().prepare(request);
   expect(sent.thread).toEqual({ type: "create" });
   expect(sent.betas).toContain(THREADS_BETA);
@@ -52,7 +54,7 @@ test("the first request creates a thread with the whole request", () => {
 
 test("a later request continues the thread with only the new messages", () => {
   const { thread } = threaded();
-  const sent = thread.prepare(buildRequest({ ...options, messages: next }));
+  const sent = thread.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(sent.thread).toEqual({ type: "continue", previous_message_id: "msg_one" });
   expect(sent.messages).toEqual([{ role: "user", content: "and now?" }]);
   expect("system" in sent).toBe(false);
@@ -64,7 +66,7 @@ test("a conversation that was replaced or cut back starts a new thread", () => {
   let revision = 0;
   const { thread } = threaded(() => revision);
   revision += 1;
-  const sent = thread.prepare(buildRequest({ ...options, messages: next }));
+  const sent = thread.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(sent.thread).toEqual({ type: "create" });
   expect(sent.messages).toEqual(next);
   expect(sent.system).toBeDefined();
@@ -72,28 +74,28 @@ test("a conversation that was replaced or cut back starts a new thread", () => {
 
 test("a conversation shorter than the thread starts a new thread", () => {
   const { thread } = threaded();
-  expect(thread.prepare(buildRequest({ ...options, messages: [] })).thread).toEqual({ type: "create" });
+  expect(thread.prepare(provider.buildRequest({ ...options, messages: [] })).thread).toEqual({ type: "create" });
 });
 
 test("a request after the thread has gone idle starts a new thread", () => {
   const early = threaded();
   early.clock.now = THREAD_IDLE_MS - 1;
-  expect(early.thread.prepare(buildRequest({ ...options, messages: next })).thread?.type).toBe("continue");
+  expect(early.thread.prepare(provider.buildRequest({ ...options, messages: next })).thread?.type).toBe("continue");
   const late = threaded();
   late.clock.now = THREAD_IDLE_MS;
-  expect(late.thread.prepare(buildRequest({ ...options, messages: next })).thread?.type).toBe("create");
+  expect(late.thread.prepare(provider.buildRequest({ ...options, messages: next })).thread?.type).toBe("create");
 });
 
 test("a changed effort or model starts a new thread", () => {
   for (const change of [{ effort: "high" as const }, { model: "claude-sonnet-5-5" }]) {
     const { thread } = threaded();
-    const sent = thread.prepare(buildRequest({ ...options, ...change, messages: next }));
+    const sent = thread.prepare(provider.buildRequest({ ...options, ...change, messages: next }));
     expect(sent.thread, JSON.stringify(change)).toEqual({ type: "create" });
   }
 });
 
 test("the fingerprint ignores the order of betas and the value of fallbacks", () => {
-  const request = buildRequest(options);
+  const request = provider.buildRequest(options);
   expect(request.betas!.length).toBeGreaterThan(1);
   const reordered = { ...request, betas: [...request.betas!].reverse() };
   expect(fingerprint(reordered)).toBe(fingerprint(request));
@@ -118,17 +120,19 @@ test("a turn the API doesn't keep is not continued", () => {
   };
   for (const [name, message] of Object.entries(replies)) {
     const thread = new MessageThread();
-    thread.prepare(buildRequest(options));
+    thread.prepare(provider.buildRequest(options));
     thread.record(message);
-    expect(thread.prepare(buildRequest({ ...options, messages: next })).thread, name).toEqual({ type: "create" });
+    expect(thread.prepare(provider.buildRequest({ ...options, messages: next })).thread, name).toEqual({
+      type: "create",
+    });
   }
 });
 
 test("a request that never got its reply leaves nothing to continue", () => {
   const { thread } = threaded();
   // Sent as a continue, then stopped: the API may hold a reply clue never received.
-  expect(thread.prepare(buildRequest({ ...options, messages: next })).thread?.type).toBe("continue");
-  expect(thread.prepare(buildRequest({ ...options, messages: next })).thread).toEqual({ type: "create" });
+  expect(thread.prepare(provider.buildRequest({ ...options, messages: next })).thread?.type).toBe("continue");
+  expect(thread.prepare(provider.buildRequest({ ...options, messages: next })).thread).toEqual({ type: "create" });
 });
 
 test("a refused thread request is sent again as a create", () => {
@@ -141,24 +145,26 @@ test("a refused thread request is sent again as a create", () => {
   ]) {
     const { thread } = threaded();
     // A reply to a continue, so a lost thread later is not the API failing to store it.
-    thread.prepare(buildRequest({ ...options, messages: next }));
+    thread.prepare(provider.buildRequest({ ...options, messages: next }));
     thread.record(replyOf({ id: "msg_two" }));
-    expect(thread.prepare(buildRequest({ ...options, messages: later })).thread?.type).toBe("continue");
+    expect(thread.prepare(provider.buildRequest({ ...options, messages: later })).thread?.type).toBe("continue");
     expect(thread.recover(apiError(400, code)), code).toBe(true);
-    expect(thread.prepare(buildRequest({ ...options, messages: later })).thread, code).toEqual({ type: "create" });
+    expect(thread.prepare(provider.buildRequest({ ...options, messages: later })).thread, code).toEqual({
+      type: "create",
+    });
   }
 });
 
 test("a thread lost once is replayed, and lost again right after the replay turns threads off", () => {
   const later = [...next, { role: "assistant" as const, content: [] }, { role: "user" as const, content: "more" }];
   const { thread } = threaded();
-  expect(thread.prepare(buildRequest({ ...options, messages: next })).thread?.type).toBe("continue");
+  expect(thread.prepare(provider.buildRequest({ ...options, messages: next })).thread?.type).toBe("continue");
   expect(thread.recover(apiError(404, "thread_not_found"))).toBe(true);
-  expect(thread.prepare(buildRequest({ ...options, messages: next })).thread).toEqual({ type: "create" });
+  expect(thread.prepare(provider.buildRequest({ ...options, messages: next })).thread).toEqual({ type: "create" });
   thread.record(replyOf({ id: "msg_replay" }));
-  expect(thread.prepare(buildRequest({ ...options, messages: later })).thread?.type).toBe("continue");
+  expect(thread.prepare(provider.buildRequest({ ...options, messages: later })).thread?.type).toBe("continue");
   expect(thread.recover(apiError(404, "thread_not_found"))).toBe(true);
-  const sent = thread.prepare(buildRequest({ ...options, messages: later }));
+  const sent = thread.prepare(provider.buildRequest({ ...options, messages: later }));
   expect(sent.thread).toBeUndefined();
   expect(sent.betas ?? []).not.toContain(THREADS_BETA);
 });
@@ -167,22 +173,22 @@ test("a thread lost after a replay that was continued fine is replayed again", (
   const later = [...next, { role: "assistant" as const, content: [] }, { role: "user" as const, content: "more" }];
   const last = [...later, { role: "assistant" as const, content: [] }, { role: "user" as const, content: "last" }];
   const { thread } = threaded();
-  thread.prepare(buildRequest({ ...options, messages: next }));
+  thread.prepare(provider.buildRequest({ ...options, messages: next }));
   thread.recover(apiError(404, "thread_not_found"));
-  thread.prepare(buildRequest({ ...options, messages: next }));
+  thread.prepare(provider.buildRequest({ ...options, messages: next }));
   thread.record(replyOf({ id: "msg_replay" }));
-  thread.prepare(buildRequest({ ...options, messages: later }));
+  thread.prepare(provider.buildRequest({ ...options, messages: later }));
   thread.record(replyOf({ id: "msg_after" }));
-  expect(thread.prepare(buildRequest({ ...options, messages: last })).thread?.type).toBe("continue");
+  expect(thread.prepare(provider.buildRequest({ ...options, messages: last })).thread?.type).toBe("continue");
   expect(thread.recover(apiError(404, "thread_not_found"))).toBe(true);
-  expect(thread.prepare(buildRequest({ ...options, messages: last })).thread).toEqual({ type: "create" });
+  expect(thread.prepare(provider.buildRequest({ ...options, messages: last })).thread).toEqual({ type: "create" });
 });
 
 test("a request threads can't serve turns threads off", () => {
   const thread = new MessageThread();
-  thread.prepare(buildRequest(options));
+  thread.prepare(provider.buildRequest(options));
   expect(thread.recover(apiError(400, "thread_unsupported_request"))).toBe(true);
-  expect(thread.prepare(buildRequest(options)).thread).toBeUndefined();
+  expect(thread.prepare(provider.buildRequest(options)).thread).toBeUndefined();
 });
 
 test("a thread error with no request in flight is left to the loop", () => {
@@ -190,12 +196,12 @@ test("a thread error with no request in flight is left to the loop", () => {
   expect(thread.recover(apiError(404, "thread_not_found"))).toBe(false);
   const { thread: answered } = threaded();
   expect(answered.recover(apiError(404, "thread_not_found"))).toBe(false);
-  expect(answered.prepare(buildRequest({ ...options, messages: next })).thread?.type).toBe("continue");
+  expect(answered.prepare(provider.buildRequest({ ...options, messages: next })).thread?.type).toBe("continue");
 });
 
 test("an error that isn't about the thread is left to the loop", () => {
   const { thread } = threaded();
-  thread.prepare(buildRequest({ ...options, messages: next }));
+  thread.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(thread.recover(new Error("overloaded"))).toBe(false);
   expect(thread.recover(apiError(400, "invalid_request"))).toBe(false);
 });
@@ -204,26 +210,26 @@ test("thread refusals in a row turn threads off, and a recorded reply resets the
   const later = [...next, { role: "assistant" as const, content: [] }, { role: "user" as const, content: "more" }];
   const busy = threaded().thread;
   for (let i = 0; i < 5; i++) {
-    expect(busy.prepare(buildRequest({ ...options, messages: next })).thread).toBeDefined();
+    expect(busy.prepare(provider.buildRequest({ ...options, messages: next })).thread).toBeDefined();
     expect(busy.recover(apiError(400, "thread_continue_in_flight"))).toBe(true);
-    busy.prepare(buildRequest({ ...options, messages: next }));
+    busy.prepare(provider.buildRequest({ ...options, messages: next }));
     busy.record(replyOf({ id: `msg_${i}` }));
   }
-  expect(busy.prepare(buildRequest({ ...options, messages: later })).thread).toBeDefined();
+  expect(busy.prepare(provider.buildRequest({ ...options, messages: later })).thread).toBeDefined();
 
   const stuck = threaded().thread;
   for (let i = 0; i < 3; i++) {
-    expect(stuck.prepare(buildRequest({ ...options, messages: next })).thread).toBeDefined();
+    expect(stuck.prepare(provider.buildRequest({ ...options, messages: next })).thread).toBeDefined();
     expect(stuck.recover(apiError(400, "thread_already_continued"))).toBe(true);
   }
-  expect(stuck.prepare(buildRequest({ ...options, messages: next })).thread).toBeUndefined();
+  expect(stuck.prepare(provider.buildRequest({ ...options, messages: next })).thread).toBeUndefined();
 });
 
 test("a thread error clue doesn't know sends the request without a thread", () => {
   const { thread } = threaded();
-  thread.prepare(buildRequest({ ...options, messages: next }));
+  thread.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(thread.recover(apiError(400, "thread_something_new"))).toBe(true);
-  expect(thread.prepare(buildRequest({ ...options, messages: next })).thread).toBeUndefined();
+  expect(thread.prepare(provider.buildRequest({ ...options, messages: next })).thread).toBeUndefined();
 });
 
 test("a refusal without a thread code tests the request once without a thread", () => {
@@ -233,27 +239,27 @@ test("a refusal without a thread code tests the request once without a thread", 
   };
   // The request goes through without a thread, so threads turn off.
   const refused = threaded().thread;
-  refused.prepare(buildRequest({ ...options, messages: next }));
+  refused.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(refused.retryUnthreaded(plain)).toBe(true);
-  const probe = refused.prepare(buildRequest({ ...options, messages: next }));
+  const probe = refused.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(probe.thread).toBeUndefined();
   expect(probe.betas ?? []).not.toContain(THREADS_BETA);
   refused.record(replyOf({ id: "msg_probe" }));
-  expect(refused.prepare(buildRequest({ ...options, messages: next })).thread).toBeUndefined();
+  expect(refused.prepare(provider.buildRequest({ ...options, messages: next })).thread).toBeUndefined();
   // It fails without a thread too, so the thread wasn't the cause.
   const innocent = threaded().thread;
-  innocent.prepare(buildRequest({ ...options, messages: next }));
+  innocent.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(innocent.retryUnthreaded(plain)).toBe(true);
-  innocent.prepare(buildRequest({ ...options, messages: next }));
+  innocent.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(innocent.retryUnthreaded(plain)).toBe(false);
-  expect(innocent.prepare(buildRequest({ ...options, messages: next })).thread).toEqual({ type: "create" });
+  expect(innocent.prepare(provider.buildRequest({ ...options, messages: next })).thread).toEqual({ type: "create" });
 });
 
 test("a server error or a dropped connection is not tested without a thread", () => {
   const { thread } = threaded();
-  thread.prepare(buildRequest({ ...options, messages: next }));
+  thread.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(thread.retryUnthreaded({ status: 529 })).toBe(false);
-  thread.prepare(buildRequest({ ...options, messages: next }));
+  thread.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(thread.retryUnthreaded(new Error("socket hang up"))).toBe(false);
 });
 

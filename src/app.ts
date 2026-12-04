@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { Agent, type AgentEvents, type Steer } from "./core/agent/loop";
 import { msSince, now, uptimeMs } from "./core/clock";
 import { describeError } from "./errors";
-import { gitBranch, prefetchGitStatus } from "./core/agent/context";
+import { gitBranch } from "./core/agent/context";
 import {
   advisorOf,
   apiModel,
@@ -27,7 +27,6 @@ import { nameProblem, sessionFile } from "./core/sessions/lookup";
 import { Session, type PromptImage, type TurnRecord } from "./core/sessions/session";
 import { encodeImage } from "./core/tools/files";
 import { display } from "./core/tools/files";
-import { stopAllProcesses } from "./core/tools/shell";
 import { discoverSkills, type Skill } from "./core/skills";
 import type { Question } from "./core/tools/types";
 import { duration, homePath, style, tokens } from "./ui/ansi";
@@ -219,10 +218,10 @@ export class App {
 
     // Everything else happens while the user types.
     this.screen.status("idle");
-    prefetchGitStatus(this.cwd);
+    this.agent.prefetchGitStatus();
     this.skillCache ??= discoverSkills(this.core, this.cwd);
     preconnect();
-    void this.core.shell.warm();
+    void this.core.shellEnv.warm();
     this.mcp.startAll();
     this.noticeProjectServers();
     void getClient().catch((error) => {
@@ -236,7 +235,7 @@ export class App {
 
     process.on("SIGTERM", () => this.exit(0));
     // The terminal is gone, so exit can't draw. Commands ignore SIGHUP, so clue must stop them.
-    process.on("SIGHUP", () => void stopAllProcesses().finally(() => process.exit(129)));
+    process.on("SIGHUP", () => void this.core.processes.stopAll().finally(() => process.exit(129)));
     process.stdout.on("resize", () => this.screen.refresh());
 
     for (const warning of this.options.warnings ?? []) this.print([`  ${style.orange(warning)}`, ""]);
@@ -889,7 +888,7 @@ export class App {
       }
       case "new":
         if (this.load(Session.create(this.core, this.cwd))) this.mcp.startAll();
-        prefetchGitStatus(this.cwd);
+        this.agent.prefetchGitStatus();
         return say(style.muted("New session. Earlier sessions stay in /resume."));
       case "mcp":
         await mcpCommand(args, this.mcp, (lines) => this.print(lines));
@@ -929,7 +928,7 @@ export class App {
     this.screen.flush();
     this.screen.status("clear");
     this.keyboard.stop();
-    await stopAllProcesses();
+    await this.core.processes.stopAll();
     void this.mcp?.closeAll();
     if (!quiet && !this.session.isEmpty)
       process.stdout.write(

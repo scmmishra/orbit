@@ -6,13 +6,13 @@ import { join } from "node:path";
 const shellModule = join(import.meta.dir, "../src/core/tools/shell.ts");
 const hostModule = join(import.meta.dir, "../src/core/host.ts");
 const SCRIPT = `
-const { shell, stopAllProcesses } = await import(${JSON.stringify(shellModule)});
+const { shell } = await import(${JSON.stringify(shellModule)});
 const { Core } = await import(${JSON.stringify(hostModule)});
 const core = new Core({ home: process.env.CLUE_HOME, client: async () => {} });
 const context = { core, cwd: process.cwd(), signal: new AbortController().signal, undo: { noteShell() {} }, progress() {} };
 const result = await shell.run({ command: process.env.TEST_COMMAND }, context);
 console.log(result.content);
-stopAllProcesses();
+core.processes.stopAll();
 process.exit(0);
 `;
 
@@ -189,13 +189,13 @@ test("the capture doesn't depend on the launch's variables", async () => {
 
 test("stopping all processes also kills a command that ignores SIGTERM", async () => {
   const script = `
-const { shell, stopAllProcesses } = await import(${JSON.stringify(shellModule)});
+const { shell } = await import(${JSON.stringify(shellModule)});
 const { Core } = await import(${JSON.stringify(hostModule)});
 const core = new Core({ home: process.env.CLUE_HOME, client: async () => {} });
 const context = { core, cwd: process.cwd(), signal: new AbortController().signal, undo: { noteShell() {} }, progress() {} };
 const { content } = await shell.run({ command: "trap '' TERM; echo pid=$$; sleep 25.5", wait_ms: 500 }, context);
 const pid = Number(content.match(/pid=(\\d+)/)[1]);
-await stopAllProcesses();
+await core.processes.stopAll();
 // SIGKILL takes a moment to finish, and the group lasts until then. A survivor would stay.
 let alive = true;
 for (let tries = 0; alive && tries < 100; tries++) {

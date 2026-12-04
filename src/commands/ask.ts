@@ -1,4 +1,3 @@
-import { prefetchGitStatus } from "../core/agent/context";
 import { Agent, type AgentEvents } from "../core/agent/loop";
 import { modelLabel } from "../core/agent/models";
 import { getClient } from "../client";
@@ -7,15 +6,13 @@ import type { Core } from "../core/host";
 import { McpManager } from "../core/mcp/manager";
 import { Permissions } from "../core/permissions/permissions";
 import type { Session, Usage } from "../core/sessions/session";
-import { stopAllProcesses } from "../core/tools/shell";
 import { discoverSkills } from "../core/skills";
 import { describeError } from "../errors";
 
 // One request without the interactive shell. The answer goes to stdout;
 // progress and diagnostics go to stderr. Exits nonzero when the request fails.
 export async function runAsk(core: Core, prompt: string, settings: ClueSettings, session: Session, json: boolean) {
-  // Overlap the two slow startup steps: git status, and loading the SDK and credentials.
-  if (session.isEmpty) prefetchGitStatus(session.cwd);
+  // Load the SDK and credentials while the rest starts.
   void getClient().catch(() => {});
   const mcp = new McpManager(core, session.cwd);
   mcp.startAll();
@@ -57,6 +54,8 @@ export async function runAsk(core: Core, prompt: string, settings: ClueSettings,
     events,
     interactive: false,
   });
+  // Overlaps git status with loading the SDK and credentials.
+  agent.prefetchGitStatus();
   const controller = new AbortController();
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => controller.abort());
   let code = 0;
@@ -83,7 +82,7 @@ export async function runAsk(core: Core, prompt: string, settings: ClueSettings,
     else process.stderr.write(`clue: ${message}\n`);
     code = 1;
   }
-  await stopAllProcesses();
+  await core.processes.stopAll();
   await mcp.closeAll();
   process.exit(code);
 }

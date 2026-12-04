@@ -36,19 +36,13 @@ export function gitRoot(cwd: string): string | null {
 }
 
 // git status takes about 15 ms, and a new session can't send its first request
-// without it. App start and `/new` run it while the user is still typing, and the
-// first turn takes the result. It is used once, and only if it is fresh.
+// without it. A host can start it while the user is still typing, and the first
+// turn takes the result. It is used once, and only if it is fresh.
 const PREFETCH_MAX_AGE_MS = 60_000;
-let prefetched: { cwd: string; at: number; status: Promise<string> } | null = null;
+export type PrefetchedStatus = { at: number; status: Promise<string> };
 
-export function prefetchGitStatus(cwd: string) {
-  if (gitBranch(cwd)) prefetched = { cwd, at: Date.now(), status: gitStatus(cwd) };
-}
-
-function takeGitStatus(cwd: string) {
-  const ready = prefetched;
-  prefetched = null;
-  return ready && ready.cwd === cwd && Date.now() - ready.at < PREFETCH_MAX_AGE_MS ? ready.status : gitStatus(cwd);
+export function prefetchGitStatus(cwd: string): PrefetchedStatus | null {
+  return gitBranch(cwd) ? { at: Date.now(), status: gitStatus(cwd) } : null;
 }
 
 async function gitStatus(cwd: string) {
@@ -132,9 +126,11 @@ export async function buildContext(
   skills: Skill[],
   mcpServers: string[],
   seen: Set<string>,
+  prefetched: PrefetchedStatus | null = null,
 ) {
   const branch = gitBranch(cwd);
-  const status = branch ? await takeGitStatus(cwd) : "";
+  const fresh = prefetched && Date.now() - prefetched.at < PREFETCH_MAX_AGE_MS ? prefetched.status : null;
+  const status = branch ? await (fresh ?? gitStatus(cwd)) : "";
   const shell = basename(process.env.SHELL ?? "sh");
   const lines = [
     "<context>",

@@ -13,13 +13,6 @@ import type { MessageThread } from "../agent/thread";
 const ADVISOR_MAX_TOKENS = 4096;
 const ADVISOR_MAX_USES = 5;
 
-// Optional features that some accounts, models or proxies reject. When the API
-// refuses one, clue drops it for the rest of the process and retries.
-const features = {
-  progressNotes: true,
-  fallbacks: true,
-};
-
 export type RequestOptions = {
   model: string;
   effort: Effort;
@@ -35,65 +28,6 @@ const holdsAdvice = (messages: MessageParam[]) =>
     (message) =>
       Array.isArray(message.content) && message.content.some((block) => block.type === "advisor_tool_result"),
   );
-
-export function buildRequest(options: RequestOptions) {
-  const model = apiModel(options.model);
-  const info = modelInfo(model);
-  const betas: string[] = [];
-  // Subagents work without the advisor. A summary keeps it, so its tools and system prompt match
-  // the turns it summarizes and it reads their cache.
-  const advisor = options.subagent ? null : advisorOf(options.model);
-  // The system prompt and tool list are identical in every session on a model, so the start of
-  // every request is already in Claude's cache. The breakpoint goes on the last system block.
-  const system: Anthropic.Beta.Messages.BetaTextBlockParam[] = [{ type: "text", text: SYSTEM_PROMPT }];
-  if (advisor) system.push({ type: "text", text: advisorGuidance(capitalize(modelLabel(advisor))) });
-  system.at(-1)!.cache_control = { type: "ephemeral" };
-  const request: Anthropic.Beta.Messages.MessageCreateParamsStreaming = {
-    model,
-    max_tokens: MAX_OUTPUT_TOKENS,
-    stream: true,
-    system,
-    tools: toolDefinitions(model, { subagent: options.subagent }),
-    messages: options.messages,
-    // Caches the conversation tail, so each turn reads the turns before it.
-    cache_control: { type: "ephemeral" },
-    output_config: { effort: pairEffort(options.model, options.effort) },
-  };
-  if (advisor) {
-    request.tools!.push({
-      type: "advisor_20260301",
-      name: "advisor",
-      model: advisor,
-      max_tokens: ADVISOR_MAX_TOKENS,
-      max_uses: ADVISOR_MAX_USES,
-      // Each call sends the whole conversation, so its prefix is worth caching.
-      caching: { type: "ephemeral", ttl: "5m" },
-    } as unknown as Anthropic.Beta.Messages.BetaToolUnion);
-  }
-  if (advisor || holdsAdvice(options.messages)) betas.push("advisor-tool-2026-03-01");
-  if (features.progressNotes && info?.progressNotes) {
-    request.thinking = { type: "adaptive", display: "updates" };
-    betas.push("thinking-display-updates-2026-08-18");
-  } else {
-    request.thinking = { type: "adaptive", display: "summarized" };
-  }
-  if (features.fallbacks && info?.fallbacks) {
-    (request as { fallbacks?: unknown }).fallbacks = "default";
-    betas.push("server-side-fallback-2026-07-01");
-  }
-  if (betas.length) request.betas = betas;
-  return request;
-}
-
-// Drops the optional feature a 400 names. Returns false when it names none: most 400s
-// are about the request itself, and retrying those without a feature would only fail again.
-export function dropRejectedFeature(error: unknown) {
-  const message = String((error as Error)?.message ?? "").toLowerCase();
-  if (features.fallbacks && message.includes("fallback")) return !(features.fallbacks = false);
-  if (features.progressNotes && (message.includes("display") || message.includes("updates")))
-    return !(features.progressNotes = false);
-  return false;
-}
 
 // A tool input that isn't valid JSON, such as one with a raw tab inside a string. Strict tools
 // should not produce one, but `mcp_call` isn't strict. The SDK parses each input when its block
@@ -112,12 +46,75 @@ export function withSummaryRequest(messages: MessageParam[], prompt: string): Me
 }
 
 export class AnthropicProvider {
+  // Optional features that some accounts, models or proxies reject. When the API refuses one,
+  // the provider drops it for the rest of its life and retries.
+  private features = { progressNotes: true, fallbacks: true };
+
   // The host's client. The host decides the credentials, and whether to keep one client.
   constructor(readonly client: () => Promise<Anthropic>) {}
 
+  buildRequest(options: RequestOptions) {
+    const model = apiModel(options.model);
+    const info = modelInfo(model);
+    const betas: string[] = [];
+    // Subagents work without the advisor. A summary keeps it, so its tools and system prompt match
+    // the turns it summarizes and it reads their cache.
+    const advisor = options.subagent ? null : advisorOf(options.model);
+    // The system prompt and tool list are identical in every session on a model, so the start of
+    // every request is already in Claude's cache. The breakpoint goes on the last system block.
+    const system: Anthropic.Beta.Messages.BetaTextBlockParam[] = [{ type: "text", text: SYSTEM_PROMPT }];
+    if (advisor) system.push({ type: "text", text: advisorGuidance(capitalize(modelLabel(advisor))) });
+    system.at(-1)!.cache_control = { type: "ephemeral" };
+    const request: Anthropic.Beta.Messages.MessageCreateParamsStreaming = {
+      model,
+      max_tokens: MAX_OUTPUT_TOKENS,
+      stream: true,
+      system,
+      tools: toolDefinitions(model, { subagent: options.subagent }),
+      messages: options.messages,
+      // Caches the conversation tail, so each turn reads the turns before it.
+      cache_control: { type: "ephemeral" },
+      output_config: { effort: pairEffort(options.model, options.effort) },
+    };
+    if (advisor) {
+      request.tools!.push({
+        type: "advisor_20260301",
+        name: "advisor",
+        model: advisor,
+        max_tokens: ADVISOR_MAX_TOKENS,
+        max_uses: ADVISOR_MAX_USES,
+        // Each call sends the whole conversation, so its prefix is worth caching.
+        caching: { type: "ephemeral", ttl: "5m" },
+      } as unknown as Anthropic.Beta.Messages.BetaToolUnion);
+    }
+    if (advisor || holdsAdvice(options.messages)) betas.push("advisor-tool-2026-03-01");
+    if (this.features.progressNotes && info?.progressNotes) {
+      request.thinking = { type: "adaptive", display: "updates" };
+      betas.push("thinking-display-updates-2026-08-18");
+    } else {
+      request.thinking = { type: "adaptive", display: "summarized" };
+    }
+    if (this.features.fallbacks && info?.fallbacks) {
+      (request as { fallbacks?: unknown }).fallbacks = "default";
+      betas.push("server-side-fallback-2026-07-01");
+    }
+    if (betas.length) request.betas = betas;
+    return request;
+  }
+
+  // Drops the optional feature a 400 names. Returns false when it names none: most 400s
+  // are about the request itself, and retrying those without a feature would only fail again.
+  dropRejectedFeature(error: unknown) {
+    const message = String((error as Error)?.message ?? "").toLowerCase();
+    if (this.features.fallbacks && message.includes("fallback")) return !(this.features.fallbacks = false);
+    if (this.features.progressNotes && (message.includes("display") || message.includes("updates")))
+      return !(this.features.progressNotes = false);
+    return false;
+  }
+
   async stream(options: RequestOptions, signal: AbortSignal, thread?: MessageThread) {
     const client = await this.client();
-    const request = buildRequest(options);
+    const request = this.buildRequest(options);
     const response = client.beta.messages.stream(thread ? thread.prepare(request) : request, { signal });
     if (thread) response.on("finalMessage", (message) => thread.record(message));
     return response;
@@ -127,7 +124,7 @@ export class AnthropicProvider {
   // so it reads the cache the turns before it wrote.
   async summarize(options: RequestOptions, prompt: string, signal: AbortSignal) {
     const client = await this.client();
-    const request = buildRequest({ ...options, messages: withSummaryRequest(options.messages, prompt) });
+    const request = this.buildRequest({ ...options, messages: withSummaryRequest(options.messages, prompt) });
     return client.beta.messages.stream(request, { signal }).finalMessage();
   }
 
@@ -136,7 +133,7 @@ export class AnthropicProvider {
   async warmCache(options: RequestOptions, signal: AbortSignal) {
     if (options.messages.length === 0) return null;
     const client = await this.client();
-    const request = buildRequest(options) as unknown as Record<string, unknown>;
+    const request = this.buildRequest(options) as unknown as Record<string, unknown>;
     delete request.stream;
     delete request.cache_control;
     delete request.fallbacks;

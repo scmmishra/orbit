@@ -2,7 +2,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { join } from "node:path";
 import { AnthropicProvider } from "./providers/anthropic";
 import { SessionIndex } from "./sessions/session-index";
-import { UserShell } from "./tools/user-shell";
+import { Processes } from "./tools/processes";
+import { ShellEnv } from "./tools/shell-env";
 
 // What a program that runs the core gives it.
 export type CoreHost = {
@@ -39,12 +40,14 @@ export class Core {
   readonly paths: CorePaths;
   readonly provider: AnthropicProvider;
   readonly sessionIndex: SessionIndex;
-  readonly shell: UserShell;
+  readonly shellEnv: ShellEnv;
+  readonly processes: Processes;
 
   constructor(host: CoreHost) {
     this.paths = corePaths(host.home);
     this.provider = new AnthropicProvider(host.client);
     this.sessionIndex = new SessionIndex(this.paths.sessionIndex);
-    this.shell = new UserShell(this.paths);
+    this.shellEnv = new ShellEnv(this.paths);
+    this.processes = new Processes(this.shellEnv);
   }
 }

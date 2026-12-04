@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { keptCount, KEEP_RECENT_TOKENS } from "../src/core/agent/compaction";
 import { compactAt, cost, DEFAULT_COMPACT_AT } from "../src/core/agent/models";
 import { COMPACT_PROMPT } from "../src/core/agent/prompt";
-import { buildRequest, withSummaryRequest } from "../src/core/providers/anthropic";
+import { AnthropicProvider, withSummaryRequest } from "../src/core/providers/anthropic";
 import { Session, summaryText, type CompactionRecord, type MessageParam } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
-import { testCore } from "./core";
+import { testClient, testCore } from "./core";
+
+const provider = new AnthropicProvider(testClient);
 
 const options = (messages: MessageParam[]) => ({ model: "claude-opus-5-5", effort: "medium" as const, messages });
 const record = (kept = 0, at = 5000): CompactionRecord => ({
@@ -38,7 +40,7 @@ const result = (id: string, text = "contents"): MessageParam => ({
 const tokens = (count: number) => "x".repeat(count * 4);
 
 test("requests leave compaction to clue", () => {
-  const request = buildRequest(options([{ role: "user", content: "hi" }])) as any;
+  const request = provider.buildRequest(options([{ role: "user", content: "hi" }])) as any;
   expect(request.context_management).toBeUndefined();
   expect(request.compaction).toBeUndefined();
   expect(request.betas.filter((beta: string) => beta.startsWith("compact"))).toEqual([]);

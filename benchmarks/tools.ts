@@ -6,7 +6,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildContext, prefetchGitStatus } from "../src/core/agent/context";
+import { buildContext, prefetchGitStatus, type PrefetchedStatus } from "../src/core/agent/context";
 import { UndoStack } from "../src/core/agent/undo";
 import { commandIsRoutine, Permissions } from "../src/core/permissions/permissions";
 import { Session } from "../src/core/sessions/session";
@@ -14,7 +14,7 @@ import { discoverSkills } from "../src/core/skills";
 import { editFile, readFile, writeFile } from "../src/core/tools/files";
 import { capabilitySearch } from "../src/core/tools/mcp";
 import { readToolResult } from "../src/core/tools/misc";
-import { shell, stopAllProcesses } from "../src/core/tools/shell";
+import { shell } from "../src/core/tools/shell";
 import { skillTool } from "../src/core/tools/skills";
 import type { ToolContext } from "../src/core/tools/types";
 import { benchCore } from "./core";
@@ -22,6 +22,7 @@ import { benchCore } from "./core";
 const root = realpathSync(mkdtempSync(join(tmpdir(), "clue-tools-bench-")));
 // The benchmark's own home, so nothing touches ~/.clue.
 const core = benchCore(join(root, ".clue-home"));
+let prefetched: PrefetchedStatus | null = null;
 
 const runsFlag = process.argv.indexOf("--runs");
 const RUNS = runsFlag > 0 ? Number(process.argv[runsFlag + 1]) : 50;
@@ -167,7 +168,7 @@ await generate();
 console.error(
   `generated ${SOURCE_FILES} sources, ${MODULE_FILES} node_modules files, 20 MB log in ${((Bun.nanoseconds() - generated) / 1e9).toFixed(1)}s`,
 );
-await core.shell.warm();
+await core.shellEnv.warm();
 
 const small = "src/area0/part0/module0.ts";
 const smallAbs = join(repo, small);
@@ -308,17 +309,17 @@ await compare("skills and first-turn setup", [
   // The app starts git status at launch. By the time a prompt is sent, it is done.
   [
     "buildContext, git status prefetched while typing",
-    async () => buildContext(repo, core.paths.agents, discoverSkills(core, repo), [], new Set()),
+    async () => buildContext(repo, core.paths.agents, discoverSkills(core, repo), [], new Set(), prefetched),
     false,
     async () => {
-      prefetchGitStatus(repo);
+      prefetched = prefetchGitStatus(repo);
       await Bun.sleep(60);
     },
   ],
 ]);
 
 console.log(lines.join("\n"));
-await stopAllProcesses();
+await core.processes.stopAll();
 // CLUE_BENCH_KEEP=1 leaves the generated repository in place, for trying other tools on it.
 if (process.env.CLUE_BENCH_KEEP) console.error(`kept ${repo}`);
 else rmSync(root, { recursive: true, force: true });
