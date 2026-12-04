@@ -21,7 +21,7 @@ import {
 } from "./agent/models";
 import { getClient, MissingCredentials, preconnect, warmCache } from "./agent/provider";
 import { mcpCommand } from "./commands/mcp";
-import { chooseCopy, lastReply } from "./copy";
+import { lastReply } from "./copy";
 import { EFFORTS, PERMISSION_MODES, type Effort, type PermissionMode, type Settings } from "./config";
 import { McpManager } from "./mcp/manager";
 import { Permissions } from "./permissions";
@@ -56,7 +56,7 @@ const COMMANDS: Command[] = [
   { name: "rename", description: "name this session" },
   { name: "new", description: "start a fresh session" },
   { name: "mcp", description: "manage MCP servers" },
-  { name: "copy", description: "copy the last reply, or the part you describe" },
+  { name: "copy", description: "copy the last reply" },
   { name: "paste", description: "attach the image on the clipboard" },
   { name: "compact", description: "replace the conversation with a summary" },
   { name: "undo", description: "restore the files changed in the last turn" },
@@ -393,20 +393,21 @@ export class App {
     this.notice("The clipboard is empty.");
   }
 
-  // Handles a key that adds to the input from outside it. True when the key was one.
   // Keys wait for the copy, so a prompt typed meanwhile can't start a turn under it.
-  private async copy(request: string) {
+  private async copy() {
     const method = copyMethod();
     if (!method) return this.notice("Copying needs a terminal that takes escape codes, and TERM is dumb here.");
     const reply = lastReply(this.session.messages);
-    if (request && reply) this.screen.status("working");
-    const choice = await chooseCopy(reply, request, this.settings.copy);
-    this.screen.status("idle");
-    if ("problem" in choice) return this.notice(choice.problem);
-    if (!(await writeClipboard(choice.text, method)))
+    if (!reply) return this.notice("There's no reply to copy yet.");
+    if (!(await writeClipboard(reply, method)))
       return this.print([`  ${style.red("pbcopy failed, so nothing was copied.")}`, ""]);
-    const notes = [choice.note, method === "terminal" ? this.terminalCopyNote() : undefined].filter(Boolean);
-    this.print([`  ${style.muted(choice.summary)}`, ...notes.map((note) => `  ${style.faint(note!)}`), ""]);
+    const lines = reply.split("\n").length;
+    const note = method === "terminal" ? this.terminalCopyNote() : undefined;
+    this.print([
+      `  ${style.muted(`Copied the last reply, ${lines} line${lines === 1 ? "" : "s"}.`)}`,
+      ...(note ? [`  ${style.faint(note)}`] : []),
+      "",
+    ]);
   }
 
   // A terminal never says whether it took an OSC 52 copy, and some turn them off until
@@ -453,6 +454,7 @@ export class App {
     return true;
   }
 
+  // Handles a key that adds to the input from outside it. True when the key was one.
   private pasteKey(key: Key) {
     if (key.name === "paste") this.keyboard.hold(this.paste(key.text ?? ""));
     else if (key.ctrl && key.name === "v") this.keyboard.hold(this.pasteClipboard());
@@ -930,7 +932,7 @@ export class App {
         await mcpCommand(args, this.cwd, this.mcp, (lines) => this.print(lines));
         return;
       case "copy":
-        return this.copy(args.join(" "));
+        return this.copy();
       case "paste":
         return this.pasteClipboard();
       case "compact":

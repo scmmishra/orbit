@@ -212,6 +212,8 @@ function fakeClipboard(image: boolean, text = "") {
 // Over SSH, or off macOS, /copy asks the terminal to set the clipboard with OSC 52.
 test("/copy over SSH sends the reply to the terminal's clipboard, and explains it once", async () => {
   const clue = await startClue({ env: { SSH_CONNECTION: "10.0.0.2 51000 10.0.0.1 22" } });
+  await clue.type(`/copy${ENTER}`);
+  await clue.seen("There's no reply to copy yet.");
   await clue.type("what is this package?");
   await clue.type(ENTER);
   await clue.turns(1);

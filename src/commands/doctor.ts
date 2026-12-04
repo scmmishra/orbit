@@ -58,12 +58,10 @@ function settingsCheck() {
   return warnings.length ? warnings.map((text) => warn("settings", text)) : [ok("settings", paths.settings)];
 }
 
-// The models that review actions in auto mode and pick what /copy copies, chosen the way clue
-// chooses them. A setting that can't work is only a warning, because Haiku takes over at run time.
+// The model that reviews actions in auto mode, chosen the way clue chooses it. A setting that can't work is only a warning, because Haiku takes over at run time.
 export function helperChecks(settings = loadSettings(), openrouterKey = process.env.OPENROUTER_API_KEY): Check[] {
   const helpers = [
     ["reviewer", settings.review, DEFAULT_DECISION_MODELS.review],
-    ["copy", settings.copy, DEFAULT_DECISION_MODELS.copy],
   ] as const;
   return helpers.map(([name, setting, decisionModel]) => {
     try {

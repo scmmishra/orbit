@@ -27,8 +27,6 @@ const SHOWN = [
   "bell",
   "review.provider",
   "review.model",
-  "copy.provider",
-  "copy.model",
   "permission",
 ];
 const ENV: Record<string, string> = {
@@ -37,7 +35,7 @@ const ENV: Record<string, string> = {
   permission_mode: "CLUE_PERMISSION_MODE",
 };
 // `set` handles single values. These hold nested rules, which order and shape matter for.
-const EDIT_ONLY = new Set(["permission", "review", "copy"]);
+const EDIT_ONLY = new Set(["permission", "review"]);
 
 function stop(message: string, code = 2): never {
   process.stderr.write(`clue: ${message}\n`);

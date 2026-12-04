@@ -7,6 +7,7 @@ All notable changes to clue are listed here. The release workflow publishes the 
 **Breaking.** This release removes features.
 
 - `clue dream` is gone, and sessions no longer load its memories. clue stops reading `~/.clue/dreams/`.
+- `/copy <request>` is gone, with the `copy` setting. `/copy` still copies the whole last reply.
 
 ## 0.16.2
 

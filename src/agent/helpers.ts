@@ -1,8 +1,7 @@
 import type { HelperSetting } from "../config";
 import { advisorOf, KNOWN_MODELS, modelLabel, resolveModel } from "./models";
 
-// A helper is the model behind a small side task: the auto-mode reviewer, or picking
-// what /copy copies. Its setting picks a decision model on OpenRouter or a Claude model.
+// A helper is the model behind a small side task: the auto-mode reviewer. Its setting picks a decision model on OpenRouter or a Claude model.
 // Without a setting, the helper uses its default decision model when OPENROUTER_API_KEY
 // is set, and Claude Haiku otherwise. Haiku also takes over when a helper fails.
 
@@ -14,12 +13,10 @@ export const DECISION_ALIASES: Record<string, string> = {
   decider: "perplexity/pplx-decider-v1.2",
 };
 
-// Each helper's decision model when its setting names none. Benchmarks picked them:
-// for review, the model that held none of the user's actions and caught every planted
-// bad one; for copy, the one that picked exactly the right blocks most often.
+// Each helper's decision model when its setting names none. A benchmark picked it for
+// review: the model that held none of the user's actions and caught every planted bad one.
 export const DEFAULT_DECISION_MODELS = {
   review: DECISION_ALIASES.jev,
-  copy: DECISION_ALIASES.decider,
 } as const;
 
 export const FALLBACK_MODEL = "claude-haiku-5-5";
