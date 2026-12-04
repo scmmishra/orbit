@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getClient } from "../core/providers/anthropic";
+import { getClient } from "../client";
 import { resolveAuth, type AuthSource } from "../auth";
 import { CLUE_HOME, loadSettings, paths, settingsWarnings } from "../config";
 import { VERSION } from "../core/version";

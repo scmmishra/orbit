@@ -12,10 +12,6 @@ const CORE = join(ROOT, "src", "core");
 const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
 const ALLOWED = [/^prompts\/[^/]+$/, /^package\.json$/];
 
-// Imports that still cross the boundary, as "file -> target", relative to the repository.
-// Each one goes as the core takes over its part. The list must end empty.
-const KNOWN = ["src/core/providers/anthropic.ts -> src/auth"];
-
 function crossings() {
   const found: string[] = [];
   for (const path of new Glob("**/*.ts").scanSync({ cwd: CORE })) {
@@ -29,7 +25,7 @@ function crossings() {
       found.push(`${relative(ROOT, file)} -> ${fromRoot}`);
     }
   }
-  return found.sort();
+  return found;
 }
 
 test("the boundary check sees every form of import", () => {
@@ -42,5 +38,5 @@ const e = await import("./e");`;
 });
 
 test("the core imports nothing from outside src/core", () => {
-  expect(crossings()).toEqual([...KNOWN].sort());
+  expect(crossings()).toEqual([]);
 });

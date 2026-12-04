@@ -1,5 +1,5 @@
+import type Anthropic from "@anthropic-ai/sdk";
 import { modelLabel } from "../agent/models";
-import { getClient } from "../providers/anthropic";
 import reviewPrompt from "../../../prompts/review.yaml";
 
 // Reviews an action that auto mode doesn't treat as routine: Claude Haiku at low effort.
@@ -21,8 +21,7 @@ const REVIEW_MODEL = "claude-haiku-5-5";
 const REVIEWER = modelLabel(REVIEW_MODEL).split(" ")[0];
 const REVIEW_TIMEOUT_MS = 20_000;
 
-async function askClaude(state: object, signal: AbortSignal): Promise<Verdict> {
-  const client = await getClient();
+async function askClaude(client: Anthropic, state: object, signal: AbortSignal): Promise<Verdict> {
   const response = await client.messages.create(
     {
       model: REVIEW_MODEL,
@@ -108,6 +107,7 @@ export function reviewContext(messages: readonly { role: string; content?: unkno
 }
 
 export async function reviewAction(
+  client: () => Promise<Anthropic>,
   toolName: string,
   input: unknown,
   userRequest: string,
@@ -124,7 +124,7 @@ export async function reviewAction(
   };
   try {
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
-    return { ...(await askClaude(state, timeout)), reviewer: REVIEWER };
+    return { ...(await askClaude(await client(), state, timeout)), reviewer: REVIEWER };
   } catch (error) {
     return {
       approved: false,

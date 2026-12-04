@@ -6,11 +6,11 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Core } from "../src/core/host";
 import { latestSessionFile } from "../src/core/sessions/lookup";
 import { Session } from "../src/core/sessions/session";
 import { startMockApi } from "../test/mock-api";
 import { BUDGETS_MS, overBudget } from "./budget";
+import { benchCore } from "./core";
 import { seedSession } from "./seed";
 
 const ROOT = join(import.meta.dir, "..");
@@ -23,7 +23,7 @@ const WARMUP = 3;
 
 // The benchmark's own clue home, so nothing touches ~/.clue.
 const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-bench-")));
-const core = new Core({ home });
+const core = benchCore(home);
 const project = join(home, "project");
 mkdirSync(project, { recursive: true });
 

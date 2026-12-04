@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { reviewAction, reviewContext } from "../src/core/permissions/reviewer";
+import { testClient } from "./core";
 import { resetReviewers, reviewers, startMockApi } from "./mock-api";
 
 let server: ReturnType<typeof startMockApi>;
@@ -24,7 +25,7 @@ beforeEach(resetReviewers);
 afterEach(resetReviewers);
 
 const review = (signal = new AbortController().signal) =>
-  reviewAction("shell", { command: "deploy" }, "ship it", signal);
+  reviewAction(testClient, "shell", { command: "deploy" }, "ship it", signal);
 
 test("Haiku reviews at low effort", async () => {
   expect(await review()).toEqual({ approved: true, reviewer: "haiku" });
@@ -124,7 +125,7 @@ test("the review context keeps only the latest calls and requests", () => {
 
 test("the reviewer sees the earlier requests and the tool output", async () => {
   const context = reviewContext(conversation, "Is the rebuttal agent worth it?");
-  await reviewAction("shell", { command: "deploy" }, "ship it", new AbortController().signal, context);
+  await reviewAction(testClient, "shell", { command: "deploy" }, "ship it", new AbortController().signal, context);
   const [state] = reviewers.states;
   expect(state.earlier_user_requests).toEqual(["Do labels show overstated findings?"]);
   expect(state.recent_tool_calls).toEqual(context.recentCalls);

@@ -1,7 +1,7 @@
 import { prefetchGitStatus } from "../core/agent/context";
 import { Agent, type AgentEvents } from "../core/agent/loop";
 import { modelLabel } from "../core/agent/models";
-import { getClient } from "../core/providers/anthropic";
+import { getClient } from "../client";
 import type { ClueSettings } from "../config";
 import type { Core } from "../core/host";
 import { McpManager } from "../core/mcp/manager";

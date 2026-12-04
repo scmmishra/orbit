@@ -14,10 +14,8 @@ import {
   PAIR_EFFORTS,
   pairEffort,
   resolveModel,
-  responseCost,
-  responseUsage,
 } from "./core/agent/models";
-import { getClient, MissingCredentials, preconnect, warmCache } from "./core/providers/anthropic";
+import { getClient, MissingCredentials, preconnect } from "./client";
 import { mcpCommand } from "./commands/mcp";
 import { lastReply } from "./copy";
 import type { ClueSettings } from "./config";
@@ -263,22 +261,11 @@ export class App {
   }
 
   private async warmResumedCache() {
-    const session = this.session;
     this.warming = new AbortController();
     const started = now();
-    // Read before the request, so a /model during the warm-up can't misprice it.
-    const model = this.settings.model;
     try {
-      const usage = await warmCache(
-        { model, effort: this.settings.effort, messages: this.session.messages },
-        this.warming.signal,
-      );
-      if (usage) {
-        const used = responseUsage(usage);
-        const price = responseCost(model, usage);
-        session.append({ t: "spend", usage: used, cost: price, model, at: Date.now() });
+      if (await this.agent.warmCache(this.warming.signal))
         this.print([`  ${style.faint(`history cached in ${duration(msSince(started))}`)}`, ""]);
-      }
     } catch {
       // Warming is an optimization. The first real request caches the history anyway.
     } finally {

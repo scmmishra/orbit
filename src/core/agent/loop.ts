@@ -23,7 +23,7 @@ import { buildContext } from "./context";
 import { msSince, now } from "../clock";
 import { advisorOf, apiModel, compactAt, emptyUsage, modelLabel, responseCost, responseUsage } from "./models";
 import { COMPACT_PROMPT } from "./prompt";
-import { dropRejectedFeature, stream, summarize, toolInputBroken } from "../providers/anthropic";
+import { dropRejectedFeature, toolInputBroken } from "../providers/anthropic";
 import { MessageThread, threadErrorCode } from "./thread";
 import { UndoStack, type UndoResult } from "./undo";
 
@@ -132,7 +132,11 @@ export class Agent {
     session.closeUnfinishedTools();
     const model = settings.model;
     const messages = session.messages;
-    const message = await summarize({ model, effort: settings.effort, messages, subagent }, COMPACT_PROMPT, signal);
+    const message = await this.options.core.provider.summarize(
+      { model, effort: settings.effort, messages, subagent },
+      COMPACT_PROMPT,
+      signal,
+    );
     const usage = responseUsage(message.usage);
     const price = responseCost(model, message.usage);
     const text = message.content
@@ -169,6 +173,27 @@ export class Agent {
     this.seenInstructions.clear();
     this.lastContext = 0;
     return files;
+  }
+
+  // Caches a resumed conversation while the user types, so the first prompt reads it. The request
+  // is billed, so it goes in the session as a spend. Null when there was nothing to cache.
+  async warmCache(signal: AbortSignal) {
+    const { session, settings } = this.options;
+    // Read before the request, so a model change during the warm-up can't misprice it.
+    const model = settings.model;
+    const usage = await this.options.core.provider.warmCache(
+      { model, effort: settings.effort, messages: session.messages },
+      signal,
+    );
+    if (!usage) return null;
+    session.append({
+      t: "spend",
+      usage: responseUsage(usage),
+      cost: responseCost(model, usage),
+      model,
+      at: Date.now(),
+    });
+    return usage;
   }
 
   // Compacts once the last request reached the point where this model compacts. During a turn it
@@ -466,7 +491,7 @@ export class Agent {
     onToolInput: (use: ToolUse | null) => void,
   ) {
     const { events } = this.options;
-    const response = await stream(
+    const response = await this.options.core.provider.stream(
       { model, effort, messages: this.session.messages, subagent: this.options.subagent },
       signal,
       this.thread,
@@ -695,7 +720,14 @@ export class Agent {
     let note: string | undefined;
     if (decision.action === "review") {
       events.review(use.id, "reviewing");
-      const verdict = await reviewAction(tool.name, input, prompt, signal, reviewContext(session.transcript, prompt));
+      const verdict = await reviewAction(
+        this.options.core.provider.client,
+        tool.name,
+        input,
+        prompt,
+        signal,
+        reviewContext(session.transcript, prompt),
+      );
       if (!verdict.approved) {
         events.review(use.id, "held", `${verdict.reviewer}: ${verdict.reason ?? "held"}`);
         if (!this.options.interactive || signal.aborted) {

@@ -43,7 +43,7 @@ async function ask(prompt: string) {
   const found = async (id: string) => {
     const code = `const { listSessions } = await import(${JSON.stringify(join(import.meta.dir, "../src/core/sessions/lookup.ts"))});
 const { Core } = await import(${JSON.stringify(join(import.meta.dir, "../src/core/host.ts"))});
-console.log(listSessions(new Core({ home: process.env.CLUE_HOME })).map((meta) => meta.id).join(" "), ${JSON.stringify(id)}.length);
+console.log(listSessions(new Core({ home: process.env.CLUE_HOME, client: async () => {} })).map((meta) => meta.id).join(" "), ${JSON.stringify(id)}.length);
 process.exit(0);`;
     const proc = Bun.spawn(["bun", "-e", code], { env: { ...process.env, CLUE_HOME: home }, stdout: "pipe" });
     return new Response(proc.stdout).text();

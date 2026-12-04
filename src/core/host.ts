@@ -1,4 +1,6 @@
+import type Anthropic from "@anthropic-ai/sdk";
 import { join } from "node:path";
+import { AnthropicProvider } from "./providers/anthropic";
 import { SessionIndex } from "./sessions/session-index";
 import { UserShell } from "./tools/user-shell";
 
@@ -7,6 +9,9 @@ export type CoreHost = {
   // The folder the core keeps its own files in: sessions, skills, MCP servers and their logins,
   // project approvals and caches.
   home: string;
+  // The Anthropic client every model call uses. The host decides the credentials, and whether it
+  // keeps one client or makes a new one each time.
+  client(): Promise<Anthropic>;
 };
 
 // The files the core keeps under a host's home.
@@ -32,11 +37,13 @@ export type CorePaths = ReturnType<typeof corePaths>;
 // Building one reads no file, so a host can build it before its first paint.
 export class Core {
   readonly paths: CorePaths;
+  readonly provider: AnthropicProvider;
   readonly sessionIndex: SessionIndex;
   readonly shell: UserShell;
 
   constructor(host: CoreHost) {
     this.paths = corePaths(host.home);
+    this.provider = new AnthropicProvider(host.client);
     this.sessionIndex = new SessionIndex(this.paths.sessionIndex);
     this.shell = new UserShell(this.paths);
   }

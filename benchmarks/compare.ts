@@ -7,7 +7,7 @@
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Core } from "../src/core/host";
+import { benchCore } from "./core";
 import { startMockApi } from "../test/mock-api";
 import { seedSession } from "./seed";
 
@@ -33,7 +33,7 @@ const out = process.argv.includes("--out") ? resolve(flag("out")) : null;
 const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-compare-")));
 const project = join(home, "project");
 mkdirSync(project, { recursive: true });
-seedSession(new Core({ home }), project, 120);
+seedSession(benchCore(home), project, 120);
 
 const server = startMockApi();
 const env = {

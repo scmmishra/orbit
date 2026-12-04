@@ -8,7 +8,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildContext, prefetchGitStatus } from "../src/core/agent/context";
 import { UndoStack } from "../src/core/agent/undo";
-import { Core } from "../src/core/host";
 import { commandIsRoutine, Permissions } from "../src/core/permissions/permissions";
 import { Session } from "../src/core/sessions/session";
 import { discoverSkills } from "../src/core/skills";
@@ -18,10 +17,11 @@ import { readToolResult } from "../src/core/tools/misc";
 import { shell, stopAllProcesses } from "../src/core/tools/shell";
 import { skillTool } from "../src/core/tools/skills";
 import type { ToolContext } from "../src/core/tools/types";
+import { benchCore } from "./core";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "clue-tools-bench-")));
 // The benchmark's own home, so nothing touches ~/.clue.
-const core = new Core({ home: join(root, ".clue-home") });
+const core = benchCore(join(root, ".clue-home"));
 
 const runsFlag = process.argv.indexOf("--runs");
 const RUNS = runsFlag > 0 ? Number(process.argv[runsFlag + 1]) : 50;

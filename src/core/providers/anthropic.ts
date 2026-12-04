@@ -1,49 +1,17 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Effort } from "../settings";
-import { resolveAuth } from "../../auth";
 import type { MessageParam } from "../sessions/session";
 import { toolDefinitions } from "../tools";
 import { advisorOf, apiModel, MAX_OUTPUT_TOKENS, modelInfo, modelLabel, pairEffort } from "../agent/models";
 import { advisorGuidance, SYSTEM_PROMPT } from "../agent/prompt";
 import type { MessageThread } from "../agent/thread";
 
-// Every model call uses the client from this file. Another provider, such as
-// Codex, would be a sibling of this module.
-
-const API_ORIGIN = process.env.ANTHROPIC_BASE_URL ?? "https://api.anthropic.com";
+// Requests to Claude through the Anthropic API, with the client the host gives. Another provider,
+// such as Codex, would be a sibling of this module.
 
 // The advisor's output per call, thinking included, and its calls per request.
 const ADVISOR_MAX_TOKENS = 4096;
 const ADVISOR_MAX_USES = 5;
-
-let clientPromise: Promise<Anthropic> | null = null;
-let clientOrigin: string | undefined;
-
-// Opens the TLS connection while the user types, so the first request skips the handshake.
-export function preconnect() {
-  try {
-    fetch.preconnect(API_ORIGIN);
-  } catch {}
-}
-
-export class MissingCredentials extends Error {
-  constructor() {
-    super("No Claude credentials. Run `clue login`, or set ANTHROPIC_API_KEY.");
-  }
-}
-
-export function getClient(): Promise<Anthropic> {
-  // Test files each point ANTHROPIC_BASE_URL at their own mock server, so a new one gets a new client.
-  if (clientOrigin !== process.env.ANTHROPIC_BASE_URL) clientPromise = null;
-  clientOrigin = process.env.ANTHROPIC_BASE_URL;
-  clientPromise ??= (async () => {
-    const [{ default: AnthropicClient }, auth] = await Promise.all([import("@anthropic-ai/sdk"), resolveAuth()]);
-    if (auth.source === "none") throw new MissingCredentials();
-    return new AnthropicClient({ apiKey: auth.apiKey, maxRetries: 3 });
-  })();
-  clientPromise.catch(() => (clientPromise = null));
-  return clientPromise;
-}
 
 // Optional features that some accounts, models or proxies reject. When the API
 // refuses one, clue drops it for the rest of the process and retries.
@@ -133,14 +101,6 @@ export function dropRejectedFeature(error: unknown) {
 export const toolInputBroken = (error: unknown) =>
   String((error as Error)?.message ?? "").startsWith("Unable to parse tool parameter JSON");
 
-export async function stream(options: RequestOptions, signal: AbortSignal, thread?: MessageThread) {
-  const client = await getClient();
-  const request = buildRequest(options);
-  const response = client.beta.messages.stream(thread ? thread.prepare(request) : request, { signal });
-  if (thread) response.on("finalMessage", (message) => thread.record(message));
-  return response;
-}
-
 // The conversation with a request at its end. A last user message, such as tool results, takes it
 // as one more block, so the roles still alternate.
 export function withSummaryRequest(messages: MessageParam[], prompt: string): MessageParam[] {
@@ -151,35 +111,48 @@ export function withSummaryRequest(messages: MessageParam[], prompt: string): Me
   return [...messages.slice(0, -1), { ...last, content: [...content, request] }];
 }
 
-// Asks Claude to summarize the conversation. The request is a turn's with the prompt at its end, so
-// it reads the cache the turns before it wrote.
-export async function summarize(options: RequestOptions, prompt: string, signal: AbortSignal) {
-  const client = await getClient();
-  const request = buildRequest({ ...options, messages: withSummaryRequest(options.messages, prompt) });
-  return client.beta.messages.stream(request, { signal }).finalMessage();
-}
+export class AnthropicProvider {
+  // The host's client. The host decides the credentials, and whether to keep one client.
+  constructor(readonly client: () => Promise<Anthropic>) {}
 
-// Caches a resumed conversation while the user types. max_tokens 0 runs the
-// prefill and writes the cache without generating a reply.
-export async function warmCache(options: RequestOptions, signal: AbortSignal) {
-  if (options.messages.length === 0) return null;
-  const client = await getClient();
-  const request = buildRequest(options) as unknown as Record<string, unknown>;
-  delete request.stream;
-  delete request.cache_control;
-  delete request.fallbacks;
-  const messages = structuredClone(options.messages);
-  // Breakpoint on the last block shared with the real request.
-  const last = messages[messages.length - 1];
-  if (Array.isArray(last.content) && last.content.length) {
-    (last.content[last.content.length - 1] as { cache_control?: unknown }).cache_control = { type: "ephemeral" };
-  } else if (typeof last.content === "string") {
-    last.content = [{ type: "text", text: last.content, cache_control: { type: "ephemeral" } }];
+  async stream(options: RequestOptions, signal: AbortSignal, thread?: MessageThread) {
+    const client = await this.client();
+    const request = buildRequest(options);
+    const response = client.beta.messages.stream(thread ? thread.prepare(request) : request, { signal });
+    if (thread) response.on("finalMessage", (message) => thread.record(message));
+    return response;
   }
-  messages.push({ role: "user", content: "warmup" });
-  const response = await client.beta.messages.create(
-    { ...(request as object), messages, max_tokens: 0 } as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming,
-    { signal },
-  );
-  return response.usage;
+
+  // Asks Claude to summarize the conversation. The request is a turn's with the prompt at its end,
+  // so it reads the cache the turns before it wrote.
+  async summarize(options: RequestOptions, prompt: string, signal: AbortSignal) {
+    const client = await this.client();
+    const request = buildRequest({ ...options, messages: withSummaryRequest(options.messages, prompt) });
+    return client.beta.messages.stream(request, { signal }).finalMessage();
+  }
+
+  // Caches a resumed conversation while the user types. max_tokens 0 runs the
+  // prefill and writes the cache without generating a reply.
+  async warmCache(options: RequestOptions, signal: AbortSignal) {
+    if (options.messages.length === 0) return null;
+    const client = await this.client();
+    const request = buildRequest(options) as unknown as Record<string, unknown>;
+    delete request.stream;
+    delete request.cache_control;
+    delete request.fallbacks;
+    const messages = structuredClone(options.messages);
+    // Breakpoint on the last block shared with the real request.
+    const last = messages[messages.length - 1];
+    if (Array.isArray(last.content) && last.content.length) {
+      (last.content[last.content.length - 1] as { cache_control?: unknown }).cache_control = { type: "ephemeral" };
+    } else if (typeof last.content === "string") {
+      last.content = [{ type: "text", text: last.content, cache_control: { type: "ephemeral" } }];
+    }
+    messages.push({ role: "user", content: "warmup" });
+    const response = await client.beta.messages.create(
+      { ...(request as object), messages, max_tokens: 0 } as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming,
+      { signal },
+    );
+    return response.usage;
+  }
 }

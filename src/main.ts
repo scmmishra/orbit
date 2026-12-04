@@ -3,6 +3,7 @@
 // parse flags, read settings, and hand off. Everything slow loads afterwards.
 
 import { existsSync } from "node:fs";
+import { getClient } from "./client";
 import { CLUE_HOME, loadSettings, settingsWarnings, type ClueSettings } from "./config";
 import { Core } from "./core/host";
 import { EFFORTS, PERMISSION_MODES, type Effort, type PermissionMode } from "./core/settings";
@@ -140,7 +141,7 @@ async function main() {
   const { command, positional, flags } = parse(process.argv.slice(2));
   if (flags.version || command === "version") return console.log(VERSION);
   if (flags.help || command === "help") return process.stdout.write(HELP);
-  const core = new Core({ home: CLUE_HOME });
+  const core = new Core({ home: CLUE_HOME, client: getClient });
 
   if (command === "config") {
     const { runConfig } = await import("./commands/config");
