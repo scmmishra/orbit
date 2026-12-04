@@ -59,16 +59,16 @@ export function resolveModel(name: string) {
 export const emptyUsage = (): Usage => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, webSearches: 0 });
 
 // The price of one request's usage on a model. A long prompt, counted with its cache tokens,
-// takes the higher rate card on models that have one.
+// takes the long prompt's rates on models that have them.
 export function cost(model: string, usage: Usage): number | null {
   const info = MODELS[model];
   if (!info) return null;
   const prompt = usage.input + usage.cacheRead + usage.cacheWrite;
-  const card = info.longPrompt && prompt > info.longPrompt.over ? info.longPrompt.multiplier : 1;
+  const rates = info.longPrompt && prompt > info.longPrompt.over ? info.longPrompt : info;
   const tokens =
-    usage.input * info.input +
-    usage.output * info.output +
-    usage.cacheRead * info.cacheRead +
-    usage.cacheWrite * info.cacheWrite;
-  return (tokens * card) / 1_000_000 + usage.webSearches * info.webSearch;
+    usage.input * rates.input +
+    usage.output * rates.output +
+    usage.cacheRead * rates.cacheRead +
+    usage.cacheWrite * rates.cacheWrite;
+  return tokens / 1_000_000 + usage.webSearches * info.webSearch;
 }

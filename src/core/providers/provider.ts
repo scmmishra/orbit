@@ -5,17 +5,21 @@ import type { Credential, Message, Spend, StreamEvent, ToolDefinition } from "./
 // built and sent, how its replies, usage and errors map to clue's types, its models and prices,
 // and its own features, such as server tools or prompt caching.
 
-// One model the provider serves. Prices are in dollars per million tokens.
-export type ModelInfo = {
-  label: string;
+// What each kind of token costs, in dollars per million tokens.
+export type Rates = {
   input: number;
   output: number;
   cacheRead: number;
   cacheWrite: number;
+};
+
+// One model the provider serves, with the rates of a prompt that isn't long.
+export type ModelInfo = Rates & {
+  label: string;
   // Dollars per web search a server tool runs.
   webSearch: number;
-  // A prompt over `over` tokens bills every token at `multiplier` times the rates above.
-  longPrompt?: { over: number; multiplier: number };
+  // A prompt over `over` tokens bills every token at these rates instead.
+  longPrompt?: Rates & { over: number };
   // The context window, in tokens.
   context: number;
   // A pair: `executor` does the work, and asks `advisor`, a stronger model, on hard steps.
