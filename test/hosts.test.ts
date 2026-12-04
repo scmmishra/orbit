@@ -26,6 +26,20 @@ test("each provider's key in the environment comes first", async () => {
   expect(await HOSTS.anthropic.source()).toBe("env");
   expect(await HOSTS.openai.source()).toBe("env");
   expect(await HOSTS.openai.credential()).toEqual({ type: "default", baseUrl: "http://127.0.0.1:1/v1" });
+  process.env.GEMINI_API_KEY = "gemini-test";
+  process.env.GOOGLE_GEMINI_BASE_URL = "http://127.0.0.1:1/v1beta";
+  expect(await HOSTS.google.source()).toBe("env");
+  expect(await HOSTS.google.credential()).toEqual({
+    type: "api_key",
+    key: "gemini-test",
+    baseUrl: "http://127.0.0.1:1/v1beta",
+  });
+});
+
+test("Google takes only its variable", async () => {
+  expect(await HOSTS.google.source()).toBe("none");
+  await expect(HOSTS.google.credential()).rejects.toThrow("No Gemini credentials. Set GEMINI_API_KEY.");
+  expect([HOSTS.google.login, HOSTS.google.key, HOSTS.google.plan]).toEqual([undefined, undefined, undefined]);
 });
 
 test("Anthropic takes an ant profile when the environment has no key", async () => {
@@ -58,5 +72,14 @@ test("clue login names the providers it takes", async () => {
   });
   const said = Bun.stripANSI(await new Response(proc.stderr).text());
   expect(await proc.exited).not.toBe(0);
-  expect(said).toContain("clue login takes anthropic or openai.");
+  expect(said).toContain("clue login takes anthropic, openai, or google.");
+  const google = Bun.spawn(["bun", main, "login", "google"], {
+    env: { ...process.env, CLUE_HOME: home },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  expect(Bun.stripANSI(await new Response(google.stderr).text())).toContain(
+    "Gemini has no sign-in. Set GEMINI_API_KEY instead.",
+  );
+  expect(await google.exited).toBe(2);
 }, 20_000);

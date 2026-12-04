@@ -21,7 +21,7 @@ Usage
   clue usage                 cost and cache use across sessions; --here for this folder, --since 30d
 
 Options
-  --model <id>               model for this run, such as sonnet, claude-opus-5-5 or gpt-6.2-sol
+  --model <id>               model for this run, such as sonnet, gpt-6.2-sol or gemini-4-neon
   --effort <level>           low, medium, high, xhigh or max
   --permission-mode <mode>   ask, auto or full-access
   --full-access              shorthand for --permission-mode full-access

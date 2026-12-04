@@ -17,6 +17,9 @@ import { storedSecret, type Secret } from "./secrets";
 // 1. OPENAI_API_KEY in the environment, which the provider reads.
 // 2. A ChatGPT sign-in saved by `clue login openai`. clue refreshes its token before it expires.
 //
+// Google:
+// 1. GEMINI_API_KEY in the environment.
+//
 // clue saves keys and sign-ins in the OS keychain, else in a private file under its home.
 
 // Where a provider's credential comes from.
@@ -188,6 +191,17 @@ export const HOSTS: Record<ProviderId, HostProvider> = {
       if (!process.env.OPENAI_API_KEY) return planCredential("openai");
       const baseUrl = process.env.OPENAI_BASE_URL;
       return { type: "default", ...(baseUrl && { baseUrl }) };
+    },
+  },
+  google: {
+    env: "GEMINI_API_KEY",
+    source: async () => (process.env.GEMINI_API_KEY ? "env" : "none"),
+    // GOOGLE_GEMINI_BASE_URL sends the requests to another server, as it does for the Gemini CLI.
+    async credential() {
+      const key = process.env.GEMINI_API_KEY;
+      if (!key) throw new MissingCredentials("google");
+      const baseUrl = process.env.GOOGLE_GEMINI_BASE_URL;
+      return { type: "api_key", key, ...(baseUrl && { baseUrl }) };
     },
   },
 };

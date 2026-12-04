@@ -5,7 +5,7 @@
 [![CI](https://github.com/scmmishra/clue/actions/workflows/ci.yml/badge.svg)](https://github.com/scmmishra/clue/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/scmmishra/clue)](https://github.com/scmmishra/clue/releases/latest)
 
-clue is a fast, simple coding agent for Claude and OpenAI's GPT models, in your terminal. It calls each API directly and ships as a single binary. The conversation prints into your terminal's scrollback, like any other command's output.
+clue is a fast, simple coding agent for Claude, OpenAI's GPT models and Google's Gemini models, in your terminal. It calls each API directly and ships as a single binary. The conversation prints into your terminal's scrollback, like any other command's output.
 
 clue works to shorten three waits. It's ready in 7.2 ms, resumes a session in 12.4 ms, and adds 5.7 ms of its own before the first token ([benchmarks](benchmarks/README.md)).
 
@@ -21,7 +21,7 @@ curl -fsSL https://clue.shivam.dev/install | bash
 
 clue runs on macOS and Linux, on arm64 and x86_64. You don't need Bun to run it. `clue upgrade` installs the latest release.
 
-clue calls Claude's API through the API SDK, not the Agent SDK, so it bills per token. On OpenAI, it bills per token with `OPENAI_API_KEY`, or uses your ChatGPT plan after `clue login openai`. `clue usage` shows what it has cost.
+clue calls Claude's API through the API SDK, not the Agent SDK, so it bills per token. On OpenAI, it bills per token with `OPENAI_API_KEY`, or uses your ChatGPT plan after `clue login openai`. On Google, it bills per token with `GEMINI_API_KEY`. `clue usage` shows what it has cost.
 
 ## Start
 
@@ -38,6 +38,12 @@ To use OpenAI's models, sign in with your ChatGPT plan or set `OPENAI_API_KEY`, 
 ```bash
 clue login openai          # opens the browser to sign in to ChatGPT
 clue --model gpt-6.2-sol
+```
+
+To use Google's Gemini models, set `GEMINI_API_KEY` to a key from [Google AI Studio](https://aistudio.google.com/apikey), then pick a Gemini model:
+
+```bash
+clue --model gemini-4-neon
 ```
 
 Each model belongs to one provider, and a session stays on the provider it started on. Once a session has started, `/model` lists only its provider's models. To switch, run `/new`, then pick a model from the other provider.
