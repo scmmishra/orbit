@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { paths } from "../src/config";
-import { approvalOf, loadServers, saveServer, setApproval, type ServerEntry } from "../src/mcp/config";
-import { McpManager } from "../src/mcp/manager";
+import { approvalOf, loadServers, saveServer, setApproval, type ServerEntry } from "../src/core/mcp/config";
+import { McpManager } from "../src/core/mcp/manager";
 
 const project = (servers: Record<string, object>) => {
   const cwd = mkdtempSync(join(tmpdir(), "clue-mcp-approval-"));

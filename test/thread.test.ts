@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildRequest } from "../src/agent/provider";
-import { fingerprint, MessageThread, THREAD_IDLE_MS, THREADS_BETA } from "../src/agent/thread";
-import { Session } from "../src/session";
+import { buildRequest } from "../src/core/providers/anthropic";
+import { fingerprint, MessageThread, THREAD_IDLE_MS, THREADS_BETA } from "../src/core/agent/thread";
+import { Session } from "../src/core/sessions/session";
 
 const options = {
   model: "claude-opus-5-5",

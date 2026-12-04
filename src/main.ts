@@ -22,7 +22,7 @@ import {
   sessionFile,
   sessionNamedIn,
   type SessionMeta,
-} from "./session";
+} from "./core/sessions/session";
 
 const HELP = `clue ${VERSION}: a coding agent for the terminal
 
@@ -177,7 +177,10 @@ async function main() {
   }
 
   if (command === "mcp") {
-    const [{ mcpCommand }, { McpManager }] = await Promise.all([import("./commands/mcp"), import("./mcp/manager")]);
+    const [{ mcpCommand }, { McpManager }] = await Promise.all([
+      import("./commands/mcp"),
+      import("./core/mcp/manager"),
+    ]);
     const manager = new McpManager(process.cwd());
     manager.startAll();
     await mcpCommand(positional, process.cwd(), manager, (lines) => process.stdout.write(`${lines.join("\n")}\n`));
@@ -195,7 +198,7 @@ async function main() {
   }
 
   const settings = settingsFrom(flags);
-  const { pairEffort, resolveModel } = await import("./agent/models");
+  const { pairEffort, resolveModel } = await import("./core/agent/models");
   settings.model = resolveModel(settings.model);
   settings.effort = pairEffort(settings.model, settings.effort);
 

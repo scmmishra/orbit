@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App } from "../src/app";
 import { loadSettings } from "../src/config";
-import { Session, type TurnRecord } from "../src/session";
+import { Session, type TurnRecord } from "../src/core/sessions/session";
 import { pickSession } from "../src/ui/picker";
 import type { Key, KeyHandler } from "../src/ui/screen";
 

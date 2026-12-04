@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { awaitsServerTool, serverToolRecord } from "../src/agent/loop";
-import { Session, steerText, type MessageParam } from "../src/session";
+import { awaitsServerTool, serverToolRecord } from "../src/core/agent/loop";
+import { Session, steerText, type MessageParam } from "../src/core/sessions/session";
 import { detailLines, replay, sessionEntries } from "../src/ui/replay";
 
 const result = { type: "tool_result", tool_use_id: "a", content: "x" } as const;

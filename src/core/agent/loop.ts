@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { isObject, type Effort, type Settings } from "../config";
+import { isObject, type Effort, type Settings } from "../../config";
 import type { McpManager } from "../mcp/manager";
-import { approvalQuestion, Permissions, reviewAction, reviewContext } from "../permissions";
+import { approvalQuestion, Permissions, reviewAction, reviewContext } from "../permissions/permissions";
 import {
   Session,
   summaryText,
@@ -11,24 +11,16 @@ import {
   type ToolRecord,
   type TurnRecord,
   type Usage,
-} from "../session";
+} from "../sessions/session";
 import { findTool } from "../tools";
 import type { Skill } from "../tools/skills";
 import { clip, type Question, type SubagentChoice, type ToolContext, type ToolOutput } from "../tools/types";
 import { keptCount } from "./compaction";
 import { buildContext } from "./context";
 import { msSince, now } from "../clock";
-import {
-  advisorOf,
-  apiModel,
-  compactAt,
-  emptyUsage,
-  modelLabel,
-  responseCost,
-  responseUsage,
-} from "./models";
+import { advisorOf, apiModel, compactAt, emptyUsage, modelLabel, responseCost, responseUsage } from "./models";
 import { COMPACT_PROMPT } from "./prompt";
-import { dropRejectedFeature, stream, summarize, toolInputBroken } from "./provider";
+import { dropRejectedFeature, stream, summarize, toolInputBroken } from "../providers/anthropic";
 import { MessageThread, threadErrorCode } from "./thread";
 import { UndoStack, type UndoResult } from "./undo";
 
@@ -698,13 +690,7 @@ export class Agent {
     let note: string | undefined;
     if (decision.action === "review") {
       events.review(use.id, "reviewing");
-      const verdict = await reviewAction(
-        tool.name,
-        input,
-        prompt,
-        signal,
-        reviewContext(session.transcript, prompt),
-      );
+      const verdict = await reviewAction(tool.name, input, prompt, signal, reviewContext(session.transcript, prompt));
       if (!verdict.approved) {
         events.review(use.id, "held", `${verdict.reviewer}: ${verdict.reason ?? "held"}`);
         if (!this.options.interactive || signal.aborted) {

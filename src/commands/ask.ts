@@ -1,13 +1,13 @@
-import { prefetchGitStatus } from "../agent/context";
-import { Agent, type AgentEvents } from "../agent/loop";
-import { modelLabel } from "../agent/models";
-import { getClient } from "../agent/provider";
+import { prefetchGitStatus } from "../core/agent/context";
+import { Agent, type AgentEvents } from "../core/agent/loop";
+import { modelLabel } from "../core/agent/models";
+import { getClient } from "../core/providers/anthropic";
 import type { Settings } from "../config";
-import { McpManager } from "../mcp/manager";
-import { Permissions } from "../permissions";
-import type { Session, Usage } from "../session";
-import { stopAllProcesses } from "../tools/shell";
-import { discoverSkills } from "../tools/skills";
+import { McpManager } from "../core/mcp/manager";
+import { Permissions } from "../core/permissions/permissions";
+import type { Session, Usage } from "../core/sessions/session";
+import { stopAllProcesses } from "../core/tools/shell";
+import { discoverSkills } from "../core/tools/skills";
 import { describeError } from "../errors";
 
 // One request without the interactive shell. The answer goes to stdout;

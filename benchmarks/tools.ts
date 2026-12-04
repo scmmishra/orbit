@@ -3,7 +3,7 @@
 // straightforward way to do the same job.
 //   bun benchmarks/tools.ts [--runs 50]
 
-import { UndoStack } from "../src/agent/undo";
+import { UndoStack } from "../src/core/agent/undo";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,15 +12,15 @@ const root = realpathSync(mkdtempSync(join(tmpdir(), "clue-tools-bench-")));
 // Set before any clue module loads, so nothing touches ~/.clue.
 process.env.CLUE_HOME = join(root, ".clue-home");
 
-const { Session } = await import("../src/session");
-const { editFile, readFile, writeFile } = await import("../src/tools/files");
-const { shell, stopAllProcesses, warmShellEnv } = await import("../src/tools/shell");
-const { capabilitySearch } = await import("../src/tools/mcp");
-const { skillTool, discoverSkills } = await import("../src/tools/skills");
-const { readToolResult } = await import("../src/tools/misc");
-const { buildContext, prefetchGitStatus } = await import("../src/agent/context");
-const { Permissions, commandIsRoutine } = await import("../src/permissions");
-type Ctx = import("../src/tools/types").ToolContext;
+const { Session } = await import("../src/core/sessions/session");
+const { editFile, readFile, writeFile } = await import("../src/core/tools/files");
+const { shell, stopAllProcesses, warmShellEnv } = await import("../src/core/tools/shell");
+const { capabilitySearch } = await import("../src/core/tools/mcp");
+const { skillTool, discoverSkills } = await import("../src/core/tools/skills");
+const { readToolResult } = await import("../src/core/tools/misc");
+const { buildContext, prefetchGitStatus } = await import("../src/core/agent/context");
+const { Permissions, commandIsRoutine } = await import("../src/core/permissions/permissions");
+type Ctx = import("../src/core/tools/types").ToolContext;
 
 const runsFlag = process.argv.indexOf("--runs");
 const RUNS = runsFlag > 0 ? Number(process.argv[runsFlag + 1]) : 50;

@@ -2,10 +2,10 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Agent, type AgentEvents } from "../src/agent/loop";
+import { Agent, type AgentEvents } from "../src/core/agent/loop";
 import { loadSettings } from "../src/config";
-import { Permissions } from "../src/permissions";
-import { Session, type ToolRecord, type TurnRecord } from "../src/session";
+import { Permissions } from "../src/core/permissions/permissions";
+import { Session, type ToolRecord, type TurnRecord } from "../src/core/sessions/session";
 import type { Screen } from "../src/ui/screen";
 import { TurnView } from "../src/ui/turn";
 

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:te
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { reviewAction, reviewContext } from "../src/permissions";
+import { reviewAction, reviewContext } from "../src/core/permissions/permissions";
 import { resetReviewers, reviewers, startMockApi } from "./mock-api";
 
 let server: ReturnType<typeof startMockApi>;

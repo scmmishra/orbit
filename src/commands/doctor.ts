@@ -1,10 +1,10 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getClient } from "../agent/provider";
+import { getClient } from "../core/providers/anthropic";
 import { resolveAuth, type AuthSource } from "../auth";
 import { CLUE_HOME, loadSettings, paths, settingsWarnings, VERSION } from "../config";
-import { resolveModel } from "../agent/models";
-import { McpManager } from "../mcp/manager";
+import { resolveModel } from "../core/agent/models";
+import { McpManager } from "../core/mcp/manager";
 import { style, width } from "../ui/ansi";
 import { isNewer, latestTag } from "./upgrade";
 
@@ -139,15 +139,7 @@ export function formatChecks(checks: Check[]) {
 export async function doctor() {
   const terminal = await terminalChecks();
   const groups = await Promise.all([versionCheck(), credentialChecks(), mcpChecks(process.cwd())]);
-  const checks = [
-    groups[0],
-    ...groups[1],
-    settingsCheck(),
-    homeCheck(),
-    toolChecks(),
-    terminal,
-    groups[2],
-  ].flat();
+  const checks = [groups[0], ...groups[1], settingsCheck(), homeCheck(), toolChecks(), terminal, groups[2]].flat();
   console.log(formatChecks(checks).join("\n"));
   process.exit(checks.some((check) => check.status === "fail") ? 1 : 0);
 }

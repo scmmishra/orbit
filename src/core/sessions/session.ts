@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { Database } from "bun:sqlite";
 import { existsSync, openSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ensureDir, paths, VERSION } from "./config";
+import { ensureDir, paths, VERSION } from "../../config";
 
 // A session is an append-only JSONL file. Message records hold the exact API
 // messages, so a resume replays them byte for byte.

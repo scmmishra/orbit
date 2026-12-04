@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lastReply } from "../src/copy";
-import type { MessageParam } from "../src/session";
+import type { MessageParam } from "../src/core/sessions/session";
 import { copyMethod, osc52, writeClipboard } from "../src/ui/clipboard";
 
 const text = (value: string) => ({ type: "text" as const, text: value });

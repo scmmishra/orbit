@@ -3,8 +3,8 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { settingsProblems } from "../src/config";
-import { commandIsRoutine } from "../src/permissions";
-import { TOOLS } from "../src/tools";
+import { commandIsRoutine } from "../src/core/permissions/permissions";
+import { TOOLS } from "../src/core/tools";
 
 const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "clue-config-")));
 

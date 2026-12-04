@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { contextTokens } from "../src/agent/loop";
-import { Session, type TurnRecord } from "../src/session";
+import { contextTokens } from "../src/core/agent/loop";
+import { Session, type TurnRecord } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
 
 const turn = (overrides: Partial<TurnRecord> = {}): TurnRecord => ({

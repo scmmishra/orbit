@@ -1,10 +1,10 @@
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { Agent, type AgentEvents, type Steer } from "./agent/loop";
-import { msSince, now, uptimeMs } from "./clock";
+import { Agent, type AgentEvents, type Steer } from "./core/agent/loop";
+import { msSince, now, uptimeMs } from "./core/clock";
 import { describeError } from "./errors";
-import { gitBranch, prefetchGitStatus } from "./agent/context";
+import { gitBranch, prefetchGitStatus } from "./core/agent/context";
 import {
   advisorOf,
   apiModel,
@@ -16,19 +16,19 @@ import {
   resolveModel,
   responseCost,
   responseUsage,
-} from "./agent/models";
-import { getClient, MissingCredentials, preconnect, warmCache } from "./agent/provider";
+} from "./core/agent/models";
+import { getClient, MissingCredentials, preconnect, warmCache } from "./core/providers/anthropic";
 import { mcpCommand } from "./commands/mcp";
 import { lastReply } from "./copy";
 import { EFFORTS, PERMISSION_MODES, type Effort, type PermissionMode, type Settings } from "./config";
-import { McpManager } from "./mcp/manager";
-import { Permissions } from "./permissions";
-import { nameProblem, Session, sessionFile, type PromptImage, type TurnRecord } from "./session";
-import { encodeImage } from "./tools/files";
-import { display } from "./tools/files";
-import { stopAllProcesses, warmShellEnv } from "./tools/shell";
-import { discoverSkills, type Skill } from "./tools/skills";
-import type { Question } from "./tools/types";
+import { McpManager } from "./core/mcp/manager";
+import { Permissions } from "./core/permissions/permissions";
+import { nameProblem, Session, sessionFile, type PromptImage, type TurnRecord } from "./core/sessions/session";
+import { encodeImage } from "./core/tools/files";
+import { display } from "./core/tools/files";
+import { stopAllProcesses, warmShellEnv } from "./core/tools/shell";
+import { discoverSkills, type Skill } from "./core/tools/skills";
+import type { Question } from "./core/tools/types";
 import { duration, homePath, style, tokens } from "./ui/ansi";
 import { Editor, type Command } from "./ui/editor";
 import { listPaths, recentPaths } from "./ui/file-mention";

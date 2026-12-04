@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { approvalQuestion, commandIsRoutine, Permissions } from "../src/permissions";
-import { parseCommand } from "../src/shell-command";
-import { readFile, writeFile } from "../src/tools/files";
-import { shell } from "../src/tools/shell";
+import { approvalQuestion, commandIsRoutine, Permissions } from "../src/core/permissions/permissions";
+import { parseCommand } from "../src/core/permissions/shell-command";
+import { readFile, writeFile } from "../src/core/tools/files";
+import { shell } from "../src/core/tools/shell";
 
 test("a plain command becomes its words", () => {
   expect(parseCommand("git log -3 --oneline")).toEqual([["git", "log", "-3", "--oneline"]]);

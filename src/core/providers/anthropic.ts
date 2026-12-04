@@ -1,11 +1,11 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Effort } from "../config";
-import { resolveAuth } from "../auth";
-import type { MessageParam } from "../session";
+import type { Effort } from "../../config";
+import { resolveAuth } from "../../auth";
+import type { MessageParam } from "../sessions/session";
 import { toolDefinitions } from "../tools";
-import { advisorOf, apiModel, MAX_OUTPUT_TOKENS, modelInfo, modelLabel, pairEffort } from "./models";
-import { advisorGuidance, SYSTEM_PROMPT } from "./prompt";
-import type { MessageThread } from "./thread";
+import { advisorOf, apiModel, MAX_OUTPUT_TOKENS, modelInfo, modelLabel, pairEffort } from "../agent/models";
+import { advisorGuidance, SYSTEM_PROMPT } from "../agent/prompt";
+import type { MessageThread } from "../agent/thread";
 
 // Every model call uses the client from this file. Another provider, such as
 // Codex, would be a sibling of this module.

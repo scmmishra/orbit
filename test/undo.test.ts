@@ -13,11 +13,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { UndoStack } from "../src/agent/undo";
-import { Session } from "../src/session";
-import { editFile, readFile, writeFile } from "../src/tools/files";
-import { shell } from "../src/tools/shell";
-import type { ToolContext } from "../src/tools/types";
+import { UndoStack } from "../src/core/agent/undo";
+import { Session } from "../src/core/sessions/session";
+import { editFile, readFile, writeFile } from "../src/core/tools/files";
+import { shell } from "../src/core/tools/shell";
+import type { ToolContext } from "../src/core/tools/types";
 import { undoReport } from "../src/ui/undo";
 
 function setup() {

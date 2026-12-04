@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { paths } from "../src/config";
-import { McpManager, plainStreams } from "../src/mcp/manager";
+import { McpManager, plainStreams } from "../src/core/mcp/manager";
 
 const STREAM = "text/event-stream";
 type Seen = { url: string; headers: Headers; method?: string };

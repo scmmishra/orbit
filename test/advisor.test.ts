@@ -2,10 +2,10 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { apiModel, cost, modelLabel, pairEffort, resolveModel, responseCost } from "../src/agent/models";
-import { COMPACT_PROMPT } from "../src/agent/prompt";
-import { buildRequest, withSummaryRequest } from "../src/agent/provider";
-import type { TurnRecord } from "../src/session";
+import { apiModel, cost, modelLabel, pairEffort, resolveModel, responseCost } from "../src/core/agent/models";
+import { COMPACT_PROMPT } from "../src/core/agent/prompt";
+import { buildRequest, withSummaryRequest } from "../src/core/providers/anthropic";
+import type { TurnRecord } from "../src/core/sessions/session";
 import { OptionPicker } from "../src/ui/option-picker";
 import { startMockApi } from "./mock-api";
 

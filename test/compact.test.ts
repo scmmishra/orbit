@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { keptCount, KEEP_RECENT_TOKENS } from "../src/agent/compaction";
-import { compactAt, cost, DEFAULT_COMPACT_AT } from "../src/agent/models";
-import { COMPACT_PROMPT } from "../src/agent/prompt";
-import { buildRequest, withSummaryRequest } from "../src/agent/provider";
-import { Session, summaryText, type CompactionRecord, type MessageParam } from "../src/session";
+import { keptCount, KEEP_RECENT_TOKENS } from "../src/core/agent/compaction";
+import { compactAt, cost, DEFAULT_COMPACT_AT } from "../src/core/agent/models";
+import { COMPACT_PROMPT } from "../src/core/agent/prompt";
+import { buildRequest, withSummaryRequest } from "../src/core/providers/anthropic";
+import { Session, summaryText, type CompactionRecord, type MessageParam } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
 
 const options = (messages: MessageParam[]) => ({ model: "claude-opus-5-5", effort: "medium" as const, messages });

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Session } from "../src/session";
+import { Session } from "../src/core/sessions/session";
 import { RESUME_SCROLLBACK_BYTES, replay } from "../src/ui/replay";
 
 function session(prompts: number, size = 10) {

@@ -7,8 +7,8 @@ import {
   setApproval,
   transportOf,
   type ServerConfig,
-} from "../mcp/config";
-import { forgetLogin, McpManager } from "../mcp/manager";
+} from "../core/mcp/config";
+import { forgetLogin, McpManager } from "../core/mcp/manager";
 import { homePath, style } from "../ui/ansi";
 
 const STATUS_STYLE: Record<string, (text: string) => string> = {

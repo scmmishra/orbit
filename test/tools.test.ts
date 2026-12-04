@@ -3,13 +3,13 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandIsRoutine, Permissions, ruleFor } from "../src/permissions";
-import { Session } from "../src/session";
-import { UndoStack } from "../src/agent/undo";
-import { editFile, encodeImage, readFile, writeFile } from "../src/tools/files";
-import { shell, stopAllProcesses } from "../src/tools/shell";
-import { subagent } from "../src/tools/misc";
-import type { ToolContext } from "../src/tools/types";
+import { commandIsRoutine, Permissions, ruleFor } from "../src/core/permissions/permissions";
+import { Session } from "../src/core/sessions/session";
+import { UndoStack } from "../src/core/agent/undo";
+import { editFile, encodeImage, readFile, writeFile } from "../src/core/tools/files";
+import { shell, stopAllProcesses } from "../src/core/tools/shell";
+import { subagent } from "../src/core/tools/misc";
+import type { ToolContext } from "../src/core/tools/types";
 
 const dir = mkdtempSync(join(tmpdir(), "clue-tools-"));
 const context = (): ToolContext => ({
@@ -323,7 +323,7 @@ const STRICT_UNION_LIMIT = 16;
 const STRICT_UNSUPPORTED = ["minimum", "maximum", "multipleOf", "minLength", "maxLength", "maxItems", "pattern"];
 
 test("strict tool schemas fit what the API can compile", async () => {
-  const { toolDefinitions } = await import("../src/tools");
+  const { toolDefinitions } = await import("../src/core/tools");
   const strict = toolDefinitions("claude-sonnet-5-5").filter(
     (tool): tool is Anthropic.Beta.Messages.BetaTool => "strict" in tool && tool.strict === true,
   );

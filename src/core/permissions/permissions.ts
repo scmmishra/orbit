@@ -1,11 +1,11 @@
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { isRuleValue, type PermissionMode, type PermissionRules, type RuleValue } from "./config";
-import { modelLabel } from "./agent/models";
-import { getClient } from "./agent/provider";
+import { isRuleValue, type PermissionMode, type PermissionRules, type RuleValue } from "../../config";
+import { modelLabel } from "../agent/models";
+import { getClient } from "../providers/anthropic";
 import { parseCommand } from "./shell-command";
-import { fieldOf, type Tool } from "./tools/types";
-import reviewPrompt from "../prompts/review.yaml";
+import { fieldOf, type Tool } from "../tools/types";
+import reviewPrompt from "../../../prompts/review.yaml";
 
 // Decides whether a tool call runs, asks the user, or goes to the reviewer.
 //   ask:          every action that changes something asks first

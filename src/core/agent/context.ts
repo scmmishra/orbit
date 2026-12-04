@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { paths } from "../config";
+import { paths } from "../../config";
 import type { Skill } from "../tools/skills";
 
 const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md"];

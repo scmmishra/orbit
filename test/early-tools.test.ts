@@ -2,9 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Agent, type AgentEvents } from "../src/agent/loop";
-import { Permissions } from "../src/permissions";
-import { Session, type ToolRecord } from "../src/session";
+import { Agent, type AgentEvents } from "../src/core/agent/loop";
+import { Permissions } from "../src/core/permissions/permissions";
+import { Session, type ToolRecord } from "../src/core/sessions/session";
 
 // Read-only calls start while the reply streams. Each script is one reply. A number in it pauses
 // the stream for that many milliseconds, and the server notes when it sent `message_stop`.

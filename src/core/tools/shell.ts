@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { CLUE_HOME, ensureDir } from "../config";
+import { CLUE_HOME, ensureDir } from "../../config";
 import { checkFields, fieldOf, type Tool } from "./types";
 
 // Commands run in the user's shell with this launch's environment, plus the variables, aliases

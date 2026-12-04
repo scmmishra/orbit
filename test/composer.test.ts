@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { projectKey } from "../src/session";
+import { projectKey } from "../src/core/sessions/session";
 import { statusReport, type ProgramStatus } from "../src/ui/status";
 import { brokenToolInputs, compactions, compactionStop, requests, startMockApi, usage } from "./mock-api";
 

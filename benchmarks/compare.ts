@@ -31,7 +31,7 @@ const out = process.argv.includes("--out") ? resolve(flag("out")) : null;
 // Both builds read the same clue home and the same seeded session. Set before any clue module loads.
 const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-compare-")));
 process.env.CLUE_HOME = home;
-const { Session } = await import("../src/session");
+const { Session } = await import("../src/core/sessions/session");
 const project = join(home, "project");
 mkdirSync(project, { recursive: true });
 seedSession(Session, project, 120);

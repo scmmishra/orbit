@@ -1,4 +1,4 @@
-import { listSessions, realFolder, type SessionMeta } from "../session";
+import { listSessions, realFolder, type SessionMeta } from "../core/sessions/session";
 import { columns, pad, rows, style, truncate, width } from "./ansi";
 import type { Key, Keyboard, Screen } from "./screen";
 

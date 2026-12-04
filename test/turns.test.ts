@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CONTINUE_PROMPT, Session, type TurnRecord } from "../src/session";
+import { CONTINUE_PROMPT, Session, type TurnRecord } from "../src/core/sessions/session";
 import { sessionEntries } from "../src/ui/replay";
 import { usageReport } from "../src/ui/usage";
 import { startMockApi } from "./mock-api";

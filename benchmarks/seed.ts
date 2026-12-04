@@ -1,5 +1,5 @@
 // The session the start and resume benchmarks open.
-import type { Session as SessionClass } from "../src/session";
+import type { Session as SessionClass } from "../src/core/sessions/session";
 
 // A long session to resume: `turns` prompts, each with text and two tool calls.
 // Session comes in as an argument because the caller imports it after setting CLUE_HOME.

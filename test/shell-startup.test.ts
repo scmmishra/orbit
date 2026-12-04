@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const shellModule = join(import.meta.dir, "../src/tools/shell.ts");
+const shellModule = join(import.meta.dir, "../src/core/tools/shell.ts");
 const SCRIPT = `
 const { shell, stopAllProcesses } = await import(${JSON.stringify(shellModule)});
 const context = { cwd: process.cwd(), signal: new AbortController().signal, undo: { noteShell() {} }, progress() {} };

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { homedir } from "node:os";
-import { paths } from "../config";
+import { paths } from "../../config";
 import { checkFields, type Tool } from "./types";
 
 export type Skill = { name: string; description: string; dir: string };

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { CLUE_HOME, paths } from "../src/config";
-import { Session } from "../src/session";
+import { Session } from "../src/core/sessions/session";
 import { Editor, splitRows } from "../src/ui/editor";
 import { sessionEntries } from "../src/ui/replay";
 

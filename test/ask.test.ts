@@ -2,8 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildRequest, dropRejectedFeature } from "../src/agent/provider";
-import { Session } from "../src/session";
+import { buildRequest, dropRejectedFeature } from "../src/core/providers/anthropic";
+import { Session } from "../src/core/sessions/session";
 import { requests, startMockApi, threadFaults, wire } from "./mock-api";
 
 let server: ReturnType<typeof startMockApi>;

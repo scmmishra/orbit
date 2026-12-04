@@ -21,7 +21,7 @@ const WARMUP = 3;
 // The benchmark's own clue home. Set before any clue module loads, so nothing touches ~/.clue.
 const home = realpathSync(mkdtempSync(join(tmpdir(), "clue-bench-")));
 process.env.CLUE_HOME = home;
-const { Session, latestSessionFile } = await import("../src/session");
+const { Session, latestSessionFile } = await import("../src/core/sessions/session");
 const project = join(home, "project");
 mkdirSync(project, { recursive: true });
 

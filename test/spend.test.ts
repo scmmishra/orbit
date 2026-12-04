@@ -2,8 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cost } from "../src/agent/models";
-import { Session, type TurnRecord } from "../src/session";
+import { cost } from "../src/core/agent/models";
+import { Session, type TurnRecord } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
 import { startMockApi, usage } from "./mock-api";
 
@@ -40,7 +40,7 @@ async function ask(prompt: string) {
     return lines.map((line) => JSON.parse(line));
   };
   const found = async (id: string) => {
-    const code = `const { listSessions } = await import(${JSON.stringify(join(import.meta.dir, "../src/session.ts"))});
+    const code = `const { listSessions } = await import(${JSON.stringify(join(import.meta.dir, "../src/core/sessions/session.ts"))});
 console.log(listSessions().map((meta) => meta.id).join(" "), ${JSON.stringify(id)}.length);
 process.exit(0);`;
     const proc = Bun.spawn(["bun", "-e", code], { env: { ...process.env, CLUE_HOME: home }, stdout: "pipe" });

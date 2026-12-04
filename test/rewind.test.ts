@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CONTINUE_PROMPT, Session, type TurnRecord } from "../src/session";
+import { CONTINUE_PROMPT, Session, type TurnRecord } from "../src/core/sessions/session";
 import { sessionEntries } from "../src/ui/replay";
 import { RewindPicker, rewindReport, sentAt, type RewindRow } from "../src/ui/rewind";
 import { usageReport } from "../src/ui/usage";

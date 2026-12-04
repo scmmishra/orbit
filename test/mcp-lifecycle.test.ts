@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { paths } from "../src/config";
-import { McpManager } from "../src/mcp/manager";
+import { McpManager } from "../src/core/mcp/manager";
 
 // An HTTP MCP server that counts initialize calls. `failFirst` answers that many with a 500.
 function httpServer(failFirst = 0) {
