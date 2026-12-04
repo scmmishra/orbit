@@ -1,7 +1,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { isObject, type Effort, type Settings } from "../../config";
 import type { McpManager } from "../mcp/manager";
-import { approvalQuestion, Permissions, reviewAction, reviewContext } from "../permissions/permissions";
+import { approvalQuestion, Permissions } from "../permissions/permissions";
+import { reviewAction, reviewContext } from "../permissions/reviewer";
 import {
   Session,
   summaryText,
