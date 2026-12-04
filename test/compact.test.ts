@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { keptCount, KEEP_RECENT_TOKENS } from "../src/core/agent/compaction";
 import { compactAt, cost, DEFAULT_COMPACT_AT } from "../src/core/agent/models";
 import { COMPACT_PROMPT } from "../src/core/agent/prompt";
-import { AnthropicProvider, withSummaryRequest } from "../src/core/providers/anthropic";
+import { AnthropicProvider, withSummaryRequest } from "../src/core/providers/anthropic/provider";
 import { Session, summaryText, type CompactionRecord, type MessageParam } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
 import { testClient, testCore } from "./core";

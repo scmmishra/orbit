@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AnthropicProvider } from "../src/core/providers/anthropic";
+import { AnthropicProvider } from "../src/core/providers/anthropic/provider";
 import { Session } from "../src/core/sessions/session";
 import { requests, startMockApi, threadFaults, wire } from "./mock-api";
 import { testClient, testCore } from "./core";

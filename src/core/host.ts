@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { join } from "node:path";
-import type { AnthropicProvider } from "./providers/anthropic";
+import type { AnthropicProvider } from "./providers/anthropic/provider";
 import { SessionIndex } from "./sessions/session-index";
 import { Processes } from "./tools/processes";
 import { ShellEnv } from "./tools/shell-env";
@@ -56,7 +56,7 @@ export class Core {
   // The model provider. Its module loads on the first model call, not when the Core is built, so
   // a launch never pays for it. A host may call this early to load it while the user types.
   provider() {
-    return (this.loadedProvider ??= import("./providers/anthropic").then(
+    return (this.loadedProvider ??= import("./providers/anthropic/provider").then(
       ({ AnthropicProvider }) => new AnthropicProvider(this.client),
     ));
   }

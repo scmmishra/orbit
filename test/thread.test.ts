@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AnthropicProvider } from "../src/core/providers/anthropic";
-import { fingerprint, MessageThread, THREAD_IDLE_MS, THREADS_BETA } from "../src/core/agent/thread";
+import { AnthropicProvider } from "../src/core/providers/anthropic/provider";
+import { fingerprint, MessageThread, THREAD_IDLE_MS, THREADS_BETA } from "../src/core/providers/anthropic/thread";
 import { Session } from "../src/core/sessions/session";
 import { testClient, testCore } from "./core";
 

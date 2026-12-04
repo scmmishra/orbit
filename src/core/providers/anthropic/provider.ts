@@ -1,10 +1,10 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Effort } from "../settings";
-import type { MessageParam } from "../sessions/session";
-import { toolDefinitions } from "../tools";
-import { advisorOf, apiModel, MAX_OUTPUT_TOKENS, modelInfo, modelLabel, pairEffort } from "../agent/models";
-import { advisorGuidance, SYSTEM_PROMPT } from "../agent/prompt";
-import type { MessageThread } from "../agent/thread";
+import type { Effort } from "../../settings";
+import type { MessageParam } from "../../sessions/session";
+import { toolDefinitions } from "../../tools";
+import { advisorOf, apiModel, MAX_OUTPUT_TOKENS, modelInfo, modelLabel, pairEffort } from "../../agent/models";
+import { advisorGuidance, SYSTEM_PROMPT } from "../../agent/prompt";
+import type { MessageThread } from "./thread";
 
 // Requests to Claude through the Anthropic API, with the client the host gives. Another provider,
 // such as Codex, would be a sibling of this module.

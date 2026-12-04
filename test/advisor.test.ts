@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { apiModel, cost, modelLabel, pairEffort, resolveModel, responseCost } from "../src/core/agent/models";
 import { COMPACT_PROMPT } from "../src/core/agent/prompt";
-import { AnthropicProvider, withSummaryRequest } from "../src/core/providers/anthropic";
+import { AnthropicProvider, withSummaryRequest } from "../src/core/providers/anthropic/provider";
 import type { TurnRecord } from "../src/core/sessions/session";
 import { OptionPicker } from "../src/ui/option-picker";
 import { startMockApi } from "./mock-api";

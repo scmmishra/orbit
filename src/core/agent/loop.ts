@@ -23,7 +23,7 @@ import { buildContext, prefetchGitStatus, type PrefetchedStatus } from "./contex
 import { msSince, now } from "../clock";
 import { advisorOf, apiModel, compactAt, emptyUsage, modelLabel, responseCost, responseUsage } from "./models";
 import { COMPACT_PROMPT } from "./prompt";
-import { MessageThread, threadErrorCode } from "./thread";
+import { MessageThread, threadErrorCode } from "../providers/anthropic/thread";
 import { UndoStack, type UndoResult } from "./undo";
 
 type ContentBlock = Anthropic.Beta.Messages.BetaContentBlock;
