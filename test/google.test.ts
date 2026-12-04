@@ -103,7 +103,7 @@ test("a plain reply runs on Gemini with clue's prompt and tools, and costs Googl
   });
   // The subagent tool offers only Gemini's models.
   const subagent = body.tools!.find((tool) => tool.name === "subagent")!;
-  expect(subagent.description).toContain("use flash-lite for a simple search");
+  expect(subagent.description).toContain("use hydrogen for a simple search");
   expect(JSON.stringify(subagent.parameters)).not.toContain("haiku");
   // The prompt's tokens count its cached part, and a search's results bill as input. Thoughts bill as output.
   const counted = { input: 450, output: 52, cacheRead: 2000, cacheWrite: 0, webSearches: 0 };
@@ -208,9 +208,9 @@ test("the permission reviewer asks Gemini's fast model for JSON", async () => {
     earlierRequests: [],
     recentCalls: [],
   });
-  expect(verdict).toEqual({ approved: true, reviewer: "flash-lite" });
+  expect(verdict).toEqual({ approved: true, reviewer: "hydrogen" });
   const [body] = bodies();
-  expect(body.model).toBe("gemini-3.5-flash-lite");
+  expect(body.model).toBe("gemini-4-hydrogen");
   expect(body.generation_config).toEqual({ thinking_level: "low" });
   expect(body.response_format).toMatchObject({ type: "text", mime_type: "application/json" });
   expect(body.tools).toBeUndefined();
@@ -402,6 +402,6 @@ test("a subagent runs on its parent's provider, and takes only its models", asyn
   expect((await subagent.run({ task: "t", description: "d", model: "luna" }, context)).content).toContain(
     "Unknown model",
   );
-  expect((await subagent.run({ task: "t", description: "d", model: "hydrogen" }, context)).content).toBe("ran");
+  expect((await subagent.run({ task: "t", description: "d", model: "flash-lite" }, context)).content).toBe("ran");
   expect(bodies()).toEqual([]);
 });
