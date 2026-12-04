@@ -44,7 +44,7 @@ test("every prompt is a point, without the context or tool results", () => {
   const session = chat(["one", "two"]);
   session.appendMessage({
     role: "user",
-    content: [{ type: "tool_result", tool_use_id: "a", content: "x" }],
+    content: [{ type: "tool_result", callId: "a", content: "x" }],
   });
   expect(session.rewindPoints.map((point) => [point.text, point.transcript, point.turns])).toEqual([
     ["one", 0, 0],
@@ -90,7 +90,7 @@ test("only prompts since a compaction are points, and a rewind keeps the summary
   const session = chat(["one"]);
   session.append({ t: "compacted", summary: "S", kept: 0, usage, cost: 0, model: "m", at: 2000 });
   session.appendMessage({ role: "user", content: "two" });
-  session.appendMessage({ role: "assistant", content: "reply" });
+  session.appendMessage({ role: "assistant", content: [{ type: "text", text: "reply" }] });
   session.append({ t: "turn", turn: turn("two") });
   const points = session.rewindPoints;
   expect(points.map((point) => point.text)).toEqual(["two"]);

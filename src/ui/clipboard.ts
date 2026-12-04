@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { isLargeImage, MAX_IMAGE_BYTES, shrinkImage, type PromptImage } from "../core";
+import { isLargeImage, MAX_IMAGE_BYTES, shrinkImage, type ImageBlock } from "../core";
 
 // A terminal passes on pasted text, not pictures, so an image comes from the system
 // clipboard directly. macOS only, since text comes from pbpaste.
@@ -73,9 +73,9 @@ function readClipboard() {
   return Bun.Image.fromClipboard();
 }
 
-// The clipboard can hold TIFF or HEIC, which Claude doesn't take, so the image is
+// The clipboard can hold TIFF or HEIC, which models don't take, so the image is
 // always re-encoded: PNG to keep it lossless, webp when it's large.
-export async function clipboardImage(): Promise<PromptImage | null> {
+export async function clipboardImage(): Promise<ImageBlock | null> {
   try {
     const image = readClipboard();
     if (!image) return null;
@@ -83,7 +83,7 @@ export async function clipboardImage(): Promise<PromptImage | null> {
     let png = isLargeImage(width, height) ? "" : await image.png().toBase64();
     if ((png.length * 3) / 4 > MAX_IMAGE_BYTES) png = "";
     const data = png || (await shrinkImage(image));
-    return { type: "image", source: { type: "base64", media_type: png ? "image/png" : "image/webp", data } };
+    return { type: "image", mediaType: png ? "image/png" : "image/webp", data };
   } catch {
     return null;
   }

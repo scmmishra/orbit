@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { CLUE_HOME, paths } from "../config";
-import { ensureDir, type PromptImage } from "../core";
+import { ensureDir, type ImageBlock } from "../core";
 import { columns, rows, style, width } from "./ansi";
 import { FilePicker, MAX_ROWS, mentionText, type RecentPaths } from "./file-mention";
 import type { Key, LiveFrame } from "./screen";
@@ -40,7 +40,7 @@ export class Editor {
   private completionIndex = 0;
   // Images by the number in their placeholder. Numbers never repeat, so a draft that
   // comes back from the queue can't clash with what was typed since.
-  private attached = new Map<number, PromptImage>();
+  private attached = new Map<number, ImageBlock>();
   private nextImage = 1;
   private picker: FilePicker;
   private commands: () => Command[];
@@ -121,12 +121,12 @@ export class Editor {
   }
 
   // Adds an image at the cursor, shown as a placeholder.
-  attach(image: PromptImage) {
+  attach(image: ImageBlock) {
     this.insert(this.placeholderFor(image));
   }
 
   // Inserts pasted text, with the listed spans replaced by image placeholders.
-  paste(text: string, found: { start: number; end: number; image: PromptImage }[]) {
+  paste(text: string, found: { start: number; end: number; image: ImageBlock }[]) {
     let result = "";
     let position = 0;
     for (const { start, end, image } of found) {
@@ -142,7 +142,7 @@ export class Editor {
   }
 
   // Puts a draft back, in front of anything typed since.
-  restore(text: string, images: PromptImage[]) {
+  restore(text: string, images: ImageBlock[]) {
     this.placeholderIds(text).forEach((id, index) => {
       if (images[index]) this.attached.set(id, images[index]);
     });
@@ -153,7 +153,7 @@ export class Editor {
     this.closePicker();
   }
 
-  private placeholderFor(image: PromptImage) {
+  private placeholderFor(image: ImageBlock) {
     const id = this.nextImage++;
     this.attached.set(id, image);
     return `[Image #${id}]`;

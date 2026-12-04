@@ -168,11 +168,14 @@ export const compactionStop = { value: "end_turn" };
 const textOf = (message: { content: unknown } | undefined) =>
   Array.isArray(message?.content) ? (message.content as { type: string; text?: string }[]) : [];
 
+// `received` lists the path of every request this server got.
 export function startMockApi(port = 0, delay = DELAY) {
-  return Bun.serve({
+  const received: string[] = [];
+  const server = Bun.serve({
     port,
     async fetch(request) {
       const url = new URL(request.url);
+      received.push(url.pathname);
       if (url.pathname.includes("/v1/models/"))
         return Response.json({
           id: url.pathname.split("/").at(-1),
@@ -380,6 +383,7 @@ export function startMockApi(port = 0, delay = DELAY) {
       );
     },
   });
+  return Object.assign(server, { received });
 }
 
 if (import.meta.main) {

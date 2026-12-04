@@ -1,25 +1,20 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { existsSync, openSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { ensureDir } from "../fs";
 import { VERSION } from "../version";
 import type { Core } from "../host";
+import { DEFAULT_PROVIDER, PROVIDERS, type ProviderId } from "../providers/registry";
+import type { Message, Spend, ToolResultBlock, Usage } from "../providers/types";
 import { realFolder, sessionFile } from "./lookup";
 
-// A session is an append-only JSONL file. Message records hold the exact API
-// messages, so a resume replays them byte for byte.
+// A session is an append-only JSONL file. Message records hold clue's messages as they were
+// sent, with what only the provider reads kept in each block, so a resume sends them again
+// unchanged.
 
-export type MessageParam = Anthropic.Beta.Messages.BetaMessageParam;
-type Blocks = Anthropic.Beta.Messages.BetaContentBlockParam[];
-export type PromptImage = Anthropic.Beta.Messages.BetaImageBlockParam;
-
-export type Usage = {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-  webSearches: number;
-};
+// Sessions from before clue had its own message types have no provider in their header. They
+// all ran on Anthropic, and their message records hold the Anthropic API's messages.
+const LEGACY_PROVIDER: ProviderId = "anthropic";
+const legacy = PROVIDERS[LEGACY_PROVIDER].legacy;
 
 export type ToolRecord = {
   id: string;
@@ -78,8 +73,8 @@ export type CompactionRecord = {
   summary?: string;
   // How many of the latest messages stay after the summary, without their thinking.
   kept?: number;
-  // Sessions from before clue wrote its own summaries: the API's summary, in a compaction block.
-  message?: MessageParam;
+  // Sessions from before clue wrote its own summaries: the API's message with its summary.
+  message?: unknown;
   usage: Usage;
   cost: number | null;
   model: string;
@@ -87,7 +82,7 @@ export type CompactionRecord = {
 };
 
 // A request outside any turn, such as warming the cache on resume.
-export type SpendRecord = { usage: Usage; cost: number | null; model: string; at: number };
+export type SpendRecord = Spend & { model: string; at: number };
 
 // Everything a session paid for: its turns, turns dropped by a rewind, compactions, and other requests.
 export const totalCost = (
@@ -98,8 +93,11 @@ export const totalCost = (
 ) => [...turns, ...rewound, ...compactions, ...spends].reduce((sum, { cost }) => sum + (cost ?? 0), 0);
 
 export type SessionRecord =
-  | { t: "session"; id: string; cwd: string; created: number; version: string }
-  | { t: "message"; message: MessageParam }
+  // Older sessions have no provider. They ran on Anthropic.
+  | { t: "session"; id: string; cwd: string; created: number; version: string; provider?: ProviderId }
+  | { t: "msg"; message: Message }
+  // Sessions from before clue had its own message types: an Anthropic API message.
+  | { t: "message"; message: unknown }
   | { t: "tool"; tool: ToolRecord }
   | { t: "turn"; turn: TurnRecord }
   | ({ t: "compacted" } & CompactionRecord)
@@ -112,32 +110,22 @@ export type SessionRecord =
 export const summaryText = (summary: string) =>
   `<summary>\n${summary}\n</summary>\n\nclue compacted this conversation to save space, and this summary replaces its earlier part. The messages after it, if any, are the latest part, word for word. Where they differ from the summary, they are more current. Continue from where the work stopped. Files may have changed since you read them, so read a file again before you edit it.`;
 
-const summaryMessage = (text: string): MessageParam => ({ role: "user", content: [{ type: "text", text }] });
+const summaryMessage = (text: string): Message => ({ role: "user", content: [{ type: "text", text }] });
 
 // Stands in for a reply that held only thinking, since a message can't be empty.
 const NO_TEXT = "(thinking omitted)";
 
 // Thinking is tied to the exact messages before it, and the API rejects it once those change.
 // A compaction changes them, so the messages it keeps go without their thinking.
-export function withoutThinking(message: MessageParam): MessageParam {
-  if (message.role !== "assistant" || typeof message.content === "string") return message;
-  const content = message.content.filter((block) => block.type !== "thinking" && block.type !== "redacted_thinking");
+export function withoutThinking(message: Message): Message {
+  if (message.role !== "assistant") return message;
+  const content = message.content.filter((block) => block.type !== "thinking");
   if (content.length && content.length === message.content.length) return message;
   return { ...message, content: content.length ? content : [{ type: "text", text: NO_TEXT }] };
 }
 
-// Where the API's compaction block sits in a reply, or -1. Sessions from before clue wrote its
-// own summaries have them.
-function compactionBlock(message: MessageParam) {
-  if (message.role !== "assistant" || typeof message.content === "string") return -1;
-  return message.content.findIndex((block) => block.type === "compaction");
-}
-
-const compactionSummary = (message: MessageParam, index: number) =>
-  summaryText(String(((message.content as Blocks)[index] as { content?: unknown }).content ?? ""));
-
 // The <context> block clue sends with the first prompt.
-const holdsContext = (message: MessageParam) =>
+const holdsContext = (message: Message) =>
   message.role === "user" &&
   Array.isArray(message.content) &&
   message.content.some((block) => block.type === "text" && block.text.startsWith("<context>"));
@@ -147,7 +135,7 @@ const holdsContext = (message: MessageParam) =>
 export const CONTINUE_PROMPT = "Continue with the task.";
 
 // The text a person typed, or null for tool results and clue's own messages.
-export function promptText(message: MessageParam) {
+export function promptText(message: Message) {
   if (message.role !== "user") return null;
   if (typeof message.content === "string") return message.content === CONTINUE_PROMPT ? null : message.content;
   if (message.content.some((block) => block.type === "tool_result")) return null;
@@ -158,7 +146,7 @@ export function promptText(message: MessageParam) {
 
 // A message the user sent mid-turn, after tool results, to steer the turn. It is part of the
 // turn, not a prompt, so rewind doesn't list it.
-export function steerText(message: MessageParam) {
+export function steerText(message: Message) {
   if (message.role !== "user" || typeof message.content === "string") return null;
   if (!message.content.some((block) => block.type === "tool_result")) return null;
   const text = message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
@@ -215,16 +203,16 @@ export function readRecords(file: string): SessionRecord[] {
 export class Session {
   readonly file: string;
   // What the next request sends. A compaction replaces the older ones with its summary.
-  messages: MessageParam[] = [];
+  messages: Message[] = [];
   // Goes up each time `messages` changes other than by an append: a rewind cuts it back and a
-  // compaction replaces it. A message thread holds the old conversation, so it needs a new start.
+  // compaction replaces it. What the provider keeps for the conversation then needs a new start.
   revision = 0;
   // The first message is a compaction's summary, which isn't in the transcript.
   summarized = false;
   // The session holds a summary the API wrote, so its thinking was tied to messages clue no longer sends.
   private legacy = false;
   // Every message of the session, for showing it again on resume.
-  transcript: MessageParam[] = [];
+  transcript: Message[] = [];
   compactions: CompactionRecord[] = [];
   spends: SpendRecord[] = [];
   // Turns a rewind dropped. Their cost still counts.
@@ -236,10 +224,12 @@ export class Session {
   // Subagent sessions live in memory only.
   ephemeral = false;
 
+  // `provider` is the provider the session runs on, for its whole life.
   constructor(
     private core: Core,
     readonly id: string,
     readonly cwd: string,
+    readonly provider: ProviderId = DEFAULT_PROVIDER,
     readonly created = Date.now(),
   ) {
     this.file = sessionFile(core, { id, cwd });
@@ -249,14 +239,17 @@ export class Session {
     return new Session(core, newSessionId(), realFolder(cwd));
   }
 
-  // Loads a session file. Returns null when the file is missing or unreadable.
+  // Loads a session file. Returns null when the file is missing or unreadable, or its provider
+  // is one this clue doesn't have.
   static load(core: Core, file: string): Session | null {
     if (!existsSync(file)) return null;
     let session: Session | null = null;
     const text = readFileSync(file, "utf8");
     for (const record of parseRecords(text)) {
       if (record.t === "session") {
-        session = new Session(core, record.id, record.cwd, record.created);
+        const provider = record.provider ?? LEGACY_PROVIDER;
+        if (!Object.hasOwn(PROVIDERS, provider)) return null;
+        session = new Session(core, record.id, record.cwd, provider, record.created);
         session.records.push(record);
         continue;
       }
@@ -286,28 +279,32 @@ export class Session {
         this.messages = [summaryMessage(record.summary), ...kept.map(withoutThinking)];
         this.legacy = false;
       } else {
-        const index = record.message ? compactionBlock(record.message) : -1;
-        this.messages = [summaryMessage(index === -1 ? summaryText("") : compactionSummary(record.message!, index))];
+        this.messages = [summaryMessage(summaryText(legacy.summary(record.message)))];
         this.legacy = true;
       }
     }
-    if (record.t === "message") {
-      const index = compactionBlock(record.message);
-      if (index === -1) this.messages.push(record.message);
+    if (record.t === "msg") this.add(record.message);
+    else if (record.t === "message") {
+      const { message, compaction } = legacy.message(record.message);
+      if (!compaction) this.add(message);
       else {
         // The API compacted the conversation during this reply. The reply goes on after its summary.
         this.revision += 1;
-        const reply = { role: "assistant" as const, content: (record.message.content as Blocks).slice(index + 1) };
-        this.messages = [summaryMessage(compactionSummary(record.message, index)), withoutThinking(reply)];
+        this.messages = [summaryMessage(summaryText(compaction.summary)), withoutThinking(compaction.reply)];
         this.summarized = this.legacy = true;
+        this.transcript.push(message);
       }
-      this.transcript.push(record.message);
-      this.title ||= promptText(record.message) ?? "";
     } else if (record.t === "tool") this.tools.set(record.tool.id, record.tool);
     else if (record.t === "turn") {
       this.turns.push(record.turn);
       this.title ||= record.turn.prompt;
     } else if (record.t === "name") this.name = record.name;
+  }
+
+  private add(message: Message) {
+    this.messages.push(message);
+    this.transcript.push(message);
+    this.title ||= promptText(message) ?? "";
   }
 
   private sink: Bun.FileSink | null = null;
@@ -329,6 +326,7 @@ export class Session {
           cwd: this.cwd,
           created: this.created,
           version: VERSION,
+          provider: this.provider,
         };
         this.sink.write(`${JSON.stringify(header)}\n`);
         this.records.unshift(header);
@@ -348,14 +346,14 @@ export class Session {
     this.apply(record);
     if (record.t === "turn" && !this.ephemeral) this.touchIndex(record.turn.prompt);
     if (record.t === "name" && !this.ephemeral) this.touchIndex();
-    if (this.heldName && record.t === "message") {
+    if (this.heldName && record.t === "msg") {
       this.heldName = false;
       this.append({ t: "name", name: this.name! });
     }
   }
 
-  appendMessage(message: MessageParam) {
-    this.append({ t: "message", message });
+  appendMessage(message: Message) {
+    this.append({ t: "msg", message });
   }
 
   // A unique alias for the id, within this session's folder.
@@ -436,16 +434,16 @@ export class Session {
   // message until each call has one. Appending them keeps the history unchanged.
   closeUnfinishedTools() {
     const last = this.messages.at(-1);
-    if (last?.role !== "assistant" || !Array.isArray(last.content)) return;
-    const results = last.content.flatMap((block) =>
-      block.type === "tool_use"
+    if (last?.role !== "assistant") return;
+    const results = last.content.flatMap((block): ToolResultBlock[] =>
+      block.type === "tool_call"
         ? [
             {
-              type: "tool_result" as const,
-              tool_use_id: block.id,
-              is_error: true,
+              type: "tool_result",
+              callId: block.id,
               content:
                 "clue stopped before this tool call finished. It may have partly run, so check before repeating it.",
+              isError: true,
             },
           ]
         : [],

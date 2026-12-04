@@ -1,12 +1,11 @@
 import type { UndoStack } from "../agent/undo";
-import type Anthropic from "@anthropic-ai/sdk";
+import type { ImageBlock, TextBlock, ToolSchema } from "../providers/types";
 import type { Session, SubagentInfo } from "../sessions/session";
 import type { Core } from "../host";
 import type { McpManager } from "../mcp/manager";
 import type { Skill } from "../skills";
 
-export type ToolResultContent =
-  string | Array<Anthropic.Beta.Messages.BetaTextBlockParam | Anthropic.Beta.Messages.BetaImageBlockParam>;
+export type ToolResultContent = string | (TextBlock | ImageBlock)[];
 
 export type ToolOutput = {
   content: ToolResultContent;
@@ -54,8 +53,8 @@ export type Tool<Input = unknown> = {
   name: string;
   description: string;
   // Every object in it sets `additionalProperties: false`, which strict sampling requires.
-  schema: Anthropic.Beta.Messages.BetaTool.InputSchema;
-  // Strict sampling keeps the input valid against `schema`, so Claude can't write broken JSON.
+  schema: ToolSchema;
+  // Strict sampling keeps the input valid against `schema`, so the model can't write broken JSON.
   // Default true. A tool sets it to false when its schema can't be strict.
   strict?: boolean;
   kind: ToolKind;

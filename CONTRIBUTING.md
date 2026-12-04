@@ -21,9 +21,22 @@ The AOT workflow builds clue with Bun's ahead-of-time compiler, which is only in
 
 `src/core/` holds the agent loop, sessions, tools, permissions, MCP servers and skills. Other programs import it as `clue/core`. clue's terminal app and `clue ask` are two hosts of it.
 
-- A host builds a `Core` from a `CoreHost`: the folder the core keeps its files in, and the Anthropic client. Every part of the core takes that `Core`. Two hosts in one process share nothing.
+- A host builds a `Core` from a `CoreHost`: the folder the core keeps its files in, and a credential for each provider. Every part of the core takes that `Core`. Two hosts in one process share nothing.
 - `src/core/index.ts` lists what a host may use. The app imports the core only through it.
 - The core imports only runtime modules, npm packages, `prompts/` and `package.json`. It never prints, exits or reads the terminal. `test/core-boundary.test.ts` checks the imports.
+
+### Providers
+
+A provider is one model API, such as Anthropic's. `src/core/providers/` holds what every provider shares, and one folder per provider.
+
+- `types.ts` holds clue's own types: messages and their blocks, tool definitions, stream events, stop reasons, usage, credentials and `ModelError`. The loop, sessions, compaction, tools and the app use only these.
+- Every block has a `native` slot. A provider keeps there what clue has no name for, such as a thinking signature, and gets it back unchanged. A block clue can't read at all is `opaque`. Only the provider that made it reads `native`.
+- `provider.ts` is the interface. `stream()` sends one request and yields clue's events, ending with the reply. The provider builds the request, retries what it can before the reply starts, and turns its API's errors into a `ModelError`. `conversation()` holds what the provider keeps between requests, such as Anthropic's message thread. `quick()` asks a fast model for a short JSON answer, for the permission reviewer. `warmCache()` is optional.
+- `registry.ts` lists the providers, and is the only file that imports a provider's folder. Each entry gives its model table, short names, the fast model and a `load()` that imports its code on the first model call.
+- `models.ts` reads every provider's model table: labels, prices, context windows and pairs.
+- A provider's folder is the only place that imports its SDK. Features only one API has, such as Anthropic's advisor, web tools and prompt caching, stay in its folder. A provider maps its server tools to clue's names (`web_search`, `web_fetch`, `advisor`) and keeps any other in an opaque block.
+- The host gives a credential for a provider id. The provider asks for it before each request and makes a new client when it changes. `connect()` loads the client and opens the connection while the user types.
+- A session's header names its provider, and the session keeps it for its life. Sessions from before clue had its own types hold Anthropic's messages in `message` records and name no provider. They load as Anthropic sessions, and the Anthropic folder converts them as they load. `test/old-session.test.ts` keeps one such file.
 
 ## Syntax highlighting
 

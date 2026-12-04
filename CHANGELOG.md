@@ -12,6 +12,8 @@ All notable changes to clue are listed here. The release workflow publishes the 
 - Fast mode is gone: `/fast`, `--fast` and the `fast` setting. The status line and reply footers no longer mark fast replies, and `clue usage` no longer has a fast mode line. Sessions keep the cost they recorded.
 - `/cost` is gone. Use `/usage`, which it was an alias for.
 - The `install_skill` tool is gone. To add a skill, put its folder in `~/.clue/skills/` or another skills folder clue reads. A `permission.install_skill` rule now shows as "isn't a tool" in `clue doctor`.
+- Sessions now save messages in clue's own format, and their first line names the model provider. clue 0.16.2 and older can't read the messages of a session this version writes. Sessions from older versions open as before.
+- `clue ask --json` reports `max_tokens` as the stop reason when a reply fills the context window. It reported the API's `model_context_window_exceeded` before. Other stop reasons the API adds report as `end_turn`.
 
 ## 0.16.2
 

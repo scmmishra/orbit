@@ -11,8 +11,8 @@ export function seedSession(core: Core, project: string, turns: number) {
       role: "assistant",
       content: [
         { type: "text", text: `I'll update the handler for change ${index}.` },
-        { type: "tool_use", id: `toolu_${index}_a`, name: "read_file", input: { path: "src/handler.ts" } },
-        { type: "tool_use", id: `toolu_${index}_b`, name: "shell", input: { command: "bun test" } },
+        { type: "tool_call", id: `toolu_${index}_a`, name: "read_file", input: { path: "src/handler.ts" } },
+        { type: "tool_call", id: `toolu_${index}_b`, name: "shell", input: { command: "bun test" } },
       ],
     });
     for (const [suffix, kind, label] of [
@@ -37,8 +37,8 @@ export function seedSession(core: Core, project: string, turns: number) {
     session.appendMessage({
       role: "user",
       content: [
-        { type: "tool_result", tool_use_id: `toolu_${index}_a`, content: "export function handler() {}\n".repeat(40) },
-        { type: "tool_result", tool_use_id: `toolu_${index}_b`, content: "12 pass\n0 fail" },
+        { type: "tool_result", callId: `toolu_${index}_a`, content: "export function handler() {}\n".repeat(40) },
+        { type: "tool_result", callId: `toolu_${index}_b`, content: "12 pass\n0 fail" },
       ],
     });
     session.appendMessage({

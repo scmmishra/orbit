@@ -33,7 +33,21 @@ export {
   PAIR_EFFORTS,
   pairEffort,
   resolveModel,
-} from "./agent/models";
+} from "./providers/models";
+
+// The providers, and what a model call reports, in clue's terms.
+export { DEFAULT_PROVIDER, type ProviderId } from "./providers/registry";
+export {
+  ModelError,
+  type AssistantMessage,
+  type Credential,
+  type ImageBlock,
+  type Message,
+  type ModelErrorKind,
+  type Spend,
+  type Usage,
+  type UserMessage,
+} from "./providers/types";
 
 // Sessions: one conversation each, saved as a JSONL file under the host's home.
 export {
@@ -44,14 +58,11 @@ export {
   steerText,
   totalCost,
   type CompactionRecord,
-  type MessageParam,
-  type PromptImage,
   type RewindPoint,
   type SpendRecord,
   type SubagentInfo,
   type ToolRecord,
   type TurnRecord,
-  type Usage,
 } from "./sessions/session";
 export type { SessionMeta } from "./sessions/session-index";
 export {

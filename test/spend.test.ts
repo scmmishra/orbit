@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cost } from "../src/core/agent/models";
+import { cost } from "../src/core/providers/models";
 import { Session, type TurnRecord } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
 import { startMockApi, usage } from "./mock-api";
@@ -43,7 +43,7 @@ async function ask(prompt: string) {
   const found = async (id: string) => {
     const code = `const { listSessions } = await import(${JSON.stringify(join(import.meta.dir, "../src/core/sessions/lookup.ts"))});
 const { Core } = await import(${JSON.stringify(join(import.meta.dir, "../src/core/host.ts"))});
-console.log(listSessions(new Core({ home: process.env.CLUE_HOME, client: async () => {} })).map((meta) => meta.id).join(" "), ${JSON.stringify(id)}.length);
+console.log(listSessions(new Core({ home: process.env.CLUE_HOME, credential: () => Promise.reject(new Error("no model calls")) })).map((meta) => meta.id).join(" "), ${JSON.stringify(id)}.length);
 process.exit(0);`;
     const proc = Bun.spawn(["bun", "-e", code], { env: { ...process.env, CLUE_HOME: home }, stdout: "pipe" });
     return new Response(proc.stdout).text();

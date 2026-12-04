@@ -2,18 +2,18 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AnthropicProvider } from "../src/core/providers/anthropic";
-import { fingerprint, MessageThread, THREAD_IDLE_MS, THREADS_BETA } from "../src/core/agent/thread";
+import { AnthropicProvider } from "../src/core/providers/anthropic/provider";
+import { fingerprint, MessageThread, THREAD_IDLE_MS, THREADS_BETA } from "../src/core/providers/anthropic/thread";
 import { Session } from "../src/core/sessions/session";
-import { testClient, testCore } from "./core";
+import { modelRequest, testCredential, testCore } from "./core";
 
-const provider = new AnthropicProvider(testClient);
+const provider = new AnthropicProvider(testCredential);
 
-const options = {
+const options = modelRequest({
   model: "claude-opus-5-5",
   effort: "medium" as const,
   messages: [{ role: "user" as const, content: "hi" }],
-};
+});
 const replyOf = (fields: Record<string, unknown> = {}) =>
   ({
     id: "msg_one",
@@ -68,7 +68,7 @@ test("a conversation that was replaced or cut back starts a new thread", () => {
   revision += 1;
   const sent = thread.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(sent.thread).toEqual({ type: "create" });
-  expect(sent.messages).toEqual(next);
+  expect(sent.messages).toEqual(next as never);
   expect(sent.system).toBeDefined();
 });
 
@@ -191,7 +191,7 @@ test("a request threads can't serve turns threads off", () => {
   expect(thread.prepare(provider.buildRequest(options)).thread).toBeUndefined();
 });
 
-test("a thread error with no request in flight is left to the loop", () => {
+test("a thread error with no request in flight is left to the provider", () => {
   const thread = new MessageThread();
   expect(thread.recover(apiError(404, "thread_not_found"))).toBe(false);
   const { thread: answered } = threaded();
@@ -199,7 +199,7 @@ test("a thread error with no request in flight is left to the loop", () => {
   expect(answered.prepare(provider.buildRequest({ ...options, messages: next })).thread?.type).toBe("continue");
 });
 
-test("an error that isn't about the thread is left to the loop", () => {
+test("an error that isn't about the thread is left to the provider", () => {
   const { thread } = threaded();
   thread.prepare(provider.buildRequest({ ...options, messages: next }));
   expect(thread.recover(new Error("overloaded"))).toBe(false);

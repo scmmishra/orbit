@@ -30,14 +30,14 @@ import {
   type Core,
   type Effort,
   type PermissionMode,
-  type PromptImage,
+  type ImageBlock,
   type Question,
   type Skill,
   type Steer,
   type TurnRecord,
 } from "./core";
 import { describeError } from "./errors";
-import { getClient, MissingCredentials, preconnect } from "./client";
+import { MissingCredentials } from "./auth";
 import { mcpCommand } from "./commands/mcp";
 import { lastReply } from "./copy";
 import type { ClueSettings } from "./config";
@@ -240,12 +240,10 @@ export class App {
     this.screen.status("idle");
     this.agent.prefetchGitStatus();
     this.skillCache ??= discoverSkills(this.core, this.cwd);
-    preconnect();
-    void this.core.provider();
     void this.core.shellEnv.warm();
     this.mcp.startAll();
     this.noticeProjectServers();
-    void getClient().catch((error) => {
+    void this.connect().catch((error) => {
       if (error instanceof MissingCredentials)
         this.print([
           `  ${style.orange("No Claude credentials yet.")} ${style.muted("Run `clue login` in another terminal, or set ANTHROPIC_API_KEY.")}`,
@@ -688,7 +686,7 @@ export class App {
   }
 
   // Every prompt and command starts here, typed or queued, so each runs in its own mode.
-  private async submit(text: string, images: PromptImage[] = []) {
+  private async submit(text: string, images: ImageBlock[] = []) {
     const trimmed = text.trim();
     if (SLASH_COMMAND.test(trimmed) && !trimmed.includes("\n")) {
       const [name, ...rest] = trimmed.slice(1).split(/\s+/);
@@ -729,7 +727,13 @@ export class App {
     this.typedAhead.push(key);
   }
 
-  private async runTurn(prompt: string, images: PromptImage[]) {
+  // Loads the session's provider and opens its connection. Throws when there are no credentials.
+  private async connect() {
+    const provider = await this.core.provider(this.session.provider);
+    await provider.connect();
+  }
+
+  private async runTurn(prompt: string, images: ImageBlock[]) {
     this.warmOnKey = false;
     this.warming?.abort();
     // Before the first await: a second Enter must queue, not start a second turn.
@@ -737,7 +741,7 @@ export class App {
     this.print([...promptLines(prompt), ""]);
     this.screen.status("working");
     try {
-      await getClient();
+      await this.connect();
     } catch (error) {
       this.print([`  ${style.red((error as Error).message)}`, ""]);
       this.screen.status("error");

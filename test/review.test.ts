@@ -3,7 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { reviewAction, reviewContext } from "../src/core/permissions/reviewer";
-import { testClient } from "./core";
+import type { Message } from "../src/core/providers/types";
+import { testCore } from "./core";
 import { resetReviewers, reviewers, startMockApi } from "./mock-api";
 
 let server: ReturnType<typeof startMockApi>;
@@ -25,7 +26,7 @@ beforeEach(resetReviewers);
 afterEach(resetReviewers);
 
 const review = (signal = new AbortController().signal) =>
-  reviewAction(testClient, "shell", { command: "deploy" }, "ship it", signal);
+  reviewAction(testCore, "anthropic", "shell", { command: "deploy" }, "ship it", signal);
 
 test("Haiku reviews at low effort", async () => {
   expect(await review()).toEqual({ approved: true, reviewer: "haiku" });
@@ -70,7 +71,7 @@ test("clue ask sends a risky action to Haiku", async () => {
   expect(reviewers.claudeCalls.map((call) => call.model)).toEqual(["claude-haiku-5-5"]);
 }, 20_000);
 
-const conversation = [
+const conversation: Message[] = [
   {
     role: "user",
     content: [
@@ -82,19 +83,19 @@ const conversation = [
     role: "assistant",
     content: [
       { type: "text", text: "Let me look." },
-      { type: "tool_use", id: "t1", name: "shell", input: { command: "clueless label --help" } },
+      { type: "tool_call", id: "t1", name: "shell", input: { command: "clueless label --help" } },
     ],
   },
-  { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "usage: clueless label <run>" }] },
-  { role: "assistant", content: [{ type: "tool_use", id: "t2", name: "read_file", input: { path: "a.ts" } }] },
+  { role: "user", content: [{ type: "tool_result", callId: "t1", content: "usage: clueless label <run>" }] },
+  { role: "assistant", content: [{ type: "tool_call", id: "t2", name: "read_file", input: { path: "a.ts" } }] },
   {
     role: "user",
-    content: [{ type: "tool_result", tool_use_id: "t2", content: [{ type: "text", text: "x".repeat(700) }] }],
+    content: [{ type: "tool_result", callId: "t2", content: [{ type: "text", text: "x".repeat(700) }] }],
   },
   { role: "user", content: "Is the rebuttal agent worth it?" },
   {
     role: "assistant",
-    content: [{ type: "tool_use", id: "t3", name: "shell", input: { command: "sqlite3 db 'select 1'" } }],
+    content: [{ type: "tool_call", id: "t3", name: "shell", input: { command: "sqlite3 db 'select 1'" } }],
   },
 ];
 
@@ -108,13 +109,13 @@ test("the review context holds the user's earlier messages and the finished tool
 });
 
 test("the review context keeps only the latest calls and requests", () => {
-  const many = Array.from({ length: 20 }, (_, index) => [
+  const many = Array.from({ length: 20 }, (_, index): Message[] => [
     { role: "user", content: `request ${index}` },
     {
       role: "assistant",
-      content: [{ type: "tool_use", id: `t${index}`, name: "shell", input: { command: `ls ${index}` } }],
+      content: [{ type: "tool_call", id: `t${index}`, name: "shell", input: { command: `ls ${index}` } }],
     },
-    { role: "user", content: [{ type: "tool_result", tool_use_id: `t${index}`, content: "ok" }] },
+    { role: "user", content: [{ type: "tool_result", callId: `t${index}`, content: "ok" }] },
   ]).flat();
   const context = reviewContext(many, "request 19");
   expect(context.earlierRequests).toEqual(["request 16", "request 17", "request 18"]);
@@ -125,7 +126,15 @@ test("the review context keeps only the latest calls and requests", () => {
 
 test("the reviewer sees the earlier requests and the tool output", async () => {
   const context = reviewContext(conversation, "Is the rebuttal agent worth it?");
-  await reviewAction(testClient, "shell", { command: "deploy" }, "ship it", new AbortController().signal, context);
+  await reviewAction(
+    testCore,
+    "anthropic",
+    "shell",
+    { command: "deploy" },
+    "ship it",
+    new AbortController().signal,
+    context,
+  );
   const [state] = reviewers.states;
   expect(state.earlier_user_requests).toEqual(["Do labels show overstated findings?"]);
   expect(state.recent_tool_calls).toEqual(context.recentCalls);

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { dirname, extname, isAbsolute, relative, resolve } from "node:path";
 import { nestedInstructions } from "../agent/context";
 import { snapshotFile } from "../agent/undo";
+import type { ImageBlock } from "../providers/types";
 import { checkFields, fieldOf, type Tool, type ToolContext } from "./types";
 
 const DEFAULT_READ_LINES = 2000;
@@ -32,7 +33,7 @@ export const shrinkImage = (image: Bun.Image) =>
     .webp({ quality: 85 })
     .toBase64();
 
-// An image as Claude receives it.
+// An image as the model receives it.
 export async function encodeImage(file: string, size: number) {
   const image = Bun.file(file).image();
   const { width, height, format } = await image.metadata();
@@ -40,14 +41,7 @@ export async function encodeImage(file: string, size: number) {
   const type = MEDIA_TYPES[format];
   const large = !type || isLargeImage(width, height) || size > MAX_IMAGE_BYTES;
   const data = large ? await shrinkImage(image) : Buffer.from(await Bun.file(file).bytes()).toString("base64");
-  const block = {
-    type: "image" as const,
-    source: {
-      type: "base64" as const,
-      media_type: large ? ("image/webp" as const) : type!,
-      data,
-    },
-  };
+  const block: ImageBlock = { type: "image", mediaType: large ? "image/webp" : type!, data };
   return { block, width, height, large };
 }
 

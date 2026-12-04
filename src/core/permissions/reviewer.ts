@@ -1,9 +1,12 @@
-import type Anthropic from "@anthropic-ai/sdk";
-import { modelLabel } from "../agent/models";
+import type { Core } from "../host";
+import { modelLabel } from "../providers/models";
+import { PROVIDERS, type ProviderId } from "../providers/registry";
+import type { AssistantBlock, Message, ToolResultBlock, UserBlock } from "../providers/types";
 import reviewPrompt from "../../../prompts/review.yaml";
 
-// Reviews an action that auto mode doesn't treat as routine: Claude Haiku at low effort.
-// Anthropic sees the conversation anyway, so the reviewer can see tool output without leaking anything.
+// Reviews an action that auto mode doesn't treat as routine, with a quick request to the session's
+// provider, such as Claude Haiku on Anthropic. That provider sees the conversation anyway, so the
+// reviewer can see tool output without leaking anything.
 
 // The reviewer's wording lives in prompts/review.yaml, embedded at build time.
 const {
@@ -16,35 +19,26 @@ const {
 export type Review = { approved: boolean; reviewer: string; reason?: string };
 type Verdict = Pick<Review, "approved" | "reason">;
 
-const REVIEW_MODEL = "claude-haiku-5-5";
-// The name the tool row shows, such as "held by haiku".
-const REVIEWER = modelLabel(REVIEW_MODEL).split(" ")[0];
 const REVIEW_TIMEOUT_MS = 20_000;
+const VERDICT_SCHEMA = {
+  type: "object",
+  properties: { decision: { type: "string", enum: ["clear", "caution"] }, reason: { type: "string" } },
+  required: ["decision", "reason"],
+  additionalProperties: false,
+};
 
-async function askClaude(client: Anthropic, state: object, signal: AbortSignal): Promise<Verdict> {
-  const response = await client.messages.create(
+async function ask(core: Core, providerId: ProviderId, state: object, signal: AbortSignal): Promise<Verdict> {
+  const provider = await core.provider(providerId);
+  const text = await provider.quick(
     {
-      model: REVIEW_MODEL,
-      max_tokens: 2048,
-      output_config: {
-        effort: "low",
-        format: {
-          type: "json_schema",
-          schema: {
-            type: "object",
-            properties: { decision: { type: "string", enum: ["clear", "caution"] }, reason: { type: "string" } },
-            required: ["decision", "reason"],
-            additionalProperties: false,
-          },
-        },
-      },
+      model: PROVIDERS[providerId].quickModel,
       system: `${REVIEW_INSTRUCTIONS}\nclear: ${CLEAR}\ncaution: ${CAUTION}\nReply with JSON only.`,
-      messages: [{ role: "user", content: JSON.stringify(state) }],
+      prompt: JSON.stringify(state),
+      schema: VERDICT_SCHEMA,
     },
-    { signal },
+    signal,
   );
-  const text = response.content.find((block) => block.type === "text")?.text ?? "{}";
-  const { decision, reason } = JSON.parse(text) as { decision?: string; reason?: string };
+  const { decision, reason } = JSON.parse(text || "{}") as { decision?: string; reason?: string };
   if (decision !== "clear" && decision !== "caution") throw new Error(`the reviewer answered ${decision}`);
   return { approved: decision === "clear", reason: decision === "clear" ? undefined : reason };
 }
@@ -60,41 +54,29 @@ const CALL_RESULT_CHARS = 600;
 export type RecentCall = { tool: string; input: string; result?: string };
 export type ReviewContext = { earlierRequests: string[]; recentCalls: RecentCall[] };
 
-type Block = {
-  type: string;
-  text?: string;
-  id?: string;
-  name?: string;
-  input?: unknown;
-  tool_use_id?: string;
-  content?: unknown;
-};
-
 const clipText = (text: string, limit: number) => (text.length > limit ? `${text.slice(0, limit)}…` : text);
 
-function resultText(content: unknown) {
+function resultText(content: ToolResultBlock["content"]) {
   if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return (content as Block[])
-    .map((block) => (block.type === "text" ? (block.text ?? "") : `[${block.type}]`))
-    .join("\n");
+  return content.map((block) => (block.type === "text" ? block.text : `[${block.type}]`)).join("\n");
 }
 
 // Text blocks that start with < are clue's own, such as the <context> block, not the user's words.
-export function reviewContext(messages: readonly { role: string; content?: unknown }[], prompt: string): ReviewContext {
+export function reviewContext(messages: readonly Message[], prompt: string): ReviewContext {
   const requests: string[] = [];
   const calls = new Map<string, RecentCall>();
   const finished: RecentCall[] = [];
   for (const message of messages) {
-    const blocks: Block[] =
-      typeof message.content === "string" ? [{ type: "text", text: message.content }] : (message.content as Block[]);
+    const blocks: (AssistantBlock | UserBlock)[] =
+      typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content;
     for (const block of blocks) {
       if (message.role === "user" && block.type === "text" && block.text && !block.text.startsWith("<"))
         requests.push(block.text);
-      if (block.type === "tool_use" && block.id)
-        calls.set(block.id, { tool: block.name ?? "", input: clipText(JSON.stringify(block.input), CALL_INPUT_CHARS) });
-      const call = block.type === "tool_result" && block.tool_use_id ? calls.get(block.tool_use_id) : undefined;
-      if (call) finished.push({ ...call, result: clipText(resultText(block.content), CALL_RESULT_CHARS) });
+      if (block.type === "tool_call")
+        calls.set(block.id, { tool: block.name, input: clipText(JSON.stringify(block.input), CALL_INPUT_CHARS) });
+      const call = block.type === "tool_result" ? calls.get(block.callId) : undefined;
+      if (call && block.type === "tool_result")
+        finished.push({ ...call, result: clipText(resultText(block.content), CALL_RESULT_CHARS) });
     }
   }
   return {
@@ -107,7 +89,8 @@ export function reviewContext(messages: readonly { role: string; content?: unkno
 }
 
 export async function reviewAction(
-  client: () => Promise<Anthropic>,
+  core: Core,
+  providerId: ProviderId,
   toolName: string,
   input: unknown,
   userRequest: string,
@@ -122,13 +105,15 @@ export async function reviewAction(
     pending_action_tool: toolName,
     pending_action_arguments: JSON.stringify(input).slice(0, 8000),
   };
+  // The name the tool row shows, such as "held by haiku".
+  const reviewer = modelLabel(PROVIDERS[providerId].quickModel).split(" ")[0]!;
   try {
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
-    return { ...(await askClaude(await client(), state, timeout)), reviewer: REVIEWER };
+    return { ...(await ask(core, providerId, state, timeout)), reviewer };
   } catch (error) {
     return {
       approved: false,
-      reviewer: REVIEWER,
+      reviewer,
       reason: `the review could not finish: ${(error as Error).message}`,
     };
   }

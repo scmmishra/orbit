@@ -3,21 +3,21 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lastReply } from "../src/copy";
-import type { MessageParam } from "../src/core/sessions/session";
+import type { Message } from "../src/core/providers/types";
 import { copyMethod, osc52, writeClipboard } from "../src/ui/clipboard";
 
 const text = (value: string) => ({ type: "text" as const, text: value });
 
 test("the last reply is the assistant text since the last prompt", () => {
-  const messages: MessageParam[] = [
+  const messages: Message[] = [
     { role: "user", content: "first prompt" },
     { role: "assistant", content: [text("an old answer")] },
     { role: "user", content: [text("<context>clue's own</context>"), text("second prompt")] },
     {
       role: "assistant",
-      content: [text("Let me look."), { type: "tool_use", id: "t1", name: "read_file", input: { path: "a" } }],
+      content: [text("Let me look."), { type: "tool_call", id: "t1", name: "read_file", input: { path: "a" } }],
     },
-    { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "file body" }] },
+    { role: "user", content: [{ type: "tool_result", callId: "t1", content: "file body" }] },
     { role: "assistant", content: [text("Here is the fix.")] },
   ];
   expect(lastReply(messages)).toBe("Let me look.\n\nHere is the fix.");

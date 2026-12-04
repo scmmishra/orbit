@@ -1,5 +1,3 @@
-import type Anthropic from "@anthropic-ai/sdk";
-import { isObject } from "../fs";
 import type { Effort, Settings } from "../settings";
 import type { Core } from "../host";
 import type { McpManager } from "../mcp/manager";
@@ -8,32 +6,35 @@ import { reviewAction, reviewContext } from "../permissions/reviewer";
 import {
   Session,
   summaryText,
-  type PromptImage,
   type RewindPoint,
   type SubagentInfo,
   type ToolRecord,
   type TurnRecord,
-  type Usage,
 } from "../sessions/session";
-import { findTool } from "../tools";
+import { findTool, toolDefinitions } from "../tools";
 import type { Skill } from "../skills";
 import { clip, type Question, type SubagentChoice, type ToolContext, type ToolOutput } from "../tools/types";
-import { keptCount } from "./compaction";
+import { keptCount, withSummaryRequest } from "./compaction";
 import { buildContext, prefetchGitStatus, type PrefetchedStatus } from "./context";
 import { msSince, now } from "../clock";
-import { advisorOf, apiModel, compactAt, emptyUsage, modelLabel, responseCost, responseUsage } from "./models";
-import { COMPACT_PROMPT } from "./prompt";
-import { MessageThread, threadErrorCode } from "./thread";
+import { advisorOf, apiModel, compactAt, emptyUsage, modelLabel } from "../providers/models";
+import type { Conversation, ModelRequest } from "../providers/provider";
+import {
+  ModelError,
+  type ImageBlock,
+  type Reply,
+  type Spend,
+  type ToolCallBlock,
+  type ToolResultBlock,
+  type Usage,
+} from "../providers/types";
+import { COMPACT_PROMPT, SYSTEM_PROMPT } from "./prompt";
 import { UndoStack, type UndoResult } from "./undo";
-
-type ContentBlock = Anthropic.Beta.Messages.BetaContentBlock;
-type ToolUse = Anthropic.Beta.Messages.BetaToolUseBlock;
-type ToolResult = Anthropic.Beta.Messages.BetaToolResultBlockParam;
 
 // A call that ran, before it is recorded.
 type Executed = { output: ToolOutput; label: string; kind: string; review?: string; startedAt: number; ms: number };
 
-// Read-only calls started while the reply streams, by tool_use id. They start only until the first
+// Read-only calls started while the reply streams, by call id. They start only until the first
 // call that can't start early, so a read after a write still waits for the write. `saved` holds the
 // read stamps and instructions from before the first one started, to restore if they are dropped.
 type EarlyRuns = {
@@ -67,7 +68,7 @@ export type AgentEvents = {
   steer?(): Steer | null;
 };
 
-export type Steer = { text: string; images: PromptImage[] };
+export type Steer = { text: string; images: ImageBlock[] };
 
 export type AgentOptions = {
   core: Core;
@@ -91,16 +92,7 @@ function tallyUp(tally: Tally, usage: Usage, price: number | null) {
   tally.cost = tally.cost === null || price === null ? null : tally.cost + price;
 }
 
-type StreamUsage = Anthropic.Beta.Messages.BetaUsage;
-
-// The usage a stream reported so far: message_start's, then each message_delta's fields on top.
-function mergeUsage(usage: StreamUsage, delta: Anthropic.Beta.Messages.BetaMessageDeltaUsage) {
-  for (const [key, value] of Object.entries(delta))
-    if (value !== null && value !== undefined) Object.assign(usage, { [key]: value });
-}
-
 const MAX_JSON_RETRIES = 2;
-const MAX_FEATURE_RETRIES = 3;
 const ERROR_NOTE_CHARS = 60;
 
 export class Agent {
@@ -110,15 +102,15 @@ export class Agent {
   seenInstructions = new Set<string>();
   undo = new UndoStack(this.readStamps);
   private lastContext = 0;
-  // The usage the current request's stream has reported. Billed even if the request never finishes.
-  private streamed: StreamUsage | null = null;
-  // Sits between this agent's requests and the SDK. Subagents have short sessions and go without.
-  readonly thread: MessageThread | undefined;
+  // What the current request's stream has reported. Billed even if the request never finishes.
+  private streamed: Spend | null = null;
+  // What the provider keeps for this conversation between requests. Subagents have short
+  // sessions and go without.
+  private conversation: Conversation | undefined;
   private gitStatus: PrefetchedStatus | null = null;
 
   constructor(private options: AgentOptions) {
     this.undo.startAt(options.session.transcript.length);
-    this.thread = options.subagent ? undefined : new MessageThread(() => options.session.revision);
   }
 
   get session() {
@@ -134,30 +126,28 @@ export class Agent {
   // Replaces the older messages with a summary Claude writes, and keeps the latest ones as they
   // were. Returns the summary's size in tokens and how many messages stayed, or why there is none.
   async compact(signal: AbortSignal): Promise<{ summaryTokens: number; kept: number } | { problem: string }> {
-    const { session, settings, subagent } = this.options;
+    const { session, settings } = this.options;
     session.closeUnfinishedTools();
     const model = settings.model;
     const messages = session.messages;
-    const provider = await this.options.core.provider();
-    const message = await provider.summarize(
-      { model, effort: settings.effort, messages, subagent },
-      COMPACT_PROMPT,
-      signal,
-    );
-    const usage = responseUsage(message.usage);
-    const price = responseCost(model, message.usage);
+    const provider = await this.options.core.provider(session.provider);
+    // The request is a turn's with the prompt at its end, so it reads the cache the turns before it wrote.
+    const request = this.modelRequest(model, settings.effort, withSummaryRequest(messages, COMPACT_PROMPT));
+    let reply: Reply | null = null;
+    for await (const event of provider.stream(request, signal)) if (event.type === "done") reply = event.reply;
+    const { usage, cost, message, stop } = reply!;
     const text = message.content
       .flatMap((block) => (block.type === "text" ? [block.text] : []))
       .join("\n")
       .trim();
-    if (message.stop_reason !== "end_turn" || !text) {
+    if (stop !== "end_turn" || !text) {
       // A summary clue can't use is still billed.
-      session.append({ t: "spend", usage, cost: price, model, at: Date.now() });
-      if (message.stop_reason === "end_turn") return { problem: "The summary came back empty." };
-      return { problem: `The summary didn't finish (${message.stop_reason ?? "no reason given"}).` };
+      session.append({ t: "spend", usage, cost, model, at: Date.now() });
+      if (stop === "end_turn") return { problem: "The summary came back empty." };
+      return { problem: `The summary didn't finish (${stop}).` };
     }
     const kept = keptCount(messages);
-    session.append({ t: "compacted", summary: summaryText(text), kept, usage, cost: price, model, at: Date.now() });
+    session.append({ t: "compacted", summary: summaryText(text), kept, usage, cost, model, at: Date.now() });
     // The summary doesn't hold file contents or instructions, so Claude has to read them again.
     this.readStamps.clear();
     this.seenInstructions.clear();
@@ -188,17 +178,19 @@ export class Agent {
     const { session, settings } = this.options;
     // Read before the request, so a model change during the warm-up can't misprice it.
     const model = settings.model;
-    const provider = await this.options.core.provider();
-    const usage = await provider.warmCache({ model, effort: settings.effort, messages: session.messages }, signal);
-    if (!usage) return null;
-    session.append({
-      t: "spend",
-      usage: responseUsage(usage),
-      cost: responseCost(model, usage),
-      model,
-      at: Date.now(),
-    });
-    return usage;
+    const provider = await this.options.core.provider(session.provider);
+    if (!provider.warmCache) return null;
+    const spent = await provider.warmCache(this.modelRequest(model, settings.effort, session.messages), signal);
+    if (!spent) return null;
+    session.append({ t: "spend", ...spent, model, at: Date.now() });
+    return spent;
+  }
+
+  // A request for this agent's conversation. Every request of a session sends the same system
+  // prompt and tools, so a summary or a cache warm-up reads the cache the turns wrote.
+  private modelRequest(model: string, effort: Effort, messages: ModelRequest["messages"]): ModelRequest {
+    const subagent = this.options.subagent;
+    return { model, effort, system: SYSTEM_PROMPT, tools: toolDefinitions({ subagent }), messages, subagent };
   }
 
   // Compacts once the last request reached the point where this model compacts. During a turn it
@@ -225,7 +217,7 @@ export class Agent {
   }
 
   // Runs one user prompt to completion: model turns and tool calls until Claude stops.
-  async runTurn(prompt: string, signal: AbortSignal, images: PromptImage[] = []): Promise<TurnRecord> {
+  async runTurn(prompt: string, signal: AbortSignal, images: ImageBlock[] = []): Promise<TurnRecord> {
     const { session, events, settings } = this.options;
     const startedAt = Date.now();
     const clock = now();
@@ -282,7 +274,6 @@ export class Agent {
     };
 
     let jsonRetries = 0;
-    let featureRetries = 0;
 
     while (true) {
       if (signal.aborted) {
@@ -291,9 +282,9 @@ export class Agent {
       }
       if (toolCount) await this.compactIfFull(signal, true);
       model = settings.model;
-      let message: Anthropic.Beta.Messages.BetaMessage;
+      let reply: Reply;
       try {
-        message = await this.request(
+        reply = await this.request(
           model,
           settings.effort,
           signal,
@@ -306,49 +297,26 @@ export class Agent {
         jsonRetries = 0;
       } catch (error) {
         events.toolsStopped?.();
-        this.tallyStreamed(tally, model);
-        // The SDK is loaded by now: the request needed it. Importing it here keeps it off the startup path.
-        const { default: Sdk } = await import("@anthropic-ai/sdk");
-        if (signal.aborted || error instanceof Sdk.APIUserAbortError) {
+        this.tallyStreamed(tally);
+        const kind = error instanceof ModelError ? error.kind : null;
+        if (signal.aborted || kind === "aborted") {
           stop = "interrupted";
           break;
         }
-        // A thread error names fields such as `fallbacks`, and the handlers below match error
-        // text. The thread decides alone whether the request goes out again.
-        if (threadErrorCode(error) !== null) {
-          if (this.thread?.recover(error)) continue;
-          finish("error");
-          throw error;
-        }
-        const provider = await this.options.core.provider();
-        if (
-          error instanceof Sdk.BadRequestError &&
-          featureRetries < MAX_FEATURE_RETRIES &&
-          provider.dropRejectedFeature(error)
-        ) {
-          featureRetries += 1;
-          continue;
-        }
-        if (provider.toolInputBroken(error) && jsonRetries < MAX_JSON_RETRIES) {
+        if (kind === "broken_tool_input" && jsonRetries < MAX_JSON_RETRIES) {
           jsonRetries += 1;
           events.notice("A tool input arrived as broken JSON. Asking again.", "warn");
           continue;
         }
-        // A proxy or account may refuse the thread without naming it.
-        if (this.thread?.retryUnthreaded(error)) continue;
         // Earlier requests of this turn were paid for, and the session must stay findable.
         finish("error");
         throw error;
       }
 
-      const used = responseUsage(message.usage);
-      tallyUp(tally, used, responseCost(model, message.usage));
-      context = this.lastContext = contextTokens(message.usage);
-      session.appendMessage({
-        role: "assistant",
-        content: message.content as Anthropic.Beta.Messages.BetaContentBlockParam[],
-      });
-      stop = message.stop_reason ?? "end_turn";
+      tallyUp(tally, reply.usage, reply.cost);
+      context = this.lastContext = reply.context;
+      session.appendMessage(reply.message);
+      stop = reply.stop;
 
       if (stop === "pause_turn") {
         await this.dropEarly();
@@ -359,7 +327,7 @@ export class Agent {
         events.notice("Claude declined this request.", "warn");
         break;
       }
-      const toolUses = message.content.filter((block): block is ToolUse => block.type === "tool_use");
+      const toolUses = reply.message.content.filter((block) => block.type === "tool_call");
       if (toolUses.length === 0) {
         await this.dropEarly();
         if (stop === "max_tokens") events.notice("The reply hit the output limit and was cut off.", "warn");
@@ -387,11 +355,11 @@ export class Agent {
           session.append({ t: "tool", tool: record });
           events.toolEnd(record);
         }
-        const results: ToolResult[] = toolUses.map((use) => ({
+        const results: ToolResultBlock[] = toolUses.map((use) => ({
           type: "tool_result",
-          tool_use_id: use.id,
-          is_error: true,
+          callId: use.id,
           content,
+          isError: true,
         }));
         session.appendMessage({ role: "user", content: results });
         continue;
@@ -400,7 +368,7 @@ export class Agent {
       toolCount += toolUses.length;
       const results = await this.runTools(toolUses, prompt, signal, tally);
       // Text after the results is allowed, unless a server tool still waits for its result.
-      const steer = signal.aborted || awaitsServerTool(message.content) ? null : (events.steer?.() ?? null);
+      const steer = signal.aborted || reply.resultsOnly ? null : (events.steer?.() ?? null);
       session.appendMessage({
         role: "user",
         content: steer ? [...results, { type: "text", text: steer.text }, ...steer.images] : results,
@@ -417,11 +385,11 @@ export class Agent {
   // A request that ended early still bills what it processed: its prompt, and any output or
   // advisor call the stream reported. Output after the last report goes uncounted, so the cost
   // is a minimum.
-  private tallyStreamed(tally: Tally, model: string) {
-    const usage = this.streamed;
+  private tallyStreamed(tally: Tally) {
+    const spent = this.streamed;
     this.streamed = null;
-    if (!usage) return;
-    tallyUp(tally, responseUsage(usage), responseCost(model, usage));
+    if (!spent) return;
+    tallyUp(tally, spent.usage, spent.cost);
     tally.minimum = true;
   }
 
@@ -496,108 +464,81 @@ export class Agent {
     effort: Effort,
     signal: AbortSignal,
     onFirstToken: () => void,
-    onToolInput: (use: ToolUse | null) => void,
+    onToolInput: (use: ToolCallBlock | null) => void,
   ) {
-    const { events } = this.options;
-    const provider = await this.options.core.provider();
-    const response = await provider.stream(
-      { model, effort, messages: this.session.messages, subagent: this.options.subagent },
-      signal,
-      this.thread,
-    );
-    const blocks = new Map<number, { type: string; id?: string; name?: string; json: string }>();
+    const { events, session, subagent } = this.options;
+    const provider = await this.options.core.provider(session.provider);
+    if (!subagent) this.conversation ??= provider.conversation(() => session.revision);
+    const request = { ...this.modelRequest(model, effort, session.messages), conversation: this.conversation };
+    // The calls in this reply, by id.
+    const calls = new Map<string, { name: string; server: boolean }>();
     // Advisor calls waiting for their answer, by id. The answer arrives whole, after a pause.
     const asking = new Map<string, number>();
     let inText = false;
+    let reply: Reply | null = null;
     events.thinking("");
 
-    for await (const event of response) {
-      if (event.type === "message_start") this.streamed = structuredClone(event.message.usage);
-      else if (event.type === "message_delta" && this.streamed) mergeUsage(this.streamed, event.usage);
-      if (event.type === "content_block_start") {
-        const block = event.content_block as ContentBlock;
-        blocks.set(event.index, {
-          type: block.type,
-          id: (block as { id?: string }).id,
-          name: (block as { name?: string }).name,
-          json: "",
-        });
-        if (block.type === "tool_use") {
-          const tool = findTool(block.name);
-          events.toolStart(block.id, tool ? safeLabel(tool, {}, false) : block.name, tool ? tool.kind : "mcp");
-        } else if (block.type === "server_tool_use" && block.name === "advisor") {
-          asking.set(block.id, Date.now());
-          events.toolStart(block.id, `Asking ${this.advisorLabel()}`, "advisor");
-        } else if (block.type === "server_tool_use" && !isCodeExecution(block.name)) {
-          // With dynamic web tools the whole input arrives here and no deltas follow.
-          const input = (block as { input?: unknown }).input;
-          const seeded = isObject(input) && Object.keys(input).length ? JSON.stringify(input) : "";
-          blocks.get(event.index)!.json = seeded;
-          events.toolStart(block.id, block.name === "web_fetch" ? "Fetching" : "Searching the web", "web");
-          const preview = previewInput(seeded);
-          if (preview?.query) events.toolUpdate(block.id, `Searching the web for "${preview.query}"`);
-          else if (preview?.url) events.toolUpdate(block.id, `Fetching ${preview.url}`);
-        } else if (block.type === "web_search_tool_result" || block.type === "web_fetch_tool_result") {
-          events.toolUpdate(block.tool_use_id, "", "done");
-        } else if ((block.type as string) === "advisor_tool_result") {
-          const answer = block as unknown as { tool_use_id: string; content?: { type?: string; error_code?: string } };
-          const record = this.advisorRecord(answer.tool_use_id, asking.get(answer.tool_use_id), answer.content);
-          asking.delete(answer.tool_use_id);
-          this.session.append({ t: "tool", tool: record });
+    for await (const event of provider.stream(request, signal)) {
+      if (event.type === "text" || event.type === "thinking" || event.type === "call_input") onFirstToken();
+      if (event.type === "usage") this.streamed = { usage: event.usage, cost: event.cost };
+      else if (event.type === "text") {
+        if (!inText) events.thinking(null);
+        inText = true;
+        events.text(event.delta);
+      } else if (event.type === "text_end") {
+        if (inText) events.textDone();
+        inText = false;
+      } else if (event.type === "thinking") {
+        if (event.delta.trim()) events.thinking(event.delta);
+      } else if (event.type === "call_start") {
+        calls.set(event.id, { name: event.name, server: event.server });
+        if (!event.server) {
+          const tool = findTool(event.name);
+          events.toolStart(event.id, tool ? safeLabel(tool, {}, false) : event.name, tool ? tool.kind : "mcp");
+        } else if (event.name === "advisor") {
+          asking.set(event.id, Date.now());
+          events.toolStart(event.id, `Asking ${this.advisorLabel()}`, "advisor");
+        } else events.toolStart(event.id, event.name === "web_fetch" ? "Fetching" : "Searching the web", "web");
+      } else if (event.type === "call_input") {
+        const call = calls.get(event.id);
+        const preview = previewInput(event.json);
+        if (!call || !preview) continue;
+        if (!call.server) {
+          const tool = findTool(call.name);
+          if (tool) events.toolUpdate(event.id, safeLabel(tool, preview, false));
+        } else if (preview.query) events.toolUpdate(event.id, `Searching the web for "${preview.query}"`);
+        else if (preview.url) events.toolUpdate(event.id, `Fetching ${preview.url}`);
+      } else if (event.type === "call_end") {
+        const call = calls.get(event.id);
+        // The input is whole now. One that doesn't parse can't start early, and fails later.
+        if (call && !call.server)
+          onToolInput(event.input && { type: "tool_call", id: event.id, name: call.name, input: event.input });
+        else if (call && call.name !== "advisor") {
+          const record = serverToolRecord(event.id, call.name, event.input ?? {});
+          session.append({ t: "tool", tool: record });
           events.toolEnd(record);
         }
-      } else if (event.type === "content_block_delta") {
-        onFirstToken();
-        const block = blocks.get(event.index);
-        const delta = event.delta;
-        if (delta.type === "text_delta") {
-          if (!inText) events.thinking(null);
-          inText = true;
-          events.text(delta.text);
-        } else if (delta.type === "thinking_delta") {
-          if (delta.thinking.trim()) events.thinking(delta.thinking);
-        } else if (delta.type === "input_json_delta" && block) {
-          block.json += delta.partial_json;
-          if (block.type === "tool_use" && block.id) {
-            const tool = findTool(block.name ?? "");
-            const preview = previewInput(block.json);
-            if (tool && preview) events.toolUpdate(block.id, safeLabel(tool, preview, false));
-          } else if (block.type === "server_tool_use" && block.id && !isCodeExecution(block.name)) {
-            const preview = previewInput(block.json);
-            if (preview?.query) events.toolUpdate(block.id, `Searching the web for "${preview.query}"`);
-            else if (preview?.url) events.toolUpdate(block.id, `Fetching ${preview.url}`);
-          }
-        }
-      } else if (event.type === "content_block_stop") {
-        const block = blocks.get(event.index);
-        if (block?.type === "text" && inText) {
-          events.textDone();
-          inText = false;
-        }
-        if (block?.type === "tool_use" && block.id) {
-          // The input is whole now. One that doesn't parse can't start early, and fails later.
-          const input = strictJson(block.json);
-          onToolInput(input && ({ type: "tool_use", id: block.id, name: block.name ?? "", input } as ToolUse));
-        }
-        if (block?.type === "server_tool_use" && block.id && block.name !== "advisor" && !isCodeExecution(block.name)) {
-          const record = serverToolRecord(block.id, block.name ?? "web_search", parseJson(block.json));
-          this.session.append({ t: "tool", tool: record });
+      } else if (event.type === "server_result") {
+        if (calls.get(event.id)?.name !== "advisor") events.toolUpdate(event.id, "", "done");
+        else {
+          const record = this.advisorRecord(event.id, asking.get(event.id), event.error);
+          asking.delete(event.id);
+          session.append({ t: "tool", tool: record });
           events.toolEnd(record);
         }
-      }
+      } else if (event.type === "done") reply = event.reply;
     }
     if (inText) events.textDone();
     events.thinking(null);
     // An advisor call whose answer never came still ends, as a failed call.
     for (const [id, startedAt] of asking) {
-      const record = this.advisorRecord(id, startedAt, { type: "advisor_tool_result_error", error_code: "no_answer" });
-      this.session.append({ t: "tool", tool: record });
+      const record = this.advisorRecord(id, startedAt, "no_answer");
+      session.append({ t: "tool", tool: record });
       events.toolEnd(record);
     }
-    const message = await response.finalMessage();
-    // The full usage is on the message now, so nothing is left to count from the stream.
+    // The full usage is on the reply now, so nothing is left to count from the stream.
     this.streamed = null;
-    return message;
+    return reply!;
   }
 
   private advisorLabel() {
@@ -605,9 +546,10 @@ export class Agent {
     return advisor ? modelLabel(advisor) : "the advisor";
   }
 
-  // The advice itself is encrypted, so the record says only that the call happened.
-  private advisorRecord(id: string, startedAt = Date.now(), content?: { type?: string; error_code?: string }) {
-    const failed = content?.type === "advisor_tool_result_error";
+  // The advice is the provider's own, so the record says only that the call happened. `error` names
+  // why the advisor couldn't answer.
+  private advisorRecord(id: string, startedAt = Date.now(), error?: string) {
+    const failed = error !== undefined;
     const record: ToolRecord = {
       id,
       name: "advisor",
@@ -618,16 +560,21 @@ export class Agent {
       isError: failed,
       startedAt,
       ms: Date.now() - startedAt,
-      note: failed ? `couldn't answer: ${(content?.error_code ?? "error").replaceAll("_", " ")}` : undefined,
+      note: failed ? `couldn't answer: ${error.replaceAll("_", " ")}` : undefined,
     };
     return record;
   }
 
   // Runs tool calls: consecutive read-only calls in parallel, everything else in order. Calls
   // that started while the reply streamed are the first read-only ones, so they join the first batch.
-  private async runTools(uses: ToolUse[], prompt: string, signal: AbortSignal, tally: Tally): Promise<ToolResult[]> {
+  private async runTools(
+    uses: ToolCallBlock[],
+    prompt: string,
+    signal: AbortSignal,
+    tally: Tally,
+  ): Promise<ToolResultBlock[]> {
     const early = this.takeEarly();
-    const results: ToolResult[] = new Array(uses.length);
+    const results: ToolResultBlock[] = new Array(uses.length);
     let index = 0;
     while (index < uses.length) {
       const batch: number[] = [];
@@ -646,7 +593,7 @@ export class Agent {
   }
 
   // Writes a finished call to the session and the transcript, and returns its result for Claude.
-  private record(use: ToolUse, { output, label, kind, review, startedAt, ms }: Executed): ToolResult {
+  private record(use: ToolCallBlock, { output, label, kind, review, startedAt, ms }: Executed): ToolResultBlock {
     const full = output.full ?? (typeof output.content === "string" ? output.content : "");
     const record: ToolRecord = {
       id: use.id,
@@ -671,12 +618,12 @@ export class Agent {
     this.options.session.append({ t: "tool", tool: record });
     this.options.events.toolEnd(record);
     const content = typeof output.content === "string" ? clip(output.content, use.id) : output.content;
-    return { type: "tool_result", tool_use_id: use.id, content, is_error: output.isError || undefined };
+    return { type: "tool_result", callId: use.id, content, isError: output.isError || undefined };
   }
 
   // Runs one call and says what happened, without recording it. A call started while the reply
   // streams can still be dropped, so recording waits for `record()`.
-  private async execute(use: ToolUse, prompt: string, signal: AbortSignal, tally: Tally): Promise<Executed> {
+  private async execute(use: ToolCallBlock, prompt: string, signal: AbortSignal, tally: Tally): Promise<Executed> {
     const { events, permissions, session } = this.options;
     const startedAt = Date.now();
     const clock = now();
@@ -730,7 +677,8 @@ export class Agent {
     if (decision.action === "review") {
       events.review(use.id, "reviewing");
       const verdict = await reviewAction(
-        this.options.core.client,
+        this.options.core,
+        session.provider,
         tool.name,
         input,
         prompt,
@@ -818,7 +766,7 @@ export class Agent {
     tally: Tally,
     choice: SubagentChoice = {},
   ): Promise<ToolOutput> {
-    const child = new Session(this.options.core, `${this.session.id}-sub`, this.options.cwd);
+    const child = new Session(this.options.core, `${this.session.id}-sub`, this.options.cwd, this.session.provider);
     child.ephemeral = true;
     const own = this.options.settings;
     const settings = { ...own, model: choice.model ?? own.model, effort: (choice.effort as Effort) ?? own.effort };
@@ -868,7 +816,7 @@ export class Agent {
     }
     const last = child.messages.at(-1);
     const finalText =
-      last?.role === "assistant" && Array.isArray(last.content)
+      last?.role === "assistant"
         ? last.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n")
         : text;
     return {
@@ -876,38 +824,6 @@ export class Agent {
       isError: turn.stop === "interrupted",
       subagent: info,
     };
-  }
-}
-
-// The size of the context in a response. A response can take several requests, such as around an
-// advisor call, and the last `message` entry is the latest.
-export function contextTokens(usage: Anthropic.Beta.Messages.BetaUsage) {
-  const last = usage.iterations?.findLast((entry) => entry.type === "message") ?? usage;
-  return (last.input_tokens ?? 0) + (last.cache_read_input_tokens ?? 0) + (last.cache_creation_input_tokens ?? 0);
-}
-
-// A server tool call with no result block yet. The next user message must then hold only tool results.
-export function awaitsServerTool(content: ContentBlock[]) {
-  const answered = new Set(content.flatMap((block) => ("tool_use_id" in block ? [block.tool_use_id] : [])));
-  return content.some((block) => block.type === "server_tool_use" && !answered.has(block.id));
-}
-
-// A tool input as streamed, or null when it isn't a JSON object.
-function strictJson(text: string): Record<string, unknown> | null {
-  try {
-    const value: unknown = JSON.parse(text || "{}");
-    return isObject(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-function parseJson(text: string): Record<string, unknown> {
-  try {
-    const value: unknown = JSON.parse(text || "{}");
-    return isObject(value) ? value : {};
-  } catch {
-    return {};
   }
 }
 
@@ -943,11 +859,6 @@ function safeLabel(tool: NonNullable<ReturnType<typeof findTool>>, input: unknow
   } catch {
     return tool.name;
   }
-}
-
-// Dynamic web tools run searches from code the model writes. The search rows are the visible part.
-function isCodeExecution(name: string | undefined) {
-  return name === "code_execution";
 }
 
 export function serverToolRecord(id: string, name: string, input: Record<string, unknown>): ToolRecord {

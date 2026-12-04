@@ -1,18 +1,19 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { keptCount, KEEP_RECENT_TOKENS } from "../src/core/agent/compaction";
-import { compactAt, cost, DEFAULT_COMPACT_AT } from "../src/core/agent/models";
+import { dirname, join } from "node:path";
+import { keptCount, KEEP_RECENT_TOKENS, withSummaryRequest } from "../src/core/agent/compaction";
 import { COMPACT_PROMPT } from "../src/core/agent/prompt";
-import { AnthropicProvider, withSummaryRequest } from "../src/core/providers/anthropic";
-import { Session, summaryText, type CompactionRecord, type MessageParam } from "../src/core/sessions/session";
+import { AnthropicProvider } from "../src/core/providers/anthropic/provider";
+import { compactAt, cost, DEFAULT_COMPACT_AT } from "../src/core/providers/models";
+import type { Message } from "../src/core/providers/types";
+import { Session, summaryText, type CompactionRecord } from "../src/core/sessions/session";
 import { usageReport } from "../src/ui/usage";
-import { testClient, testCore } from "./core";
+import { modelRequest, testCredential, testCore } from "./core";
 
-const provider = new AnthropicProvider(testClient);
+const provider = new AnthropicProvider(testCredential);
 
-const options = (messages: MessageParam[]) => ({ model: "claude-opus-5-5", effort: "medium" as const, messages });
+const options = (messages: Message[]) => modelRequest({ model: "claude-opus-5-5", effort: "medium", messages });
 const record = (kept = 0, at = 5000): CompactionRecord => ({
   summary: summaryText("Summary."),
   kept,
@@ -22,19 +23,19 @@ const record = (kept = 0, at = 5000): CompactionRecord => ({
   at,
 });
 const session = () => Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-compact-"))));
-const summaryMessage = (summary = "Summary."): MessageParam => ({
+const summaryMessage = (summary = "Summary."): Message => ({
   role: "user",
   content: [{ type: "text", text: summaryText(summary) }],
 });
 
-const thinking = { type: "thinking" as const, thinking: "Hmm.", signature: "sig" };
-const call = (id: string): MessageParam => ({
+const thinking = { type: "thinking" as const, text: "Hmm.", native: { signature: "sig" } };
+const call = (id: string): Message => ({
   role: "assistant",
-  content: [thinking, { type: "tool_use", id, name: "read_file", input: { path: "a.ts" } }],
+  content: [thinking, { type: "tool_call", id, name: "read_file", input: { path: "a.ts" } }],
 });
-const result = (id: string, text = "contents"): MessageParam => ({
+const result = (id: string, text = "contents"): Message => ({
   role: "user",
-  content: [{ type: "tool_result", tool_use_id: id, content: text }],
+  content: [{ type: "tool_result", callId: id, content: text }],
 });
 // Text of about this many tokens.
 const tokens = (count: number) => "x".repeat(count * 4);
@@ -72,7 +73,7 @@ test("a compaction keeps the latest messages after its summary, without their th
   expect(current.messages).toEqual([
     summaryMessage(),
     { role: "user", content: "second" },
-    { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "read_file", input: { path: "a.ts" } }] },
+    { role: "assistant", content: [{ type: "tool_call", id: "t1", name: "read_file", input: { path: "a.ts" } }] },
     result("t1"),
     { role: "assistant", content: [{ type: "text", text: "(thinking omitted)" }] },
   ]);
@@ -107,23 +108,31 @@ test("a later compaction folds the earlier summary into its own", () => {
   expect(current.messages).toEqual([summaryMessage(), { role: "user", content: "second" }]);
 });
 
-test("a session the API compacted resumes from its summary, without thinking", () => {
+// A session file as clue wrote it before it had its own message types: Anthropic API messages.
+function oldSession(...records: object[]) {
   const current = session();
-  current.appendMessage({ role: "user", content: "first" });
-  current.append({
-    t: "compacted",
-    message: {
-      role: "assistant",
-      content: [{ type: "compaction", content: "Old summary.", signature: "sig" } as never],
+  const header = { t: "session", id: current.id, cwd: current.cwd, created: 1, version: "0.16.2" };
+  mkdirSync(dirname(current.file), { recursive: true });
+  writeFileSync(current.file, `${[header, ...records].map((record) => JSON.stringify(record)).join("\n")}\n`);
+  return current.file;
+}
+const oldThinking = { type: "thinking", thinking: "Hmm.", signature: "sig" };
+
+test("a session the API compacted resumes from its summary, without thinking", () => {
+  const file = oldSession(
+    { t: "message", message: { role: "user", content: "first" } },
+    {
+      t: "compacted",
+      message: { role: "assistant", content: [{ type: "compaction", content: "Old summary.", signature: "sig" }] },
+      usage: { input: 5000, output: 700, cacheRead: 0, cacheWrite: 0, webSearches: 0 },
+      cost: 0.25,
+      model: "claude-opus-5-5",
+      at: 5000,
     },
-    usage: { input: 5000, output: 700, cacheRead: 0, cacheWrite: 0, webSearches: 0 },
-    cost: 0.25,
-    model: "claude-opus-5-5",
-    at: 5000,
-  });
-  current.appendMessage({ role: "user", content: "second" });
-  current.appendMessage({ role: "assistant", content: [thinking, { type: "text", text: "two" }] });
-  const loaded = Session.load(testCore, current.file)!;
+    { t: "message", message: { role: "user", content: "second" } },
+    { t: "message", message: { role: "assistant", content: [oldThinking, { type: "text", text: "two" }] } },
+  );
+  const loaded = Session.load(testCore, file)!;
   expect(loaded.messages).toEqual([
     summaryMessage("Old summary."),
     { role: "user", content: "second" },
@@ -133,19 +142,29 @@ test("a session the API compacted resumes from its summary, without thinking", (
 });
 
 test("a reply the API compacted during a turn goes on after its summary", () => {
-  const current = session();
-  current.appendMessage({ role: "user", content: "first" });
-  current.appendMessage(call("t1"));
-  current.appendMessage(result("t1"));
-  current.appendMessage({
-    role: "assistant",
-    content: [
-      { type: "compaction", content: "Mid-turn summary.", signature: "sig" } as never,
-      thinking,
-      { type: "text", text: "Going on." },
-    ],
-  });
-  const loaded = Session.load(testCore, current.file)!;
+  const file = oldSession(
+    { t: "message", message: { role: "user", content: "first" } },
+    {
+      t: "message",
+      message: {
+        role: "assistant",
+        content: [oldThinking, { type: "tool_use", id: "t1", name: "read_file", input: {} }],
+      },
+    },
+    { t: "message", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "x" }] } },
+    {
+      t: "message",
+      message: {
+        role: "assistant",
+        content: [
+          { type: "compaction", content: "Mid-turn summary.", signature: "sig" },
+          oldThinking,
+          { type: "text", text: "Going on." },
+        ],
+      },
+    },
+  );
+  const loaded = Session.load(testCore, file)!;
   expect(loaded.messages).toEqual([
     summaryMessage("Mid-turn summary."),
     { role: "assistant", content: [{ type: "text", text: "Going on." }] },
@@ -157,7 +176,7 @@ test("a reply the API compacted during a turn goes on after its summary", () => 
 test("the next prompt brings the opening context again, unless a kept message holds it", () => {
   const current = session();
   expect(current.needsContext).toBe(true);
-  const opening: MessageParam = {
+  const opening: Message = {
     role: "user",
     content: [
       { type: "text", text: "<context>\nhere\n</context>" },
@@ -178,41 +197,41 @@ test("a compaction keeps nothing when the whole conversation is smaller than wha
   expect(
     keptCount([
       { role: "user", content: "hi" },
-      { role: "assistant", content: "hello" },
+      { role: "assistant", content: [{ type: "text", text: "hello" }] },
     ]),
   ).toBe(0);
   // Thinking is dropped from what is kept, so it counts for nothing.
-  const thoughtful: MessageParam = { role: "assistant", content: [{ ...thinking, thinking: tokens(50_000) }] };
+  const thoughtful: Message = { role: "assistant", content: [{ ...thinking, text: tokens(50_000) }] };
   expect(keptCount([{ role: "user", content: "hi" }, thoughtful])).toBe(0);
 });
 
 test("a compaction keeps about 20k tokens, from where a prompt starts", () => {
-  const messages: MessageParam[] = [
+  const messages: Message[] = [
     { role: "user", content: tokens(10_000) },
-    { role: "assistant", content: tokens(10_000) },
+    { role: "assistant", content: [{ type: "text", text: tokens(10_000) }] },
     { role: "user", content: tokens(10_000) },
-    { role: "assistant", content: tokens(10_000) },
+    { role: "assistant", content: [{ type: "text", text: tokens(10_000) }] },
   ];
   expect(KEEP_RECENT_TOKENS).toBe(20_000);
   expect(keptCount(messages)).toBe(2);
 });
 
 test("a compaction can keep a reply without the prompt before it", () => {
-  const messages: MessageParam[] = [
+  const messages: Message[] = [
     { role: "user", content: tokens(30_000) },
     call("t1"),
     result("t1"),
-    { role: "assistant", content: "done" },
+    { role: "assistant", content: [{ type: "text", text: "done" }] },
   ];
   expect(keptCount(messages)).toBe(3);
 });
 
 test("a compaction never keeps tool results without their call", () => {
-  const messages: MessageParam[] = [
+  const messages: Message[] = [
     { role: "user", content: "read it" },
     call("t1"),
     result("t1", tokens(30_000)),
-    { role: "assistant", content: "done" },
+    { role: "assistant", content: [{ type: "text", text: "done" }] },
   ];
   // The results alone are over the budget, so the kept part starts after them.
   expect(keptCount(messages)).toBe(1);
@@ -221,17 +240,17 @@ test("a compaction never keeps tool results without their call", () => {
 });
 
 test("a reply right after another can't start what is kept", () => {
-  const messages: MessageParam[] = [
+  const messages: Message[] = [
     { role: "user", content: "search" },
-    { role: "assistant", content: tokens(5_000) },
-    { role: "assistant", content: tokens(30_000) },
+    { role: "assistant", content: [{ type: "text", text: tokens(5_000) }] },
+    { role: "assistant", content: [{ type: "text", text: tokens(30_000) }] },
   ];
   // The second reply goes on from the first, which paused for a server tool.
   expect(keptCount(messages)).toBe(0);
 });
 
 test("the summary request goes at the end of the conversation, which stays as it was", () => {
-  const conversation: MessageParam[] = [{ role: "user", content: "hi" }, call("t1")];
+  const conversation: Message[] = [{ role: "user", content: "hi" }, call("t1")];
   expect(withSummaryRequest(conversation, COMPACT_PROMPT)).toEqual([
     ...conversation,
     { role: "user", content: [{ type: "text", text: COMPACT_PROMPT }] },
@@ -241,7 +260,7 @@ test("the summary request goes at the end of the conversation, which stays as it
   expect(request.at(-1)).toEqual({
     role: "user",
     content: [
-      { type: "tool_result", tool_use_id: "t1", content: "contents" },
+      { type: "tool_result", callId: "t1", content: "contents" },
       { type: "text", text: COMPACT_PROMPT },
     ],
   });
