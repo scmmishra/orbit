@@ -130,8 +130,8 @@ test("a host stops only its own background commands", async () => {
 
 test("a feature one host's API rejects stays on for the other host", async () => {
   // The feature list is the Anthropic provider's own, so the test reads it there.
-  const a = (await host().core.provider()) as AnthropicProvider;
-  const b = (await host().core.provider()) as AnthropicProvider;
+  const a = (await host().core.provider("anthropic")) as AnthropicProvider;
+  const b = (await host().core.provider("anthropic")) as AnthropicProvider;
   expect(a.dropRejectedFeature(new Error("fallbacks: not supported"))).toBe(true);
   const options = modelRequest({ model: "claude-opus-5-5", effort: "medium", messages: [] });
   expect((a.buildRequest(options) as { fallbacks?: string }).fallbacks).toBeUndefined();

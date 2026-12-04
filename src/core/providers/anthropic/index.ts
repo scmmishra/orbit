@@ -7,6 +7,7 @@ const info = {
   models: CLAUDE_MODELS,
   aliases: PAIR_ALIASES,
   prefix: "claude-",
+  quickModel: "claude-haiku-5-5",
   load: (client) => import("./provider").then(({ AnthropicProvider }) => new AnthropicProvider(client)),
 } satisfies ProviderInfo;
 

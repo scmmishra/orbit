@@ -56,7 +56,7 @@ export class Core {
 
   // A model provider, one per host. Its code loads on the first model call, not when the Core is
   // built, so a launch never pays for it. A host may call this early to load it while the user types.
-  provider(id: ProviderId = "anthropic") {
+  provider(id: ProviderId) {
     let provider = this.providers.get(id);
     if (!provider) this.providers.set(id, (provider = PROVIDERS[id].load(this.client)));
     return provider;

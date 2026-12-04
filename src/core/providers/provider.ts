@@ -40,6 +40,14 @@ export type ModelRequest = {
   conversation?: Conversation;
 };
 
+export type QuickRequest = {
+  model: string;
+  system: string;
+  prompt: string;
+  // The JSON Schema the answer follows.
+  schema: Record<string, unknown>;
+};
+
 export interface Provider {
   // Loads the client and opens its connection, so the first request waits for neither.
   connect(): Promise<void>;
@@ -51,6 +59,9 @@ export interface Provider {
   // Caches a conversation without a reply, so the next request reads it. Null when there is
   // nothing to cache. Only a provider whose cache a request must write has it.
   warmCache?(request: ModelRequest, signal: AbortSignal): Promise<Spend | null>;
+  // A short answer in JSON, such as a permission review, from a fast model at low effort.
+  // Returns the answer's text. Throws a ModelError when the call fails.
+  quick(request: QuickRequest, signal: AbortSignal): Promise<string>;
   // Asks the API whether it serves a model. Throws a ModelError when it doesn't.
   checkModel(model: string, timeoutMs: number): Promise<void>;
 }
@@ -63,5 +74,7 @@ export type ProviderInfo = {
   aliases: Record<string, string>;
   // What its model ids start with. A short name may leave it out.
   prefix: string;
+  // The fast model that quick requests use.
+  quickModel: string;
   load(client: () => Promise<Anthropic>): Promise<Provider>;
 };

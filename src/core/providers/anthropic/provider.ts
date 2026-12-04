@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import advisorPrompt from "../../../../prompts/advisor.md" with { type: "text" };
 import { isObject } from "../../fs";
 import { advisorOf, apiModel, cost, emptyUsage, MAX_OUTPUT_TOKENS, modelLabel, pairEffort } from "../models";
-import type { ModelRequest, Provider } from "../provider";
+import type { ModelRequest, Provider, QuickRequest } from "../provider";
 import { ModelError, type Reply, type Spend, type Stop, type StreamEvent, type Usage } from "../types";
 import { fromApiBlocks, isCodeExecution, toApi } from "./messages";
 import { CLAUDE_MODELS } from "./models";
@@ -27,6 +27,8 @@ type ApiUsage = {
 // The advisor's output per call, thinking included, and its calls per request.
 const ADVISOR_MAX_TOKENS = 4096;
 const ADVISOR_MAX_USES = 5;
+// A quick answer's output, thinking included.
+const QUICK_MAX_TOKENS = 2048;
 // Rejected optional features one request may drop before it gives up.
 const MAX_FEATURE_RETRIES = 3;
 
@@ -339,6 +341,25 @@ export class AnthropicProvider implements Provider {
         { signal },
       );
       return spendOf(options.model, response.usage);
+    } catch (error) {
+      throw await this.modelError(error);
+    }
+  }
+
+  async quick(request: QuickRequest, signal: AbortSignal) {
+    const client = await this.client();
+    try {
+      const response = await client.messages.create(
+        {
+          model: request.model,
+          max_tokens: QUICK_MAX_TOKENS,
+          output_config: { effort: "low", format: { type: "json_schema", schema: request.schema } },
+          system: request.system,
+          messages: [{ role: "user", content: request.prompt }],
+        },
+        { signal },
+      );
+      return response.content.find((block) => block.type === "text")?.text ?? "";
     } catch (error) {
       throw await this.modelError(error);
     }

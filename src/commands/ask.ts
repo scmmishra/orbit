@@ -18,7 +18,7 @@ import { describeError } from "../errors";
 export async function runAsk(core: Core, prompt: string, settings: ClueSettings, session: Session, json: boolean) {
   // Load the SDK, the credentials and the provider while the rest starts.
   void getClient().catch(() => {});
-  void core.provider();
+  void core.provider(session.provider);
   const mcp = new McpManager(core, session.cwd);
   mcp.startAll();
   const progress = (text: string) => {

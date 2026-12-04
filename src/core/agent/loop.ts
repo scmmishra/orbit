@@ -130,7 +130,7 @@ export class Agent {
     session.closeUnfinishedTools();
     const model = settings.model;
     const messages = session.messages;
-    const provider = await this.options.core.provider();
+    const provider = await this.options.core.provider(session.provider);
     // The request is a turn's with the prompt at its end, so it reads the cache the turns before it wrote.
     const request = this.modelRequest(model, settings.effort, withSummaryRequest(messages, COMPACT_PROMPT));
     let reply: Reply | null = null;
@@ -178,7 +178,7 @@ export class Agent {
     const { session, settings } = this.options;
     // Read before the request, so a model change during the warm-up can't misprice it.
     const model = settings.model;
-    const provider = await this.options.core.provider();
+    const provider = await this.options.core.provider(session.provider);
     if (!provider.warmCache) return null;
     const spent = await provider.warmCache(this.modelRequest(model, settings.effort, session.messages), signal);
     if (!spent) return null;
@@ -467,7 +467,7 @@ export class Agent {
     onToolInput: (use: ToolCallBlock | null) => void,
   ) {
     const { events, session, subagent } = this.options;
-    const provider = await this.options.core.provider();
+    const provider = await this.options.core.provider(session.provider);
     if (!subagent) this.conversation ??= provider.conversation(() => session.revision);
     const request = { ...this.modelRequest(model, effort, session.messages), conversation: this.conversation };
     // The calls in this reply, by id.
@@ -677,7 +677,8 @@ export class Agent {
     if (decision.action === "review") {
       events.review(use.id, "reviewing");
       const verdict = await reviewAction(
-        this.options.core.client,
+        this.options.core,
+        session.provider,
         tool.name,
         input,
         prompt,
