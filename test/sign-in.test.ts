@@ -143,6 +143,23 @@ test("a host takes tokens another clue already refreshed", async () => {
   expect(auth.grants.length).toBe(grants);
 });
 
+test("a host that loses a refresh to another clue takes the tokens that clue saved", async () => {
+  const saved = await expiring();
+  const secret = memorySecret(JSON.stringify(saved));
+  // The other clue spends the refresh token while this one's request is on its way.
+  const racing: typeof signIn = {
+    ...signIn,
+    async refresh(tokens) {
+      secret.value = JSON.stringify(await signIn.refresh(tokens));
+      return signIn.refresh(tokens);
+    },
+  };
+  const plan = new PlanTokens(secret, async () => racing);
+  const current = await plan.current();
+  expect(current).toEqual(JSON.parse(secret.value!));
+  expect(current!.refresh).not.toBe(saved.refresh);
+});
+
 test("a refresh the server refuses asks the user to sign in again", async () => {
   const secret = memorySecret(JSON.stringify({ access: "a", refresh: "spent", expiresAt: 0 }));
   const plan = new PlanTokens(secret, async () => signIn);
@@ -200,6 +217,9 @@ test("the host takes the redirect with this sign-in's state, and ignores another
   try {
     const other = await fetch(`${listening.redirect}?code=theirs&state=other`);
     expect(await other.text()).toContain("another sign-in");
+    // Another sign-in's error doesn't end this one.
+    const failed = await fetch(`${listening.redirect}?error=access_denied&state=other`);
+    expect(await failed.text()).toContain("another sign-in");
     expect((await fetch(listening.redirect.replace("/auth/callback", "/elsewhere"))).status).toBe(404);
     await fetch(`${listening.redirect}?code=the-code&state=mine`);
     expect(await listening.code).toBe("the-code");

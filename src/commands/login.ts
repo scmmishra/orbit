@@ -99,13 +99,14 @@ export function listen(signIn: SignIn, state: () => string) {
         fetch(request) {
           const url = new URL(request.url);
           if (url.pathname !== path) return new Response("not found", { status: 404 });
+          // A redirect from another sign-in carries another state. This one keeps waiting, even
+          // when that redirect carries an error.
+          if (url.searchParams.get("state") !== state()) return page("This page belongs to another sign-in.");
           const error = url.searchParams.get("error");
           if (error) {
             reject(new Error(`ChatGPT refused the sign-in: ${error}`));
             return page("The sign-in didn't finish. You can close this tab.");
           }
-          // A redirect from another sign-in carries another state. This one keeps waiting.
-          if (url.searchParams.get("state") !== state()) return page("This page belongs to another sign-in.");
           resolve(url.searchParams.get("code") ?? "");
           return page("Signed in to ChatGPT. You can close this tab and go back to clue.");
         },

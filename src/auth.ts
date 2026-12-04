@@ -103,6 +103,9 @@ export class PlanTokens {
     try {
       next = await (await this.signIn()).refresh(saved);
     } catch (error) {
+      // Another clue may have spent the same refresh token a moment before, and saved new tokens.
+      const after = await this.read();
+      if (after && after.refresh !== saved.refresh && this.fresh(after)) return after;
       throw new Error(
         `The ChatGPT sign-in couldn't be refreshed: ${(error as Error).message}. Run \`clue login openai\`.`,
       );
