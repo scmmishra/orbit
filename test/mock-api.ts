@@ -1,7 +1,7 @@
 // A stand-in for the Anthropic Messages API, for tests without credentials.
 // It streams a reply that calls read_file, then a final answer once the tool result arrives.
 
-import { COMPACT_PROMPT } from "../src/agent/prompt";
+import { COMPACT_PROMPT } from "../src/core/agent/prompt";
 
 type Body = {
   model?: string;

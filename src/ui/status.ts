@@ -1,4 +1,4 @@
-import type { TurnRecord } from "../session";
+import type { TurnRecord } from "../core";
 
 // Program Status Protocol (OSC 7501): tells the terminal whether clue is idle,
 // working, waiting on the user, finished or failed. Terminals that don't know the

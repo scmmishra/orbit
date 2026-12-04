@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
-import type { PromptImage } from "../session";
-import { isLargeImage, MAX_IMAGE_BYTES, shrinkImage } from "../tools/files";
+import { isLargeImage, MAX_IMAGE_BYTES, shrinkImage, type PromptImage } from "../core";
 
 // A terminal passes on pasted text, not pictures, so an image comes from the system
 // clipboard directly. macOS only, since text comes from pbpaste.

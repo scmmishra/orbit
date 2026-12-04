@@ -1,8 +1,9 @@
 import type { UndoStack } from "../agent/undo";
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Session, SubagentInfo } from "../session";
+import type { Session, SubagentInfo } from "../sessions/session";
+import type { Core } from "../host";
 import type { McpManager } from "../mcp/manager";
-import type { Skill } from "./skills";
+import type { Skill } from "../skills";
 
 export type ToolResultContent =
   string | Array<Anthropic.Beta.Messages.BetaTextBlockParam | Anthropic.Beta.Messages.BetaImageBlockParam>;
@@ -26,6 +27,7 @@ export type SubagentChoice = { model?: string; effort?: string };
 export type Question = { question: string; options: { label: string; description?: string }[]; multiple?: boolean };
 
 export type ToolContext = {
+  core: Core;
   cwd: string;
   session: Session;
   signal: AbortSignal;

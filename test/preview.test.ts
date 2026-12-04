@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { previewInput, PREVIEW_CHARS } from "../src/agent/loop";
+import { previewInput, PREVIEW_CHARS } from "../src/core/agent/loop";
 
 test("fields near the start are read, including one still arriving", () => {
   expect(previewInput(`{"path":"a.ts","content":"hel`)).toEqual({ path: "a.ts", content: "hel" });

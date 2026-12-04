@@ -1,5 +1,5 @@
 import { advisorOf, KNOWN_MODELS, modelInfo, modelLabel, resolveModel } from "../agent/models";
-import { EFFORTS } from "../config";
+import { EFFORTS } from "../settings";
 import { checkFields, type Tool } from "./types";
 
 const PAGE_CHARS = 20_000;

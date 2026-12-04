@@ -2,9 +2,12 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildRequest, dropRejectedFeature } from "../src/agent/provider";
-import { Session } from "../src/session";
+import { AnthropicProvider } from "../src/core/providers/anthropic";
+import { Session } from "../src/core/sessions/session";
 import { requests, startMockApi, threadFaults, wire } from "./mock-api";
+import { testClient, testCore } from "./core";
+
+const provider = new AnthropicProvider(testClient);
 
 let server: ReturnType<typeof startMockApi>;
 const home = mkdtempSync(join(tmpdir(), "clue-test-"));
@@ -101,14 +104,14 @@ test("a torn line followed by one record keeps that record", () => {
   const header = { t: "session", id: "torn", cwd: home, created: 1, version: "0" };
   const message = (text: string) => JSON.stringify({ t: "message", message: { role: "user", content: text } });
   writeFileSync(file, `${JSON.stringify(header)}\n${message("héllo 🎉")}\n{"t":"message",\n${message("kept")}\n`);
-  expect(Session.load(file)!.messages.map((item) => item.content)).toEqual(["héllo 🎉", "kept"]);
+  expect(Session.load(testCore, file)!.messages.map((item) => item.content)).toEqual(["héllo 🎉", "kept"]);
   writeFileSync(file, `${JSON.stringify(header)}\n${message("first")}\n{"t":"mess`);
-  expect(Session.load(file)!.messages.map((item) => item.content)).toEqual(["first"]);
+  expect(Session.load(testCore, file)!.messages.map((item) => item.content)).toEqual(["first"]);
 });
 
 test("a 400 turns off only a feature it names", () => {
-  expect(dropRejectedFeature(new Error("messages.0: image exceeds the size limit"))).toBe(false);
-  const request = buildRequest({ model: "claude-opus-5-5", effort: "medium", messages: [] }) as any;
+  expect(provider.dropRejectedFeature(new Error("messages.0: image exceeds the size limit"))).toBe(false);
+  const request = provider.buildRequest({ model: "claude-opus-5-5", effort: "medium", messages: [] }) as any;
   expect(request.fallbacks).toBe("default");
   expect(request.thinking.display).toBe("updates");
 });

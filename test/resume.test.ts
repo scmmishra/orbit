@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { Session } from "../src/session";
+import { Session } from "../src/core/sessions/session";
 import { RESUME_SCROLLBACK_BYTES, replay } from "../src/ui/replay";
+import { testCore } from "./core";
 
 function session(prompts: number, size = 10) {
-  const result = new Session("resume-test", "/tmp/project");
+  const result = new Session(testCore, "resume-test", "/tmp/project");
   result.ephemeral = true;
   for (let index = 0; index < prompts; index++) {
     result.appendMessage({ role: "user", content: `prompt number ${index}` });
@@ -41,7 +42,7 @@ test("a session over the cap keeps its end, within the cap", () => {
 });
 
 test("the cap counts bytes, so wide characters can't overrun it", () => {
-  const wide = new Session("resume-wide", "/tmp/project");
+  const wide = new Session(testCore, "resume-wide", "/tmp/project");
   wide.ephemeral = true;
   for (let index = 0; index < 40; index++) wide.appendMessage({ role: "user", content: "日本語".repeat(40) });
   expect(size(replay(wide, 1000).lines)).toBeLessThanOrEqual(1000);

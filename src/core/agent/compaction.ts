@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import type { MessageParam } from "../session";
+import type { MessageParam } from "../sessions/session";
 
 // clue compacts a conversation itself. A summary replaces the older messages, and the latest ones
 // stay word for word, so Claude still has the exact state of the work it was doing.

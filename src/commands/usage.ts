@@ -1,8 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-import { cost, modelLabel } from "../agent/models";
-import { paths } from "../config";
-import { projectKey, readRecords, type TurnRecord, type Usage } from "../session";
+import { cost, modelLabel, readRecords, sessionFiles, type Core, type TurnRecord, type Usage } from "../core";
 import { homePath, money, style, tokens as formatTokens, truncate } from "../ui/ansi";
 
 // `clue usage`: what clue cost across sessions, how much input came from the cache, and where
@@ -37,22 +33,6 @@ export type SessionUsage = {
 export function parseDuration(text: string) {
   const match = DURATION.exec(text);
   return match ? Number(match[1]) * UNIT_MS[match[2] as keyof typeof UNIT_MS] : null;
-}
-
-// Every session file, or only this folder's.
-export function sessionFiles(cwd?: string) {
-  if (!existsSync(paths.sessions)) return [];
-  const folders = cwd ? [projectKey(cwd)] : readdirSync(paths.sessions);
-  return folders.flatMap((folder) => {
-    const dir = join(paths.sessions, folder);
-    try {
-      return readdirSync(dir)
-        .filter((name) => name.endsWith(".jsonl"))
-        .map((name) => join(dir, name));
-    } catch {
-      return [];
-    }
-  });
 }
 
 // What one session paid for since `since`. Null when it paid for nothing in that time.
@@ -228,7 +208,7 @@ export function usageAcross(sessions: SessionUsage[], scope: string) {
   ];
 }
 
-export function runUsage(flags: Record<string, string | boolean>, cwd: string, now = Date.now()) {
+export function runUsage(core: Core, flags: Record<string, string | boolean>, cwd: string, now = Date.now()) {
   let since = 0;
   let scope = "all time";
   if (flags.since !== undefined) {
@@ -239,6 +219,6 @@ export function runUsage(flags: Record<string, string | boolean>, cwd: string, n
   }
   const here = flags.here === true;
   if (here) scope += ` in ${homePath(cwd)}`;
-  const sessions = sessionFiles(here ? cwd : undefined).flatMap((file) => readSession(file, since) ?? []);
+  const sessions = sessionFiles(core, here ? cwd : undefined).flatMap((file) => readSession(file, since) ?? []);
   return { lines: usageAcross(sessions, scope) };
 }

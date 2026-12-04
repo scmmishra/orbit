@@ -2,9 +2,10 @@ import { beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseDuration, readSession, runUsage, sessionFiles, usageAcross } from "../src/commands/usage";
-import { paths } from "../src/config";
-import { projectKey, type TurnRecord } from "../src/session";
+import { parseDuration, readSession, runUsage, usageAcross } from "../src/commands/usage";
+import { projectKey, sessionFiles } from "../src/core/sessions/lookup";
+import type { TurnRecord } from "../src/core/sessions/session";
+import { testCore } from "./core";
 
 const MINUTE = 60_000;
 const here = realpathSync(mkdtempSync(join(tmpdir(), "clue-usage-here-")));
@@ -25,7 +26,7 @@ const turn = (overrides: Partial<TurnRecord> = {}): TurnRecord => ({
 
 // Writes a session file the way clue does: one JSON record per line.
 function writeSession(cwd: string, id: string, records: object[]) {
-  const dir = join(paths.sessions, projectKey(cwd));
+  const dir = join(testCore.paths.sessions, projectKey(cwd));
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `${id}.jsonl`);
   const lines = [{ t: "session", id, cwd, created: 0, version: "test" }, ...records];
@@ -35,7 +36,7 @@ function writeSession(cwd: string, id: string, records: object[]) {
 
 const plain = (lines: string[]) => lines.map((line) => Bun.stripANSI(line)).join("\n");
 
-beforeEach(() => rmSync(paths.sessions, { recursive: true, force: true }));
+beforeEach(() => rmSync(testCore.paths.sessions, { recursive: true, force: true }));
 
 test("a session adds up its prompts, compactions, warm-ups and advisor calls", () => {
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 500, webSearches: 0 };
@@ -77,7 +78,7 @@ test("the report shows totals, models, cache shares and the top sessions", () =>
     { t: "turn", turn: turn({ startedAt: 2 * MINUTE, cost: 1, costIsMinimum: true }) },
   ]);
   writeSession(elsewhere, "f", [{ t: "turn", turn: turn({ model: "claude-sonnet-5-5", cost: 0.5, prompt: "cheap" }) }]);
-  const sessions = sessionFiles().flatMap((file) => readSession(file) ?? []);
+  const sessions = sessionFiles(testCore).flatMap((file) => readSession(file) ?? []);
   const text = plain(usageAcross(sessions, "all time"));
   expect(text).toContain("2 sessions · 3 prompts · all time");
   expect(text).toContain("Total               $4.50+");
@@ -98,7 +99,7 @@ test("gaps over 5 minutes count, with the cache writes of the prompts after them
     // Starts 10 minutes after the second ends, and writes three times as much.
     { t: "turn", turn: turn({ startedAt: 15 * MINUTE, usage: { ...turn().usage, cacheWrite: 3000 } }) },
   ]);
-  const sessions = sessionFiles().flatMap((file) => readSession(file) ?? []);
+  const sessions = sessionFiles(testCore).flatMap((file) => readSession(file) ?? []);
   const text = plain(usageAcross(sessions, "all time"));
   // Opus 5.5 writes the cache at $5 per million tokens: 5,000 tokens in all, 3,000 after the long gap.
   expect(text).toContain("Gaps over 5m        1 of 2 (50%). The cache expires after 5 minutes.");
@@ -108,10 +109,12 @@ test("gaps over 5 minutes count, with the cache writes of the prompts after them
 test("--here reads only this folder, and a bad --since is refused", () => {
   writeSession(here, "h", [{ t: "turn", turn: turn({ cost: 2 }) }]);
   writeSession(elsewhere, "i", [{ t: "turn", turn: turn({ cost: 7 }) }]);
-  const result = runUsage({ here: true }, here);
+  const result = runUsage(testCore, { here: true }, here);
   expect("lines" in result && plain(result.lines!)).toContain("Total               $2.00");
-  expect(runUsage({ since: "soon" }, here)).toEqual({ error: "--since takes a duration such as 30d, 12h or 2w." });
-  expect(runUsage({ since: true }, here)).toHaveProperty("error");
+  expect(runUsage(testCore, { since: "soon" }, here)).toEqual({
+    error: "--since takes a duration such as 30d, 12h or 2w.",
+  });
+  expect(runUsage(testCore, { since: true }, here)).toHaveProperty("error");
 });
 
 test("a share too small to round shows as under 1%, with a sliver of bar", () => {
@@ -121,7 +124,7 @@ test("a share too small to round shows as under 1%, with a sliver of bar", () =>
   ]);
   const text = plain(
     usageAcross(
-      sessionFiles().flatMap((file) => readSession(file) ?? []),
+      sessionFiles(testCore).flatMap((file) => readSession(file) ?? []),
       "all time",
     ),
   );
@@ -129,7 +132,7 @@ test("a share too small to round shows as under 1%, with a sliver of bar", () =>
 });
 
 test("with no sessions the report says so", () => {
-  const result = runUsage({ since: "30d" }, here);
+  const result = runUsage(testCore, { since: "30d" }, here);
   expect("lines" in result && plain(result.lines!)).toContain("No sessions last 30d.");
 });
 

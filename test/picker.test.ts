@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { SessionMeta } from "../src/session";
+import type { SessionMeta } from "../src/core/sessions/session-index";
 import { sessionRow } from "../src/ui/picker";
 
 const meta = (overrides: Partial<SessionMeta> = {}) =>

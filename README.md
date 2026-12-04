@@ -7,7 +7,7 @@
 
 clue is a fast, simple coding agent for Claude, in your terminal. It calls Claude's API directly and ships as a single binary. The conversation prints into your terminal's scrollback, like any other command's output.
 
-clue works to shorten three waits. It's ready in 7.5 ms, resumes a session in 13.8 ms, and adds 5.4 ms of its own before the first token ([benchmarks](benchmarks/README.md)).
+clue works to shorten three waits. It's ready in 7.2 ms, resumes a session in 12.4 ms, and adds 5.7 ms of its own before the first token ([benchmarks](benchmarks/README.md)).
 
 **[Read the docs at clue.shivam.dev](https://clue.shivam.dev)**
 

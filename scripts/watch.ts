@@ -1,4 +1,4 @@
-// Rebuilds dist/clue when the source changes, so `clue-dev` stays current.
+// Rebuilds dist/clue when the source changes, so a shell alias or link to it stays current.
 //   bun run build:watch
 // A running session keeps its old build. A new session starts the latest one.
 

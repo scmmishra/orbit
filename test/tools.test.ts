@@ -3,18 +3,20 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandIsRoutine, Permissions, ruleFor } from "../src/permissions";
-import { Session } from "../src/session";
-import { UndoStack } from "../src/agent/undo";
-import { editFile, encodeImage, readFile, writeFile } from "../src/tools/files";
-import { shell, stopAllProcesses } from "../src/tools/shell";
-import { subagent } from "../src/tools/misc";
-import type { ToolContext } from "../src/tools/types";
+import { commandIsRoutine, Permissions, ruleFor } from "../src/core/permissions/permissions";
+import { Session } from "../src/core/sessions/session";
+import { UndoStack } from "../src/core/agent/undo";
+import { editFile, encodeImage, readFile, writeFile } from "../src/core/tools/files";
+import { shell } from "../src/core/tools/shell";
+import { subagent } from "../src/core/tools/misc";
+import type { ToolContext } from "../src/core/tools/types";
+import { testCore } from "./core";
 
 const dir = mkdtempSync(join(tmpdir(), "clue-tools-"));
 const context = (): ToolContext => ({
+  core: testCore,
   cwd: dir,
-  session: Session.create(dir),
+  session: Session.create(testCore, dir),
   signal: new AbortController().signal,
   mcp: {} as never,
   skills: () => [],
@@ -48,7 +50,7 @@ test("shell keeps long-running processes and supports interact and stop", async 
   // Stopping a command stops its children too, not just the wrapper shell.
   await Bun.sleep(300);
   expect(Bun.spawnSync(["pgrep", "-f", "sleep 31341"]).exitCode).toBe(1);
-  stopAllProcesses();
+  testCore.processes.stopAll();
 });
 
 test("edit_file works on a file it hasn't read, because old_string shows Claude knows the text", async () => {
@@ -207,7 +209,7 @@ test("shell returns all of a large output, in order, with the exit code", async 
   expect(result.isError).toBe(true);
 });
 
-test("shell returns promptly when a background child outlives the shell, and stopAllProcesses ends it", async () => {
+test("shell returns promptly when a background child outlives the shell, and stopping all processes ends it", async () => {
   const marker = "sleep 31337";
   const start = Bun.nanoseconds();
   const result = await shell.run({ command: `${marker} & echo started` }, context());
@@ -216,7 +218,7 @@ test("shell returns promptly when a background child outlives the shell, and sto
   expect(String(result.content)).toContain("[Exit code 0]");
   expect(ms).toBeLessThan(2000);
   expect(Bun.spawnSync(["pgrep", "-f", marker]).exitCode).toBe(0);
-  stopAllProcesses();
+  testCore.processes.stopAll();
   await Bun.sleep(400);
   expect(Bun.spawnSync(["pgrep", "-f", marker]).exitCode).toBe(1);
 });
@@ -323,7 +325,7 @@ const STRICT_UNION_LIMIT = 16;
 const STRICT_UNSUPPORTED = ["minimum", "maximum", "multipleOf", "minLength", "maxLength", "maxItems", "pattern"];
 
 test("strict tool schemas fit what the API can compile", async () => {
-  const { toolDefinitions } = await import("../src/tools");
+  const { toolDefinitions } = await import("../src/core/tools");
   const strict = toolDefinitions("claude-sonnet-5-5").filter(
     (tool): tool is Anthropic.Beta.Messages.BetaTool => "strict" in tool && tool.strict === true,
   );

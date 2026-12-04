@@ -1,28 +1,9 @@
 #!/usr/bin/env bun
 // clue's entry point. It does as little as possible before the first paint:
-// parse flags, read settings, and hand off. Everything slow loads afterwards.
+// parse flags, and answer --version and help without loading anything else.
+// Every other command loads cli.ts, which reads settings and hands off.
 
-import { existsSync } from "node:fs";
-import {
-  loadSettings,
-  PERMISSION_MODES,
-  settingsWarnings,
-  VERSION,
-  EFFORTS,
-  type Effort,
-  type PermissionMode,
-  type Settings,
-} from "./config";
-import {
-  Session,
-  latestSessionFile,
-  nameFormatProblem,
-  realFolder,
-  resolveSession,
-  sessionFile,
-  sessionNamedIn,
-  type SessionMeta,
-} from "./session";
+import { VERSION } from "./version";
 
 const HELP = `clue ${VERSION}: a coding agent for the terminal
 
@@ -48,7 +29,7 @@ Options
   -v, --version              print the version
 `;
 
-type Parsed = { command: string; positional: string[]; flags: Record<string, string | boolean> };
+export type Parsed = { command: string; positional: string[]; flags: Record<string, string | boolean> };
 
 function parse(argv: string[]): Parsed {
   const flags: Record<string, string | boolean> = {};
@@ -94,172 +75,12 @@ function parse(argv: string[]): Parsed {
   return { command, positional, flags };
 }
 
-function fail(message: string): never {
-  process.stderr.write(`clue: ${message}\n`);
-  process.exit(2);
-}
-
-function settingsFrom(flags: Parsed["flags"]): Settings {
-  const overrides: Partial<Settings> = {};
-  const envMode = process.env.CLUE_PERMISSION_MODE;
-  if (envMode && !PERMISSION_MODES.includes(envMode as PermissionMode))
-    fail(`CLUE_PERMISSION_MODE must be one of ${PERMISSION_MODES.join(", ")}`);
-  if (typeof flags.model === "string") overrides.model = flags.model;
-  if (typeof flags.effort === "string") {
-    if (!EFFORTS.includes(flags.effort as Effort)) fail(`--effort must be one of ${EFFORTS.join(", ")}`);
-    overrides.effort = flags.effort as Effort;
-  }
-  if (typeof flags["permission-mode"] === "string") {
-    if (!PERMISSION_MODES.includes(flags["permission-mode"] as PermissionMode))
-      fail(`--permission-mode must be one of ${PERMISSION_MODES.join(", ")}`);
-    overrides.permission_mode = flags["permission-mode"] as PermissionMode;
-  }
-  if (flags["full-access"]) overrides.permission_mode = "full-access";
-  return loadSettings(overrides);
-}
-
-// Loads a session by id or name, for a person at the prompt.
-function sessionByReference(reference: string): Session {
-  const matches = resolveSession(reference, realFolder(process.cwd()));
-  if (matches.length === 0) fail(`no session named ${reference} or with that id. Run clue -r to pick one.`);
-  if (matches.length > 1)
-    fail(
-      `several sessions are named ${reference}. Resume one by id:\n${matches.map((meta) => `  ${meta.id}  ${meta.cwd}`).join("\n")}`,
-    );
-  return openSession(matches[0]);
-}
-
-// A session runs in its own folder, wherever it was resumed from.
-function openSession(meta: SessionMeta): Session {
-  if (!existsSync(meta.cwd)) fail(`session ${meta.id} belongs to ${meta.cwd}, which no longer exists.`);
-  const session = Session.load(sessionFile(meta));
-  if (!session) fail(`session ${meta.id} could not be read.`);
-  return session;
-}
-
-async function readStdin() {
-  if (process.stdin.isTTY) return "";
-  return (await Bun.stdin.text()).trim();
-}
-
 async function main() {
-  const { command, positional, flags } = parse(process.argv.slice(2));
-  if (flags.version || command === "version") return console.log(VERSION);
-  if (flags.help || command === "help") return process.stdout.write(HELP);
-
-  if (command === "config") {
-    const { runConfig } = await import("./commands/config");
-    return runConfig(positional);
-  }
-
-  if (command === "upgrade") {
-    const { upgrade } = await import("./commands/upgrade");
-    return upgrade();
-  }
-
-  if (command === "doctor") {
-    const { doctor } = await import("./commands/doctor");
-    return doctor();
-  }
-
-  if (command === "usage") {
-    const { runUsage } = await import("./commands/usage");
-    const result = runUsage(flags, realFolder(process.cwd()));
-    if ("error" in result) fail(result.error!);
-    const text = `${result.lines.join("\n")}\n`;
-    // A report piped to a file or a pager reads better without color codes.
-    return process.stdout.write(process.stdout.isTTY ? text : Bun.stripANSI(text));
-  }
-
-  if (command === "login" || command === "logout") {
-    const { login, logout } = await import("./commands/login");
-    return command === "login" ? login() : logout();
-  }
-
-  if (command === "mcp") {
-    const [{ mcpCommand }, { McpManager }] = await Promise.all([import("./commands/mcp"), import("./mcp/manager")]);
-    const manager = new McpManager(process.cwd());
-    manager.startAll();
-    await mcpCommand(positional, process.cwd(), manager, (lines) => process.stdout.write(`${lines.join("\n")}\n`));
-    await manager.closeAll();
-    process.exit(0);
-  }
-
-  if (flags.name !== undefined) {
-    if (command === "ask") fail("--name doesn't work with clue ask.");
-    if (flags.name === true) fail("--name needs a name.");
-    if (flags.continue || flags.pick || flags.resume)
-      fail("--name only works for a new session. Use /rename after resuming.");
-    const problem = nameFormatProblem(String(flags.name));
-    if (problem) fail(problem);
-  }
-
-  const settings = settingsFrom(flags);
-  const { pairEffort, resolveModel } = await import("./agent/models");
-  settings.model = resolveModel(settings.model);
-  settings.effort = pairEffort(settings.model, settings.effort);
-
-  const warnings = settingsWarnings();
-
-  if (command === "ask") {
-    for (const warning of warnings) process.stderr.write(`clue: ${warning}\n`);
-    const prompt = [positional.join(" "), await readStdin()].filter(Boolean).join("\n\n");
-    if (!prompt) fail("clue ask needs a prompt, as arguments or on stdin.");
-    if (flags.resume !== undefined) fail("clue ask starts a new session. Use clue -r <id> to continue one.");
-    const session = Session.create(process.cwd());
-    const { runAsk } = await import("./commands/ask");
-    return runAsk(prompt, settings, session, flags.json === true);
-  }
-
-  if (!process.stdin.isTTY || !process.stdout.isTTY)
-    fail("the interactive shell needs a terminal. Use `clue ask` in scripts.");
-
-  let session: Session | null = null;
-  let resumed = false;
-  if (typeof flags.resume === "string") {
-    session = sessionByReference(flags.resume);
-    resumed = true;
-  } else if (flags.continue) {
-    const file = latestSessionFile(process.cwd());
-    session = file ? Session.load(file) : null;
-    resumed = session !== null && !session.isEmpty;
-    if (!session) process.stderr.write("clue: no earlier session in this folder. Starting a new one.\n");
-  }
-
-  const { App } = await import("./app");
-  if (flags.pick && !session) {
-    // clue -r with no id: pick first, then start.
-    const [{ Screen, Keyboard }, { pickSession }] = await Promise.all([import("./ui/screen"), import("./ui/picker")]);
-    const screen = new Screen();
-    const keyboard = new Keyboard();
-    keyboard.start();
-    const choice = await pickSession(screen, keyboard, process.cwd());
-    keyboard.stop();
-    if (!choice) process.exit(0);
-    session = openSession(choice);
-    resumed = true;
-  }
-  const name = typeof flags.name === "string" ? flags.name : null;
-  const existing = name ? sessionNamedIn(realFolder(process.cwd()), name) : null;
-  if (existing) {
-    session = openSession(existing);
-    resumed = true;
-  }
-  session ??= Session.create(process.cwd());
-  if (name && !existing) session.rename(name);
-  if (session.cwd !== process.cwd()) process.chdir(session.cwd);
-  const prompt = positional.join(" ");
-  const app = new App({
-    settings,
-    session,
-    resumed,
-    // An existing named session already had its first prompt, so a repeat of the command must not run it again.
-    prompt: existing ? undefined : prompt,
-    droppedPrompt: Boolean(existing && prompt),
-    warnings,
-    benchReady: process.env.CLUE_BENCH_READY === "1",
-  });
-  await app.start();
+  const parsed = parse(process.argv.slice(2));
+  if (parsed.flags.version || parsed.command === "version") return console.log(VERSION);
+  if (parsed.flags.help || parsed.command === "help") return process.stdout.write(HELP);
+  const { run } = await import("./cli");
+  return run(parsed);
 }
 
 main().catch((error) => {

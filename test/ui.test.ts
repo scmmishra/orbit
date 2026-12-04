@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { VERSION } from "../src/config";
+import { VERSION } from "../src/core/version";
 import { style, term, tokens } from "../src/ui/ansi";
 import { Editor } from "../src/ui/editor";
 import {

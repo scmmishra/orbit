@@ -2,9 +2,10 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Agent, type AgentEvents } from "../src/agent/loop";
-import { Permissions } from "../src/permissions";
-import { Session, type ToolRecord } from "../src/session";
+import { Agent, type AgentEvents } from "../src/core/agent/loop";
+import { Permissions } from "../src/core/permissions/permissions";
+import { Session, type ToolRecord } from "../src/core/sessions/session";
+import { testCore } from "./core";
 
 // Read-only calls start while the reply streams. Each script is one reply. A number in it pauses
 // the stream for that many milliseconds, and the server notes when it sent `message_stop`.
@@ -90,7 +91,7 @@ async function runScripted(cwd: string, scripts: (Event | number)[][], abortAfte
     process.env.ANTHROPIC_BASE_URL = base;
     process.env.ANTHROPIC_API_KEY = key;
   };
-  const session = Session.create(cwd);
+  const session = Session.create(testCore, cwd);
   session.ephemeral = true;
   const ends: ToolRecord[] = [];
   const controller = new AbortController();
@@ -108,6 +109,7 @@ async function runScripted(cwd: string, scripts: (Event | number)[][], abortAfte
     toolsStopped() {},
   };
   const agent = new Agent({
+    core: testCore,
     cwd,
     session,
     settings: { model: "claude-opus-5-5", effort: "medium" },

@@ -1,22 +1,25 @@
-import { prefetchGitStatus } from "../agent/context";
-import { Agent, type AgentEvents } from "../agent/loop";
-import { modelLabel } from "../agent/models";
-import { getClient } from "../agent/provider";
-import type { Settings } from "../config";
-import { McpManager } from "../mcp/manager";
-import { Permissions } from "../permissions";
-import type { Session, Usage } from "../session";
-import { stopAllProcesses } from "../tools/shell";
-import { discoverSkills } from "../tools/skills";
+import {
+  Agent,
+  discoverSkills,
+  McpManager,
+  modelLabel,
+  Permissions,
+  type AgentEvents,
+  type Core,
+  type Session,
+  type Usage,
+} from "../core";
+import { getClient } from "../client";
+import type { ClueSettings } from "../config";
 import { describeError } from "../errors";
 
 // One request without the interactive shell. The answer goes to stdout;
 // progress and diagnostics go to stderr. Exits nonzero when the request fails.
-export async function runAsk(prompt: string, settings: Settings, session: Session, json: boolean) {
-  // Overlap the two slow startup steps: git status, and loading the SDK and credentials.
-  if (session.isEmpty) prefetchGitStatus(session.cwd);
+export async function runAsk(core: Core, prompt: string, settings: ClueSettings, session: Session, json: boolean) {
+  // Load the SDK, the credentials and the provider while the rest starts.
   void getClient().catch(() => {});
-  const mcp = new McpManager(session.cwd);
+  void core.provider();
+  const mcp = new McpManager(core, session.cwd);
   mcp.startAll();
   const progress = (text: string) => {
     if (process.stderr.isTTY || process.env.CLUE_PROGRESS) process.stderr.write(`${text}\n`);
@@ -46,15 +49,18 @@ export async function runAsk(prompt: string, settings: Settings, session: Sessio
     notice: (text) => progress(text),
   };
   const agent = new Agent({
+    core,
     cwd: session.cwd,
     session,
     settings: { model: settings.model, effort: settings.effort },
     permissions: new Permissions(settings.permission_mode, settings.permission, session.cwd),
     mcp,
-    skills: () => discoverSkills(session.cwd),
+    skills: () => discoverSkills(core, session.cwd),
     events,
     interactive: false,
   });
+  // Overlaps git status with loading the SDK and credentials.
+  agent.prefetchGitStatus();
   const controller = new AbortController();
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => controller.abort());
   let code = 0;
@@ -81,7 +87,7 @@ export async function runAsk(prompt: string, settings: Settings, session: Sessio
     else process.stderr.write(`clue: ${message}\n`);
     code = 1;
   }
-  await stopAllProcesses();
+  await core.processes.stopAll();
   await mcp.closeAll();
   process.exit(code);
 }

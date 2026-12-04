@@ -17,6 +17,14 @@ CI runs the type check, the tests and a build on macOS and Linux for every push 
 
 The AOT workflow builds clue with Bun's ahead-of-time compiler, which is only in Bun canary, on macOS and Linux. It runs `bun check --aot`, then the benchmarks against the build, and lists the regular expressions that can't be compiled ahead of time in the run's summary. Canary changes daily, so this workflow is separate from CI and also runs weekly.
 
+## Core
+
+`src/core/` holds the agent loop, sessions, tools, permissions, MCP servers and skills. Other programs import it as `clue/core`. clue's terminal app and `clue ask` are two hosts of it.
+
+- A host builds a `Core` from a `CoreHost`: the folder the core keeps its files in, and the Anthropic client. Every part of the core takes that `Core`. Two hosts in one process share nothing.
+- `src/core/index.ts` lists what a host may use. The app imports the core only through it.
+- The core imports only runtime modules, npm packages, `prompts/` and `package.json`. It never prints, exits or reads the terminal. `test/core-boundary.test.ts` checks the imports.
+
 ## Syntax highlighting
 
 Each language in `src/ui/highlight/languages/` compiles to a few regular expressions. `src/ui/highlight/precompiled.ts` holds them as literals, because an AOT build compiles a regex literal to machine code but runs a regex built at run time in an interpreter. After changing a language, run `bun scripts/highlight.ts`. `test/highlight.test.ts` fails while the file is out of date.

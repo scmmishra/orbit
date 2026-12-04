@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { CLUE_HOME, ensureDir, paths } from "./config";
+import { CLUE_HOME, paths } from "./config";
+import { ensureDir } from "./core";
 
 // Credentials, in the order clue checks them:
 // 1. ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN in the environment.

@@ -1,10 +1,10 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getClient } from "../agent/provider";
+import { getClient } from "../client";
 import { resolveAuth, type AuthSource } from "../auth";
-import { CLUE_HOME, loadSettings, paths, settingsWarnings, VERSION } from "../config";
-import { resolveModel } from "../agent/models";
-import { McpManager } from "../mcp/manager";
+import { CLUE_HOME, loadSettings, paths, settingsWarnings } from "../config";
+import { McpManager, resolveModel, type Core } from "../core";
+import { VERSION } from "../version";
 import { style, width } from "../ui/ansi";
 import { isNewer, latestTag } from "./upgrade";
 
@@ -76,8 +76,8 @@ function toolChecks() {
   ];
 }
 
-async function mcpChecks(cwd: string) {
-  const manager = new McpManager(cwd);
+async function mcpChecks(core: Core, cwd: string) {
+  const manager = new McpManager(core, cwd);
   manager.startAll();
   await manager.settle(MCP_TIMEOUT_MS);
   const checks = [...manager.servers.values()].flatMap(({ entry, status, error, tools }) => {
@@ -136,18 +136,10 @@ export function formatChecks(checks: Check[]) {
   return [...lines, "", summary];
 }
 
-export async function doctor() {
+export async function doctor(core: Core) {
   const terminal = await terminalChecks();
-  const groups = await Promise.all([versionCheck(), credentialChecks(), mcpChecks(process.cwd())]);
-  const checks = [
-    groups[0],
-    ...groups[1],
-    settingsCheck(),
-    homeCheck(),
-    toolChecks(),
-    terminal,
-    groups[2],
-  ].flat();
+  const groups = await Promise.all([versionCheck(), credentialChecks(), mcpChecks(core, process.cwd())]);
+  const checks = [groups[0], ...groups[1], settingsCheck(), homeCheck(), toolChecks(), terminal, groups[2]].flat();
   console.log(formatChecks(checks).join("\n"));
   process.exit(checks.some((check) => check.status === "fail") ? 1 : 0);
 }

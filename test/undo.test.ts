@@ -13,20 +13,22 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { UndoStack } from "../src/agent/undo";
-import { Session } from "../src/session";
-import { editFile, readFile, writeFile } from "../src/tools/files";
-import { shell } from "../src/tools/shell";
-import type { ToolContext } from "../src/tools/types";
+import { UndoStack } from "../src/core/agent/undo";
+import { Session } from "../src/core/sessions/session";
+import { editFile, readFile, writeFile } from "../src/core/tools/files";
+import { shell } from "../src/core/tools/shell";
+import type { ToolContext } from "../src/core/tools/types";
 import { undoReport } from "../src/ui/undo";
+import { testCore } from "./core";
 
 function setup() {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "clue-undo-")));
   const readStamps = new Map<string, number>();
   const undo = new UndoStack(readStamps);
   const context: ToolContext = {
+    core: testCore,
     cwd: dir,
-    session: Session.create(dir),
+    session: Session.create(testCore, dir),
     signal: new AbortController().signal,
     mcp: {} as never,
     skills: () => [],
@@ -271,7 +273,7 @@ test("forgetting turns leaves the files as they are", async () => {
 
 test("a turn that runs a command is marked, and reading its output is not a new run", async () => {
   const { undo, file } = setup();
-  const context = { cwd: file(""), signal: new AbortController().signal, undo, progress() {} } as never;
+  const context = { core: testCore, cwd: file(""), signal: new AbortController().signal, undo, progress() {} } as never;
   undo.beginTurn(7);
   await shell.run({ command: "true" }, context);
   expect(undo.summary(7).ranShell).toBe(true);

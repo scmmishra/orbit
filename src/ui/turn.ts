@@ -1,10 +1,17 @@
 import { hostname } from "node:os";
 import { isAbsolute, join } from "node:path";
-import type { ConfirmAnswer, AgentEvents } from "../agent/loop";
-import { modelLabel } from "../agent/models";
-import type { SubagentInfo, ToolRecord, TurnRecord } from "../session";
-import type { Question } from "../tools/types";
-import { VERSION } from "../config";
+import { VERSION } from "../version";
+import {
+  modelLabel,
+  msSince,
+  now,
+  type AgentEvents,
+  type ConfirmAnswer,
+  type Question,
+  type SubagentInfo,
+  type ToolRecord,
+  type TurnRecord,
+} from "../core";
 import {
   columns,
   duration,
@@ -21,7 +28,6 @@ import {
   wrapLine,
 } from "./ansi";
 import { MarkdownStream } from "./markdown";
-import { msSince, now } from "../clock";
 import type { Key, LiveFrame, Screen } from "./screen";
 
 // ---------------------------------------------------------------------------

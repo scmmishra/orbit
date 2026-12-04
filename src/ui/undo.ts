@@ -1,5 +1,4 @@
-import type { UndoResult } from "../agent/undo";
-import { display } from "../tools/files";
+import { display, type UndoResult } from "../core";
 import { style } from "./ansi";
 
 export function undoReport(result: UndoResult, cwd: string) {

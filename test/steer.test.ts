@@ -2,9 +2,10 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { awaitsServerTool, serverToolRecord } from "../src/agent/loop";
-import { Session, steerText, type MessageParam } from "../src/session";
+import { awaitsServerTool, serverToolRecord } from "../src/core/agent/loop";
+import { Session, steerText, type MessageParam } from "../src/core/sessions/session";
 import { detailLines, replay, sessionEntries } from "../src/ui/replay";
+import { testCore } from "./core";
 
 const result = { type: "tool_result", tool_use_id: "a", content: "x" } as const;
 
@@ -26,7 +27,7 @@ test("steer text is the text that rides along with tool results", () => {
 });
 
 function steered() {
-  const session = Session.create(realpathSync(mkdtempSync(join(tmpdir(), "clue-steer-"))));
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-steer-"))));
   const messages: MessageParam[] = [
     { role: "user", content: "fix it" },
     { role: "assistant", content: [{ type: "tool_use", id: "a", name: "read_file", input: {} }] },

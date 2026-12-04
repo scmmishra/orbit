@@ -1,4 +1,4 @@
-import { promptText, type MessageParam } from "./session";
+import { promptText, type MessageParam } from "./core";
 
 // /copy puts the raw Markdown of the last reply on the clipboard, so the gutters and
 // line wraps on screen never reach it.

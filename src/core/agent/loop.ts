@@ -1,7 +1,10 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { isObject, type Effort, type Settings } from "../config";
+import { isObject } from "../fs";
+import type { Effort, Settings } from "../settings";
+import type { Core } from "../host";
 import type { McpManager } from "../mcp/manager";
-import { approvalQuestion, Permissions, reviewAction, reviewContext } from "../permissions";
+import { approvalQuestion, Permissions } from "../permissions/permissions";
+import { reviewAction, reviewContext } from "../permissions/reviewer";
 import {
   Session,
   summaryText,
@@ -11,24 +14,15 @@ import {
   type ToolRecord,
   type TurnRecord,
   type Usage,
-} from "../session";
+} from "../sessions/session";
 import { findTool } from "../tools";
-import type { Skill } from "../tools/skills";
+import type { Skill } from "../skills";
 import { clip, type Question, type SubagentChoice, type ToolContext, type ToolOutput } from "../tools/types";
 import { keptCount } from "./compaction";
-import { buildContext } from "./context";
+import { buildContext, prefetchGitStatus, type PrefetchedStatus } from "./context";
 import { msSince, now } from "../clock";
-import {
-  advisorOf,
-  apiModel,
-  compactAt,
-  emptyUsage,
-  modelLabel,
-  responseCost,
-  responseUsage,
-} from "./models";
+import { advisorOf, apiModel, compactAt, emptyUsage, modelLabel, responseCost, responseUsage } from "./models";
 import { COMPACT_PROMPT } from "./prompt";
-import { dropRejectedFeature, stream, summarize, toolInputBroken } from "./provider";
 import { MessageThread, threadErrorCode } from "./thread";
 import { UndoStack, type UndoResult } from "./undo";
 
@@ -51,7 +45,7 @@ type EarlyRuns = {
 
 export type ConfirmAnswer = "once" | "always" | "no";
 
-// What the loop tells the interface. The terminal UI and `clue ask` each implement it.
+// What the loop tells its host. clue's terminal UI and `clue ask` each implement it.
 export type AgentEvents = {
   thinking(note: string | null): void;
   text(delta: string): void;
@@ -76,6 +70,7 @@ export type AgentEvents = {
 export type Steer = { text: string; images: PromptImage[] };
 
 export type AgentOptions = {
+  core: Core;
   cwd: string;
   session: Session;
   settings: Pick<Settings, "model" | "effort">;
@@ -119,6 +114,7 @@ export class Agent {
   private streamed: StreamUsage | null = null;
   // Sits between this agent's requests and the SDK. Subagents have short sessions and go without.
   readonly thread: MessageThread | undefined;
+  private gitStatus: PrefetchedStatus | null = null;
 
   constructor(private options: AgentOptions) {
     this.undo.startAt(options.session.transcript.length);
@@ -129,6 +125,12 @@ export class Agent {
     return this.options.session;
   }
 
+  // Starts the git status the first turn sends, so it is ready when the user sends a prompt.
+  // Does nothing when the session already sent its context.
+  prefetchGitStatus() {
+    if (this.options.session.needsContext) this.gitStatus = prefetchGitStatus(this.options.cwd);
+  }
+
   // Replaces the older messages with a summary Claude writes, and keeps the latest ones as they
   // were. Returns the summary's size in tokens and how many messages stayed, or why there is none.
   async compact(signal: AbortSignal): Promise<{ summaryTokens: number; kept: number } | { problem: string }> {
@@ -136,7 +138,12 @@ export class Agent {
     session.closeUnfinishedTools();
     const model = settings.model;
     const messages = session.messages;
-    const message = await summarize({ model, effort: settings.effort, messages, subagent }, COMPACT_PROMPT, signal);
+    const provider = await this.options.core.provider();
+    const message = await provider.summarize(
+      { model, effort: settings.effort, messages, subagent },
+      COMPACT_PROMPT,
+      signal,
+    );
     const usage = responseUsage(message.usage);
     const price = responseCost(model, message.usage);
     const text = message.content
@@ -173,6 +180,25 @@ export class Agent {
     this.seenInstructions.clear();
     this.lastContext = 0;
     return files;
+  }
+
+  // Caches a resumed conversation while the user types, so the first prompt reads it. The request
+  // is billed, so it goes in the session as a spend. Null when there was nothing to cache.
+  async warmCache(signal: AbortSignal) {
+    const { session, settings } = this.options;
+    // Read before the request, so a model change during the warm-up can't misprice it.
+    const model = settings.model;
+    const provider = await this.options.core.provider();
+    const usage = await provider.warmCache({ model, effort: settings.effort, messages: session.messages }, signal);
+    if (!usage) return null;
+    session.append({
+      t: "spend",
+      usage: responseUsage(usage),
+      cost: responseCost(model, usage),
+      model,
+      at: Date.now(),
+    });
+    return usage;
   }
 
   // Compacts once the last request reached the point where this model compacts. During a turn it
@@ -218,10 +244,13 @@ export class Agent {
     if (session.needsContext) {
       const context = await buildContext(
         this.options.cwd,
+        this.options.core.paths.agents,
         this.options.skills(),
         this.options.mcp.configuredNames(),
         this.seenInstructions,
+        this.gitStatus,
       );
+      this.gitStatus = null;
       session.appendMessage({
         role: "user",
         content: [{ type: "text", text: context }, { type: "text", text: prompt }, ...images],
@@ -291,15 +320,16 @@ export class Agent {
           finish("error");
           throw error;
         }
+        const provider = await this.options.core.provider();
         if (
           error instanceof Sdk.BadRequestError &&
           featureRetries < MAX_FEATURE_RETRIES &&
-          dropRejectedFeature(error)
+          provider.dropRejectedFeature(error)
         ) {
           featureRetries += 1;
           continue;
         }
-        if (toolInputBroken(error) && jsonRetries < MAX_JSON_RETRIES) {
+        if (provider.toolInputBroken(error) && jsonRetries < MAX_JSON_RETRIES) {
           jsonRetries += 1;
           events.notice("A tool input arrived as broken JSON. Asking again.", "warn");
           continue;
@@ -469,7 +499,8 @@ export class Agent {
     onToolInput: (use: ToolUse | null) => void,
   ) {
     const { events } = this.options;
-    const response = await stream(
+    const provider = await this.options.core.provider();
+    const response = await provider.stream(
       { model, effort, messages: this.session.messages, subagent: this.options.subagent },
       signal,
       this.thread,
@@ -699,6 +730,7 @@ export class Agent {
     if (decision.action === "review") {
       events.review(use.id, "reviewing");
       const verdict = await reviewAction(
+        this.options.core.client,
         tool.name,
         input,
         prompt,
@@ -756,6 +788,7 @@ export class Agent {
     }
 
     const context: ToolContext = {
+      core: this.options.core,
       cwd: this.options.cwd,
       session,
       signal,
@@ -785,7 +818,7 @@ export class Agent {
     tally: Tally,
     choice: SubagentChoice = {},
   ): Promise<ToolOutput> {
-    const child = new Session(`${this.session.id}-sub`, this.options.cwd);
+    const child = new Session(this.options.core, `${this.session.id}-sub`, this.options.cwd);
     child.ephemeral = true;
     const own = this.options.settings;
     const settings = { ...own, model: choice.model ?? own.model, effort: (choice.effort as Effort) ?? own.effort };

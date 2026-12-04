@@ -1,10 +1,10 @@
 // The session the start and resume benchmarks open.
-import type { Session as SessionClass } from "../src/session";
+import type { Core } from "../src/core/host";
+import { Session } from "../src/core/sessions/session";
 
 // A long session to resume: `turns` prompts, each with text and two tool calls.
-// Session comes in as an argument because the caller imports it after setting CLUE_HOME.
-export function seedSession(Session: typeof SessionClass, project: string, turns: number) {
-  const session = Session.create(project);
+export function seedSession(core: Core, project: string, turns: number) {
+  const session = Session.create(core, project);
   for (let index = 0; index < turns; index++) {
     session.appendMessage({ role: "user", content: `Change number ${index}: update the handler and run the tests` });
     session.appendMessage({

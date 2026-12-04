@@ -2,12 +2,13 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Agent, type AgentEvents } from "../src/agent/loop";
+import { Agent, type AgentEvents } from "../src/core/agent/loop";
 import { loadSettings } from "../src/config";
-import { Permissions } from "../src/permissions";
-import { Session, type ToolRecord, type TurnRecord } from "../src/session";
+import { Permissions } from "../src/core/permissions/permissions";
+import { Session, type ToolRecord, type TurnRecord } from "../src/core/sessions/session";
 import type { Screen } from "../src/ui/screen";
 import { TurnView } from "../src/ui/turn";
+import { testCore } from "./core";
 
 // A screen that keeps what the view commits to the scrollback.
 function recording() {
@@ -133,7 +134,7 @@ async function runScripted(scripts: Event[][]) {
     process.env.ANTHROPIC_BASE_URL = base;
     process.env.ANTHROPIC_API_KEY = key;
   };
-  const session = Session.create(realpathSync(mkdtempSync(join(tmpdir(), "clue-turn-rows-"))));
+  const session = Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "clue-turn-rows-"))));
   session.ephemeral = true;
   const started: string[] = [];
   const ends: ToolRecord[] = [];
@@ -153,6 +154,7 @@ async function runScripted(scripts: Event[][]) {
   };
   const { model, effort } = loadSettings();
   const agent = new Agent({
+    core: testCore,
     cwd: session.cwd,
     session,
     settings: { model, effort },

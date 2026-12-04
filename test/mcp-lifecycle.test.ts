@@ -2,8 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { paths } from "../src/config";
-import { McpManager } from "../src/mcp/manager";
+import { McpManager } from "../src/core/mcp/manager";
+import { testCore } from "./core";
 
 // An HTTP MCP server that counts initialize calls. `failFirst` answers that many with a 500.
 function httpServer(failFirst = 0) {
@@ -32,8 +32,8 @@ function httpServer(failFirst = 0) {
 }
 
 const configure = (config: object) => {
-  mkdirSync(join(paths.mcp, ".."), { recursive: true });
-  writeFileSync(paths.mcp, JSON.stringify({ mcpServers: { test: config } }));
+  mkdirSync(join(testCore.paths.mcp, ".."), { recursive: true });
+  writeFileSync(testCore.paths.mcp, JSON.stringify({ mcpServers: { test: config } }));
 };
 
 async function until(check: () => boolean, timeoutMs = 5000) {
@@ -45,11 +45,11 @@ let cleanup = async () => {};
 afterEach(async () => {
   await cleanup();
   cleanup = async () => {};
-  rmSync(paths.mcp, { force: true });
+  rmSync(testCore.paths.mcp, { force: true });
 });
 
 const manager = () => {
-  const made = new McpManager(mkdtempSync(join(tmpdir(), "clue-mcp-life-")));
+  const made = new McpManager(testCore, mkdtempSync(join(tmpdir(), "clue-mcp-life-")));
   const stop = cleanup;
   cleanup = async () => {
     await made.closeAll();

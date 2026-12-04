@@ -1,14 +1,14 @@
-import { paths } from "../config";
 import {
+  forgetLogin,
   loadServers,
   projectMcpFile,
   removeServer,
   saveServer,
   setApproval,
   transportOf,
+  type McpManager,
   type ServerConfig,
-} from "../mcp/config";
-import { forgetLogin, McpManager } from "../mcp/manager";
+} from "../core";
 import { homePath, style } from "../ui/ansi";
 
 const STATUS_STYLE: Record<string, (text: string) => string> = {
@@ -32,13 +32,14 @@ export const MCP_USAGE = [
   "/mcp remove <name>                    remove a server and its login",
 ];
 
-// Runs one /mcp (or `clue mcp`) command. Prints through `print`.
-export async function mcpCommand(args: string[], cwd: string, manager: McpManager, print: (lines: string[]) => void) {
+// Runs one /mcp (or `clue mcp`) command on the manager's folder. Prints through `print`.
+export async function mcpCommand(args: string[], manager: McpManager, print: (lines: string[]) => void) {
+  const { core, cwd } = manager;
   const [sub, ...rest] = args;
   const line = (text: string) => `  ${text}`;
   switch (sub ?? "list") {
     case "list": {
-      const entries = loadServers(cwd);
+      const entries = loadServers(core, cwd);
       if (entries.length === 0) {
         print([line(style.muted("No MCP servers. Add one with /mcp add <name> <url>.")), ""]);
         return;
@@ -48,7 +49,7 @@ export async function mcpCommand(args: string[], cwd: string, manager: McpManage
         const state = manager.servers.get(entry.name);
         const status = state?.status ?? "disabled";
         const color = STATUS_STYLE[status] ?? style.muted;
-        const where = entry.scope === "project" ? ".mcp.json" : homePath(paths.mcp);
+        const where = entry.scope === "project" ? ".mcp.json" : homePath(core.paths.mcp);
         const tools =
           state?.status === "ready"
             ? style.faint(`${state.tools.length} tools`)
@@ -85,10 +86,10 @@ export async function mcpCommand(args: string[], cwd: string, manager: McpManage
         }
         config = { command, args: commandArgs, ...(Object.keys(env).length ? { env } : {}) };
       } else config = { type: "http", url: spec[0] };
-      const file = project ? projectMcpFile(cwd) : paths.mcp;
+      const file = project ? projectMcpFile(cwd) : core.paths.mcp;
       try {
         saveServer(file, name, config);
-        if (project) setApproval(cwd, { name, config }, "approved");
+        if (project) setApproval(core, cwd, { name, config }, "approved");
       } catch (error) {
         print([line(style.red((error as Error).message)), ""]);
         return;
@@ -99,13 +100,13 @@ export async function mcpCommand(args: string[], cwd: string, manager: McpManage
     }
     case "remove": {
       const name = rest[0];
-      const entry = loadServers(cwd).find((item) => item.name === name);
+      const entry = loadServers(core, cwd).find((item) => item.name === name);
       if (!entry) {
         print([line(style.red(`No server named ${name}.`)), ""]);
         return;
       }
       removeServer(entry.file, entry.name);
-      forgetLogin(entry.name);
+      forgetLogin(core, entry.name);
       await manager.reload();
       print([line(`Removed ${style.bold(entry.name)}.`), ""]);
       return;
@@ -113,12 +114,14 @@ export async function mcpCommand(args: string[], cwd: string, manager: McpManage
     case "approve":
     case "reject": {
       const all = rest[0] === "--all";
-      const targets = loadServers(cwd).filter((entry) => entry.scope === "project" && (all || entry.name === rest[0]));
+      const targets = loadServers(core, cwd).filter(
+        (entry) => entry.scope === "project" && (all || entry.name === rest[0]),
+      );
       if (targets.length === 0) {
         print([line(style.red(all ? "No project servers." : `No project server named ${rest[0]}.`)), ""]);
         return;
       }
-      for (const entry of targets) setApproval(cwd, entry, sub === "approve" ? "approved" : "rejected");
+      for (const entry of targets) setApproval(core, cwd, entry, sub === "approve" ? "approved" : "rejected");
       await manager.reload();
       print([
         line(
@@ -159,7 +162,7 @@ export async function mcpCommand(args: string[], cwd: string, manager: McpManage
       return;
     }
     case "logout": {
-      forgetLogin(rest[0]);
+      forgetLogin(core, rest[0]);
       await manager.reload();
       print([line(`Signed out of ${style.bold(rest[0])}.`), ""]);
       return;

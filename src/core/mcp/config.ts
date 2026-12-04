@@ -1,6 +1,7 @@
-import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { CLUE_HOME, ensureDir, paths, readJson } from "../config";
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { ensureDir, readJson } from "../fs";
+import type { Core } from "../host";
 
 export type ServerConfig = {
   type?: "stdio" | "http" | "sse";
@@ -20,15 +21,15 @@ type McpFile = { mcpServers?: Record<string, ServerConfig> };
 export const projectMcpFile = (cwd: string) => join(cwd, ".mcp.json");
 
 // Profile servers win over project servers with the same name.
-export function loadServers(cwd: string): ServerEntry[] {
+export function loadServers(core: Core, cwd: string): ServerEntry[] {
   const entries = new Map<string, ServerEntry>();
   const project = readJson<McpFile>(projectMcpFile(cwd), {});
   for (const [name, config] of Object.entries(project.mcpServers ?? {})) {
     entries.set(name, { name, config, scope: "project", file: projectMcpFile(cwd) });
   }
-  const profile = readJson<McpFile>(paths.mcp, {});
+  const profile = readJson<McpFile>(core.paths.mcp, {});
   for (const [name, config] of Object.entries(profile.mcpServers ?? {})) {
-    entries.set(name, { name, config, scope: "profile", file: paths.mcp });
+    entries.set(name, { name, config, scope: "profile", file: core.paths.mcp });
   }
   return [...entries.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -40,7 +41,7 @@ export function saveServer(file: string, name: string, config: ServerConfig) {
   data.mcpServers ??= {};
   if (data.mcpServers[name]) throw new Error(`${name} already exists in ${file}.`);
   data.mcpServers[name] = config;
-  if (file === paths.mcp) ensureDir(CLUE_HOME);
+  ensureDir(dirname(file));
   writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
 }
 
@@ -62,18 +63,16 @@ type Approvable = Pick<ServerEntry, "name" | "config">;
 const configHash = (config: ServerConfig) =>
   new Bun.CryptoHasher("sha256").update(JSON.stringify(config)).digest("hex").slice(0, 16);
 
-export function approvalOf(cwd: string, entry: Approvable): "approved" | "rejected" | null {
-  const saved = readJson<Approvals>(paths.approvals, {})[cwd]?.[entry.name];
+export function approvalOf(core: Core, cwd: string, entry: Approvable): "approved" | "rejected" | null {
+  const saved = readJson<Approvals>(core.paths.approvals, {})[cwd]?.[entry.name];
   if (saved === "rejected") return "rejected";
   return saved === `approved:${configHash(entry.config)}` ? "approved" : null;
 }
 
-export function setApproval(cwd: string, entry: Approvable, value: "approved" | "rejected") {
-  ensureDir(CLUE_HOME);
-  const approvals = readJson<Approvals>(paths.approvals, {});
+export function setApproval(core: Core, cwd: string, entry: Approvable, value: "approved" | "rejected") {
+  ensureDir(core.paths.home);
+  const approvals = readJson<Approvals>(core.paths.approvals, {});
   approvals[cwd] ??= {};
   approvals[cwd][entry.name] = value === "approved" ? `approved:${configHash(entry.config)}` : "rejected";
-  writeFileSync(paths.approvals, `${JSON.stringify(approvals, null, 2)}\n`);
+  writeFileSync(core.paths.approvals, `${JSON.stringify(approvals, null, 2)}\n`);
 }
-
-export const hasProjectMcp = (cwd: string) => existsSync(projectMcpFile(cwd));

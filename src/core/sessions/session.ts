@@ -1,8 +1,10 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { Database } from "bun:sqlite";
-import { existsSync, openSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { ensureDir, paths, VERSION } from "./config";
+import { existsSync, openSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { ensureDir } from "../fs";
+import { VERSION } from "../version";
+import type { Core } from "../host";
+import { realFolder, sessionFile } from "./lookup";
 
 // A session is an append-only JSONL file. Message records hold the exact API
 // messages, so a resume replays them byte for byte.
@@ -176,30 +178,6 @@ export function lastContextSize(turns: TurnRecord[], compactions: CompactionReco
 // A prompt the session can go back to. Rewinding drops it and everything after it.
 export type RewindPoint = { text: string; transcript: number; turns: number; at?: number };
 
-export type SessionMeta = {
-  id: string;
-  cwd: string;
-  name: string | null;
-  title: string;
-  updated: number;
-  prompts: number;
-};
-
-// The real path of a folder, so a symlink or /var vs /private/var maps to one project.
-export function realFolder(cwd: string) {
-  try {
-    return realpathSync(cwd);
-  } catch {
-    return cwd;
-  }
-}
-
-// Folder name for a project: its real path with separators replaced.
-export const projectKey = (cwd: string) =>
-  realFolder(cwd)
-    .replace(/[/\\:]/g, "-")
-    .replace(/^-+/, "") || "root";
-
 export function newSessionId() {
   const time = Date.now().toString(36);
   const random = Math.random().toString(36).slice(2, 6);
@@ -259,25 +237,26 @@ export class Session {
   ephemeral = false;
 
   constructor(
+    private core: Core,
     readonly id: string,
     readonly cwd: string,
     readonly created = Date.now(),
   ) {
-    this.file = join(paths.sessions, projectKey(cwd), `${id}.jsonl`);
+    this.file = sessionFile(core, { id, cwd });
   }
 
-  static create(cwd: string) {
-    return new Session(newSessionId(), realFolder(cwd));
+  static create(core: Core, cwd: string) {
+    return new Session(core, newSessionId(), realFolder(cwd));
   }
 
   // Loads a session file. Returns null when the file is missing or unreadable.
-  static load(file: string): Session | null {
+  static load(core: Core, file: string): Session | null {
     if (!existsSync(file)) return null;
     let session: Session | null = null;
     const text = readFileSync(file, "utf8");
     for (const record of parseRecords(text)) {
       if (record.t === "session") {
-        session = new Session(record.id, record.cwd, record.created);
+        session = new Session(core, record.id, record.cwd, record.created);
         session.records.push(record);
         continue;
       }
@@ -340,7 +319,7 @@ export class Session {
   private write(record: SessionRecord) {
     if (this.ephemeral) return;
     if (!this.sink) {
-      ensureDir(join(paths.sessions, projectKey(this.cwd)));
+      ensureDir(dirname(this.file));
       const isNew = !existsSync(this.file);
       this.sink = Bun.file(openSync(this.file, "a", 0o600)).writer();
       if (isNew) {
@@ -475,7 +454,7 @@ export class Session {
   }
 
   private touchIndex(prompt = "") {
-    indexSession({
+    this.core.sessionIndex.add({
       id: this.id,
       cwd: this.cwd,
       name: this.name,
@@ -485,121 +464,4 @@ export class Session {
       prompt,
     });
   }
-}
-
-// ---------------------------------------------------------------------------
-// The session index: one SQLite database, with full-text search over prompts.
-// Transcripts stay in JSONL; the index only points at them.
-
-let database: Database | null = null;
-
-function db() {
-  if (database) return database;
-  ensureDir(paths.sessions);
-  database = new Database(paths.sessionIndex, { create: true });
-  database.run("PRAGMA journal_mode = WAL");
-  database.run("PRAGMA busy_timeout = 2000");
-  database.run(`CREATE TABLE IF NOT EXISTS sessions (
-    id TEXT PRIMARY KEY, cwd TEXT NOT NULL, title TEXT NOT NULL, updated INTEGER NOT NULL, prompts INTEGER NOT NULL, name TEXT)`);
-  // An index from before names has no such column. Adding it to a newer one fails, harmlessly.
-  try {
-    database.run("ALTER TABLE sessions ADD COLUMN name TEXT");
-  } catch {}
-  database.run("CREATE VIRTUAL TABLE IF NOT EXISTS prompts USING fts5(session_id UNINDEXED, text)");
-  return database;
-}
-
-function indexSession(meta: SessionMeta & { prompt: string }) {
-  try {
-    const index = db();
-    index
-      .query(
-        "INSERT INTO sessions (id, cwd, title, updated, prompts, name) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title = excluded.title, updated = excluded.updated, prompts = excluded.prompts, name = excluded.name",
-      )
-      .run(meta.id, meta.cwd, meta.title, meta.updated, meta.prompts, meta.name);
-    if (meta.prompt) index.query("INSERT INTO prompts (session_id, text) VALUES (?, ?)").run(meta.id, meta.prompt);
-  } catch {
-    // The index is a convenience. A locked or broken index never blocks a session.
-  }
-}
-
-// Every session ever saved, newest first. With a query, only sessions whose
-// folder, title or prompts match it.
-const META = "id, cwd, name, title, updated, prompts";
-
-export function listSessions(query = ""): SessionMeta[] {
-  let rows: SessionMeta[] = [];
-  try {
-    const words = query.trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) {
-      rows = db().query(`SELECT ${META} FROM sessions ORDER BY updated DESC`).all() as SessionMeta[];
-    } else {
-      const match = words.map((word) => `"${word.replace(/"/g, "")}"*`).join(" ");
-      const like = `%${query.trim()}%`;
-      rows = db()
-        .query(
-          `SELECT ${META} FROM sessions
-           WHERE cwd LIKE ?1 OR title LIKE ?1 OR name LIKE ?1 OR id IN (SELECT session_id FROM prompts WHERE prompts MATCH ?2)
-           ORDER BY updated DESC`,
-        )
-        .all(like, match) as SessionMeta[];
-    }
-  } catch {
-    return [];
-  }
-  return rows.filter((meta) => existsSync(sessionFile(meta)));
-}
-
-const VALID_NAME = /^[A-Za-z0-9._][A-Za-z0-9._-]{0,63}$/;
-
-// Sessions with this name, in any folder. Case doesn't matter.
-function sessionsNamed(name: string) {
-  try {
-    const rows = db().query(`SELECT ${META} FROM sessions WHERE name = ?1 COLLATE NOCASE`).all(name) as SessionMeta[];
-    return rows.filter((meta) => existsSync(sessionFile(meta)));
-  } catch {
-    return [];
-  }
-}
-
-export const nameFormatProblem = (name: string) =>
-  VALID_NAME.test(name) ? null : "A session name uses letters, digits, ., _ and -, up to 64 characters.";
-
-// The session with this name in this folder. Other folders never match.
-export const sessionNamedIn = (cwd: string, name: string) =>
-  sessionsNamed(name).find((meta) => meta.cwd === cwd) ?? null;
-
-// Why a session in this folder can't take this name, or null when it can.
-export function nameProblem(cwd: string, name: string, self?: string) {
-  const format = nameFormatProblem(name);
-  if (format) return format;
-  if (!sessionsNamed(name).some((meta) => meta.cwd === cwd && meta.id !== self)) return null;
-  return `A session named ${name} already exists here. Resume it with clue -r ${name}.`;
-}
-
-// The sessions an id or name points at: an exact id, then a name, here before elsewhere,
-// then an id prefix. More than one result means the name is used in several other folders.
-export function resolveSession(reference: string, cwd: string) {
-  const all = listSessions();
-  const exact = all.find((meta) => meta.id === reference);
-  if (exact) return [exact];
-  const named = sessionsNamed(reference);
-  const here = named.filter((meta) => meta.cwd === cwd);
-  if (here.length) return here;
-  if (named.length) return named;
-  return all.filter((meta) => meta.id.startsWith(reference)).slice(0, 1);
-}
-
-export const sessionFile = (meta: { id: string; cwd: string }) =>
-  join(paths.sessions, projectKey(meta.cwd), `${meta.id}.jsonl`);
-
-// The newest session for a folder, read from the folder's directory so it works without the index.
-export function latestSessionFile(cwd: string): string | null {
-  const dir = join(paths.sessions, projectKey(cwd));
-  if (!existsSync(dir)) return null;
-  const files = readdirSync(dir)
-    .filter((name) => name.endsWith(".jsonl"))
-    .map((name) => join(dir, name))
-    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
-  return files[0] ?? null;
 }
