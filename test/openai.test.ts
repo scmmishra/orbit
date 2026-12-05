@@ -104,8 +104,10 @@ test("a tool call runs, and its result goes back with the reasoning unchanged", 
   expect(turn.tools).toBe(1);
   const [first, second] = bodies();
   expect(kinds(first)).toEqual(["user"]);
-  expect(kinds(second)).toEqual(["user", "reasoning", "message", "function_call", "function_call_output"]);
-  const output = second.input.at(-1)!;
+  // The kernel's note, with the meter, follows the result as a user item.
+  expect(kinds(second)).toEqual(["user", "reasoning", "message", "function_call", "function_call_output", "user"]);
+  expect(JSON.stringify(second.input.at(-1))).toContain("<orb>");
+  const output = second.input.at(-2)!;
   expect(output.call_id).toBe(second.input[3].call_id);
   expect(output.output).toContain('"name": "orbit"');
   // The mock refuses a reasoning item that changed, so the second request proves it came back whole.
@@ -118,7 +120,7 @@ test("a tool call runs, and its result goes back with the reasoning unchanged", 
   expect(second.input[3]).toMatchObject({
     type: "function_call",
     id: expect.stringMatching(/^fc_/),
-    name: "read_file",
+    name: "shell",
   });
   expect(second.prompt_cache_key).toBe(first.prompt_cache_key!);
 });
@@ -331,6 +333,7 @@ test("a session resumed on OpenAI sends its saved reasoning back unchanged", asy
     "message",
     "function_call",
     "function_call_output",
+    "user",
     "reasoning",
     "message",
     "user",

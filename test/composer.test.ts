@@ -229,17 +229,17 @@ test("/copy over SSH sends the reply to the terminal's clipboard, and explains i
   expect(orbit.screen().split("allow clipboard access").length - 1).toBe(1);
 }, 25_000);
 
-test("a read's path links to the file, live and after a resume", async () => {
+test("an edit's path links to the file, live and after a resume", async () => {
   const home = mkdtempSync(join(tmpdir(), "orbit-composer-home-"));
-  const link = (cwd: string) => `\x1b]8;;file://${hostname()}${encodeURI(join(cwd, "package.json"))}\x1b\\`;
+  const link = (cwd: string) => `\x1b]8;;file://${hostname()}${encodeURI(join(cwd, "note.txt"))}\x1b\\`;
   const orbit = await startOrbit({ home });
-  await orbit.type("what is this package?");
+  await orbit.type("create the note");
   await orbit.type(ENTER);
   await orbit.turns(1);
   expect(orbit.raw()).toContain(link(orbit.cwd));
   await stop();
   const resumed = await startOrbit({ home, cwd: orbit.cwd, args: ["-c"] });
-  await resumed.seen("package.json");
+  await resumed.seen("note.txt");
   expect(resumed.raw()).toContain(link(orbit.cwd));
 }, 25_000);
 
@@ -346,8 +346,11 @@ test("enter during a run steers: the message reaches Claude after the next tool 
   await orbit.type(ENTER);
   await orbit.seen("Steering: change course");
   await orbit.turns(1);
+  // The results, then the steer, then the kernel's note with the meter.
   const blocks = steeredBlocks("change course");
-  expect(blocks.map((block) => block.type)).toEqual(["tool_result", "text"]);
+  expect(blocks.map((block) => block.type)).toEqual(["tool_result", "text", "text"]);
+  expect(blocks[1].text).toBe("change course");
+  expect(blocks[2].text).toStartWith("<orb>");
   await Bun.sleep(300);
   expect(requests.some((request) => JSON.stringify(request.messages).includes('"content":"change course"'))).toBe(
     false,
@@ -358,7 +361,7 @@ test("a second message sent right after the first steers it, and never starts a 
   const orbit = await startOrbit({ delay: 30 });
   await orbit.type(`first${ENTER}second${ENTER}`);
   await orbit.turns(1);
-  expect(steeredBlocks("second")).toHaveLength(2);
+  expect(steeredBlocks("second")).toHaveLength(3);
   await Bun.sleep(300);
   // One request for the prompt, one for the tool results that carried the steer.
   expect(requests).toHaveLength(2);
@@ -373,7 +376,7 @@ test("more text while a steer waits adds to it", async () => {
   await orbit.type(`two${ENTER}`);
   await orbit.seen("Steering: one two");
   await orbit.turns(1);
-  expect(steeredBlocks("one\n\ntwo")).toHaveLength(2);
+  expect(steeredBlocks("one\n\ntwo")).toHaveLength(3);
 }, 25_000);
 
 test("a steer that finds no more tool calls starts the next turn", async () => {
@@ -916,7 +919,7 @@ test("a resumed session still shows what came before a compaction", async () => 
 
 test("orbit compacts a full conversation itself before the next prompt", async () => {
   const orbit = await startOrbit();
-  usage.cache_read_input_tokens = 800_000;
+  usage.cache_read_input_tokens = 900_000;
   await orbit.type("zebra-two");
   await orbit.type(ENTER);
   await orbit.turns(1);
@@ -934,16 +937,16 @@ test("orbit compacts a full conversation itself before the next prompt", async (
 
 test("a compaction during a turn lets the turn go on", async () => {
   const orbit = await startOrbit();
-  usage.cache_read_input_tokens = 800_000;
+  usage.cache_read_input_tokens = 900_000;
   const before = compactions.length;
   await orbit.type("read the package");
   await orbit.type(ENTER);
   await orbit.turns(1);
   usage.cache_read_input_tokens = 2000;
   expect(compactions.length).toBe(before + 1);
-  // The summary request asks after the tool results, in the same message.
+  // The summary request asks after the tool results and the kernel's note, in the same message.
   const asked = compactions.at(-1)!.messages.at(-1)!.content as { type: string }[];
-  expect(asked.map((block) => block.type)).toEqual(["tool_result", "text"]);
+  expect(asked.map((block) => block.type)).toEqual(["tool_result", "text", "text"]);
   const last = (requests.at(-1) as { messages: { role: string; content: any }[] }).messages;
   expect(last[0].content[0].text).toStartWith("<summary>");
   expect(JSON.stringify(last)).not.toContain("Continue with the task.");
@@ -1154,12 +1157,12 @@ test("when a tool input arrives as broken JSON, orbit says so and asks again", a
   }
 }, 25_000);
 
-test("a subagent runs on the model the call picked, and its row names the model", async () => {
+test("a subagent started with orb run agent runs on the model the command picked", async () => {
   const orbit = await startOrbit();
   await orbit.type("delegate this on haiku");
   await orbit.type(ENTER);
   await orbit.turns(1);
-  await orbit.seen("haiku 5.5");
+  await orbit.seen("orb run agent");
   expect(requests[0].model).not.toBe("claude-haiku-5-5");
   expect(requests.some((request) => request.model === "claude-haiku-5-5")).toBe(true);
 }, 25_000);

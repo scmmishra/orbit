@@ -115,7 +115,16 @@ test("a tool call runs, and its result goes back after the thought, unchanged", 
   expect(turn.tools).toBe(1);
   const [first, second] = bodies();
   expect(kinds(first)).toEqual(["user_input"]);
-  expect(kinds(second)).toEqual(["user_input", "thought", "model_output", "function_call", "function_result"]);
+  // The kernel's note, with the meter, follows the result as a user step.
+  expect(kinds(second)).toEqual([
+    "user_input",
+    "thought",
+    "model_output",
+    "function_call",
+    "function_result",
+    "user_input",
+  ]);
+  expect(JSON.stringify(second.input.at(-1))).toContain("<orb>");
   // The mock refuses a changed thought, so the second request proves it came back whole.
   expect(second.input[1]).toEqual({
     type: "thought",
@@ -125,11 +134,11 @@ test("a tool call runs, and its result goes back after the thought, unchanged", 
   expect(second.input[3]).toEqual({
     type: "function_call",
     id: "call_1_0",
-    name: "read_file",
-    arguments: { path: "package.json" },
+    name: "shell",
+    arguments: { command: "cat package.json" },
   });
   const result = second.input[4];
-  expect(result).toMatchObject({ call_id: "call_1_0", name: "read_file" });
+  expect(result).toMatchObject({ call_id: "call_1_0", name: "shell" });
   expect(result.result[0].text).toContain('"name": "orbit"');
 });
 
@@ -235,6 +244,7 @@ test("a reply whose thought a compaction dropped sends Google's placeholder befo
     "thought",
     "function_call",
     "function_result",
+    "user_input",
     "model_output",
   ]);
   expect(steps[2]).toEqual({ type: "thought", signature: "skip_thought_signature_validator" });
@@ -362,6 +372,7 @@ test("a session resumed on Google sends its saved thoughts back unchanged", asyn
     "model_output",
     "function_call",
     "function_result",
+    "user_input",
     "thought",
     "model_output",
     "user_input",

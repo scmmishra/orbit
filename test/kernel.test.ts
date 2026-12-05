@@ -255,6 +255,24 @@ test("a subagent is a process: it answers through orb, and it is read-only", asy
   expect(readFileSync(join(orb, "proc", agent, "out"), "utf8")).toContain("I could not write a.txt.");
 });
 
+test("a subagent takes a single model of its parent's provider", async () => {
+  const { bodies, ends } = await run(project(), [
+    sh('orb run agent "look around" --model gpt-6-luna'),
+    // A pair needs the advisor, and a subagent works without it.
+    sh('orb run agent "look around" --model sonnet+opus'),
+    sh('orb run agent "look around" --model haiku --effort huge'),
+    sh('orb run agent "look around" --model haiku'),
+    say("looked"),
+  ]);
+  expect(ends.map((record) => record.isError)).toEqual([true, true, true, false]);
+  expect(lastUser(bodies[1]!)).toContain("isn't a model a subagent of this session can run on");
+  expect(lastUser(bodies[2]!)).toContain("isn't a model a subagent of this session can run on");
+  expect(lastUser(bodies[3]!)).toContain("Unknown effort huge");
+  // The fourth request is the subagent's own, on the model the command picked.
+  expect((bodies[4] as { model?: string }).model).toBe("claude-haiku-5-5");
+  expect(lastUser(bodies[5]!)).toContain("looked");
+});
+
 test.skipIf(!SANDBOX_AVAILABLE)(
   "a command writes its folder and nothing else, and still reaches the kernel",
   async () => {

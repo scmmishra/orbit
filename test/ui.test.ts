@@ -122,29 +122,29 @@ test("a finished tool run has a blue dot, and grey branches, labels and notes", 
   expect(last).toBe(`${style.muted("└ ")}${style.muted("Ran bun test")}  ${style.muted("exit 1")}`);
 });
 
-// A read, write or edit links its path to the file, so a terminal can open it.
+// An edit links its path to the file, so a terminal can open it.
 const record = (name: string, path: string, label: string) =>
   row({ name, input: { path }, label, output: "", isError: false, ms: 1 });
 const linkTo = (path: string) =>
   `\x1b]8;;file://${hostname()}${encodeURI(join(process.cwd(), path)).replaceAll("#", "%23")}\x1b\\`;
 
-test("a file tool's path links to the file, and the row reads the same", () => {
-  const [, read] = toolTree([record("read_file", "src/app.ts", "Read src/app.ts")] as never);
-  expect(read).toContain(`Read ${linkTo("src/app.ts")}src/app.ts\x1b]8;;\x1b\\`);
-  expect(Bun.stripANSI(read)).toBe("└ Read src/app.ts  180 lines");
-  const [, edit] = toolTree([record("edit_file", "docs/a #1.md", "Edited docs/a #1.md")] as never);
+test("an edit's path links to the file, and the row reads the same", () => {
+  const [, first] = toolTree([record("edit", "src/app.ts", "Edited src/app.ts")] as never);
+  expect(first).toContain(`Edited ${linkTo("src/app.ts")}src/app.ts\x1b]8;;\x1b\\`);
+  expect(Bun.stripANSI(first)).toBe("└ Edited src/app.ts  180 lines");
+  const [, edit] = toolTree([record("edit", "docs/a #1.md", "Edited docs/a #1.md")] as never);
   expect(edit).toContain(linkTo("docs/a #1.md"));
   expect(edit).toContain("docs/a%20%231.md");
 });
 
 test("a running row gets the link once its tool ends, and other tools get none", () => {
-  const [, live] = toolTree([row({ label: "Wrote notes.txt", path: "notes.txt" })] as never);
+  const [, live] = toolTree([row({ label: "Edited notes.txt", path: "notes.txt" })] as never);
   expect(live).toContain(linkTo("notes.txt"));
   const [, shell] = toolTree([record("shell", "x", "Ran bun test")] as never);
   expect(shell).not.toContain("\x1b]8;");
   expect(toolFile({ name: "shell", input: { path: "x" } })).toBeUndefined();
-  expect(toolFile({ name: "read_file", input: { path: "" } })).toBeUndefined();
-  expect(toolFile({ name: "read_file", input: {} })).toBeUndefined();
+  expect(toolFile({ name: "edit", input: { path: "" } })).toBeUndefined();
+  expect(toolFile({ name: "edit", input: {} })).toBeUndefined();
 });
 
 test("diff counts keep their green and red", () => {
@@ -209,66 +209,3 @@ test("a held multi-line command keeps its review after the first line", () => {
   const [, line] = plain(toolTree([row({ label: script, note: undefined, review: "held by haiku" })] as never));
   expect(line).toBe("└ Ran cat > /tmp/a.py <<'EOF' …  held by haiku");
 });
-
-// Subagent rows: aligned columns, each with its model, calls and own time.
-const agent = (over: object = {}) =>
-  row({ label: "Subagent finished: Find the prompt", kind: "subagent", note: undefined, ms: 41_000, ...over });
-const info = (over: object = {}) => ({
-  model: "claude-opus-5-5",
-  chosen: false,
-  calls: 5,
-  startedAt: Date.now(),
-  ...over,
-});
-
-test("a run of subagents lines up their models, calls and times", () => {
-  const lines = plainTree([
-    agent({ subagent: info({ model: "claude-haiku-5-5", chosen: true }) }),
-    agent({
-      label: "Subagent: Look around",
-      done: false,
-      subagent: info({ calls: 0, startedAt: Date.now() - 3000 }),
-    }),
-    agent({ label: "Subagent: Read the docs", done: false }),
-    agent({ isError: true, subagent: info({ calls: 1, effort: "low" }), ms: 62_000 }),
-  ]);
-  expect(lines[0]).toEndWith("4 subagents · 1 running · 1 failed");
-  expect(lines[1]).toBe("├ ✓ Find the prompt  haiku 5.5     5 calls · 41s");
-  expect(lines[2]).toMatch(/^├ . Look around      opus 5\.5      starting · 3\.0s$/);
-  expect(lines[3]).toBe("├ · Read the docs                  waiting");
-  expect(lines[4]).toBe("└ ✗ Find the prompt  opus 5.5 low  1 call · 1m2s");
-});
-
-test("an inherited model is grey and a chosen one is not", () => {
-  const [, chosen, inherited] = toolTree([
-    agent({ subagent: info({ model: "claude-haiku-5-5", chosen: true }) }),
-    agent({ subagent: info() }),
-  ] as never);
-  expect(chosen).toContain("  haiku 5.5  ");
-  expect(inherited).toContain(style.muted("opus 5.5"));
-});
-
-test("a narrow terminal drops the time, then the calls, then cuts the description, and keeps the model", () => {
-  const before = process.stdout.columns;
-  try {
-    process.stdout.columns = 40;
-    expect(plainTree([agent({ subagent: info() })])[1]).toBe("└ ✓ Find the prompt  opus 5.5  5 calls");
-    process.stdout.columns = 26;
-    expect(plainTree([agent({ subagent: info({ effort: "low" }) })])[1]).toBe("└ ✓ Find the p…  opus 5.5");
-  } finally {
-    process.stdout.columns = before;
-  }
-});
-
-test("a subagent row from an older session keeps its count", () => {
-  expect(plainTree([agent({ note: "3 tool calls" })])[1]).toBe("└ ✓ Find the prompt  3 tool calls · 41s");
-});
-
-test("subagents among other tools keep the usual summary", () => {
-  const [summary] = plainTree([row(), agent({ subagent: info() })]);
-  expect(summary).toEndWith("2 tool calls · 1 read · 1 subagent");
-});
-
-function plainTree(rows: object[]) {
-  return toolTree(rows as never).map((line) => Bun.stripANSI(line));
-}

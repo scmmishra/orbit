@@ -181,13 +181,18 @@ test("permission rules: the last match wins", () => {
   expect(ruleFor(rules as never, "edit", "a.ts")).toBe("ask");
 });
 
-test("shell returns all of a large output, in order, with the exit code", async () => {
+test("shell clips a large output, and keeps all of it in the process's file, in order", async () => {
   const result = await shell.run({ command: "head -c 300000 /dev/zero | tr '\\0' 'a'; echo END; exit 4" }, context());
   const text = String(result.content);
+  // The model gets the start and the end, and the file that holds all of it.
+  expect(text.length).toBeLessThan(40_000);
   expect(text).toContain("END");
-  expect(text.indexOf("END")).toBeGreaterThan(299_999);
   expect(text).toContain("[Exit code 4]");
   expect(result.isError).toBe(true);
+  const out = text.match(/All of it is in (\S+)\]/)![1]!;
+  const all = readFileSync(out, "utf8");
+  expect(all.indexOf("END")).toBeGreaterThan(299_999);
+  expect(result.full!.lastIndexOf("END")).toBeGreaterThan(299_999);
 });
 
 test("shell returns promptly when a background child outlives the shell, and stopping all processes ends it", async () => {

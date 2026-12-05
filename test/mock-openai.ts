@@ -32,12 +32,18 @@ const encode = (event: Item) => `event: ${event.type}\ndata: ${JSON.stringify(ev
 const failure = (status: number, message: string, code?: string, headers: Record<string, string> = {}) =>
   Response.json({ error: { message, type: "invalid_request_error", code: code ?? null } }, { status, headers });
 
-const lastUserText = (input: Item[]) => {
-  const message = input.findLast((item) => item.role === "user");
-  if (!message) return "";
-  return typeof message.content === "string"
+const textOf = (message: Item) =>
+  typeof message.content === "string"
     ? message.content
     : (message.content as Item[]).map((part) => part.text ?? "").join("");
+// The kernel's note after a step's results: the meter and watch reports. The user didn't type it.
+const isKernelNote = (item: Item) => item.role === "user" && textOf(item).startsWith("<orb>");
+// The conversation as the user and the model made it, without the kernel's notes.
+const withoutNotes = (input: Item[]) => input.filter((item) => !isKernelNote(item));
+
+const lastUserText = (input: Item[]) => {
+  const message = withoutNotes(input).findLast((item) => item.role === "user");
+  return message ? textOf(message) : "";
 };
 
 export function startMockOpenAI() {
@@ -117,8 +123,7 @@ export function startMockOpenAI() {
   function reply(body: OpenAIBody) {
     const n = ++count;
     const prompt = lastUserText(body.input);
-    const last = body.input.at(-1);
-    const answered = last?.type === "function_call_output";
+    const answered = withoutNotes(body.input).at(-1)?.type === "function_call_output";
     const think = (text: string): Item => ({
       type: "reasoning",
       id: `rs_${n}`,

@@ -34,9 +34,15 @@ const chunks = (text: string) => text.match(/[\s\S]{1,12}/g) ?? [];
 export const failure = (status: number, message: string, details: Step[] = [], headers: Record<string, string> = {}) =>
   Response.json({ error: { code: status, message, status: "ERROR", details } }, { status, headers });
 
+const textOf = (step: Step) => (step.content as Step[]).map((part) => part.text ?? "").join("");
+// The kernel's note after a step's results: the meter and watch reports. The user didn't type it.
+const isKernelNote = (step: Step) => step.type === "user_input" && textOf(step).startsWith("<orb>");
+// The conversation as the user and the model made it, without the kernel's notes.
+const withoutNotes = (input: Step[]) => input.filter((step) => !isKernelNote(step));
+
 const lastUserText = (input: Step[]) => {
-  const step = input.findLast((item) => item.type === "user_input");
-  return step ? (step.content as Step[]).map((part) => part.text ?? "").join("") : "";
+  const step = withoutNotes(input).findLast((item) => item.type === "user_input");
+  return step ? textOf(step) : "";
 };
 
 export function startMockGoogle() {
@@ -109,7 +115,7 @@ export function startMockGoogle() {
   function reply(body: GoogleBody) {
     const n = ++count;
     const prompt = lastUserText(body.input);
-    const answered = body.input.at(-1)?.type === "function_result";
+    const answered = withoutNotes(body.input).at(-1)?.type === "function_result";
     const think = (text: string): Step => ({
       type: "thought",
       summary: [{ type: "text", text }],

@@ -233,7 +233,13 @@ export function startMockApi(port = 0, delay = DELAY) {
       if (body.max_tokens === 0) {
         return Response.json(message([], "max_tokens"));
       }
-      const promptText = JSON.stringify(body.messages.filter((item) => item.role === "user").at(-1)?.content ?? "");
+      // What the user sent last, without orbit's own blocks. The context block lists the skills
+      // of whoever runs the tests, and their words must not pick the reply.
+      const sent = body.messages.filter((item) => item.role === "user").at(-1)?.content ?? "";
+      const typed = Array.isArray(sent)
+        ? (sent as { type: string; text?: string }[]).filter((block) => !/^<(context|orb)>/.test(block.text ?? ""))
+        : sent;
+      const promptText = JSON.stringify(typed);
       // An advisor call: the executor asks, the advice arrives whole, and usage then reports the
       // advisor's tokens in iterations. "stall" stops the stream during the advisor's pause.
       if (promptText.includes("consult the advisor")) {

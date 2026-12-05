@@ -49,11 +49,11 @@ test("requests leave compaction to orbit", () => {
   expect(request.fallbacks).toBe("default");
 });
 
-test("orbit compacts at 80% of the window left after the longest reply", () => {
-  expect(compactAt("claude-opus-5-5")).toBe(748_800);
-  expect(compactAt("claude-sonnet-5-5")).toBe(748_800);
+test("orbit compacts at 95% of the window left after the longest reply", () => {
+  expect(compactAt("claude-opus-5-5")).toBe(889_200);
+  expect(compactAt("claude-sonnet-5-5")).toBe(889_200);
   // A pair compacts where its executor does.
-  expect(compactAt("claude-sonnet-5-5+opus-5-5")).toBe(748_800);
+  expect(compactAt("claude-sonnet-5-5+opus-5-5")).toBe(889_200);
   expect(compactAt("claude-unknown-9")).toBe(DEFAULT_COMPACT_AT);
 });
 
@@ -310,5 +310,5 @@ test("/usage measures context against the model's compaction point", () => {
   const text = usageReport([{ ...turn, startedAt: 9000 }], [record()], [], [], compactAt("claude-opus-5-5"))
     .map((line) => Bun.stripANSI(line))
     .join("\n");
-  expect(text).toContain("90k of 749k");
+  expect(text).toContain("90k of 889k");
 });
