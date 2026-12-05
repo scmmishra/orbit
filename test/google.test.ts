@@ -93,17 +93,13 @@ test("a plain reply runs on Gemini with orbit's prompt and tools, and costs Goog
   expect(body.system_instruction).toContain("Use web_search only for facts");
   expect(body.system_instruction).not.toContain("web_fetch");
   const tools = body.tools!.map((tool) => tool.name ?? tool.type);
-  expect(tools).toEqual([...toolDefinitions("google").map((tool) => tool.name), "google_search"]);
+  expect(tools).toEqual([...toolDefinitions().map((tool) => tool.name), "google_search"]);
   expect(body.tools![0]).toEqual({
     type: "function",
-    name: toolDefinitions("google")[0].name,
-    description: toolDefinitions("google")[0].description,
-    parameters: toolDefinitions("google")[0].schema,
+    name: toolDefinitions()[0].name,
+    description: toolDefinitions()[0].description,
+    parameters: toolDefinitions()[0].schema,
   });
-  // The subagent tool offers only Gemini's models.
-  const subagent = body.tools!.find((tool) => tool.name === "subagent")!;
-  expect(subagent.description).toContain("use hydrogen for a simple search");
-  expect(JSON.stringify(subagent.parameters)).not.toContain("haiku");
   // The prompt's tokens count its cached part, and a search's results bill as input. Thoughts bill as output.
   const counted = { input: 450, output: 52, cacheRead: 2000, cacheWrite: 0, webSearches: 0 };
   expect(turn.usage).toEqual(counted);
@@ -391,16 +387,4 @@ test("a session stays on its provider, and models resolve to theirs", async () =
   expect(providerOf("gemini-4-neon")).toBe("google");
   expect(providerOf("gemini-5-unlisted")).toBe("google");
   expect(providerOf("claude-haiku-5-5")).toBe("anthropic");
-});
-
-test("a subagent runs on its parent's provider, and takes only its models", async () => {
-  const { core, bodies } = host();
-  const run = agent(core, project());
-  const subagent = (await import("../src/core/tools/misc")).subagent;
-  const context = { session: run.session, subagent: async () => ({ content: "ran" }) } as never;
-  expect((await subagent.run({ task: "t", description: "d", model: "luna" }, context)).content).toContain(
-    "Unknown model",
-  );
-  expect((await subagent.run({ task: "t", description: "d", model: "flash-lite" }, context)).content).toBe("ran");
-  expect(bodies()).toEqual([]);
 });

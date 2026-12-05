@@ -24,7 +24,15 @@ function setup(shell: string, startup: Record<string, string>) {
   const run = async (command: string, env: Record<string, string> = {}) => {
     const proc = Bun.spawn(["bun", "-e", SCRIPT], {
       cwd: home,
-      env: { ...process.env, HOME: home, SHELL: shell, ORBIT_HOME: orbit, TEST_COMMAND: command, ZDOTDIR: home, ...env },
+      env: {
+        ...process.env,
+        HOME: home,
+        SHELL: shell,
+        ORBIT_HOME: orbit,
+        TEST_COMMAND: command,
+        ZDOTDIR: home,
+        ...env,
+      },
       stdout: "pipe",
       stderr: "pipe",
     });

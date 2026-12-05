@@ -85,14 +85,10 @@ test("a plain reply runs on OpenAI with orbit's prompt and tools, and costs Open
   expect(body.instructions).toContain("Use web_search only for facts");
   expect(body.instructions).not.toContain("web_fetch");
   const tools = body.tools!.map((tool) => tool.name ?? tool.type);
-  expect(tools).toEqual([...toolDefinitions("openai").map((tool) => tool.name), "web_search"]);
+  expect(tools).toEqual([...toolDefinitions().map((tool) => tool.name), "web_search"]);
   // A tool with optional fields can't be strict on this API.
-  const readFile = body.tools!.find((tool) => tool.name === "read_file")!;
-  expect(readFile.strict).toBe(false);
-  // The subagent tool offers only OpenAI's models.
-  const subagent = body.tools!.find((tool) => tool.name === "subagent")!;
-  expect(subagent.description).toContain("use luna for a simple search");
-  expect(JSON.stringify(subagent.parameters)).not.toContain("haiku");
+  const shell = body.tools!.find((tool) => tool.name === "shell")!;
+  expect(shell.strict).toBe(false);
   // input_tokens counts the cache reads and writes, so they come off it.
   const counted = { input: 120, output: 40, cacheRead: 2000, cacheWrite: 300, webSearches: 0 };
   expect(turn.usage).toEqual(counted);
@@ -362,16 +358,4 @@ test("a session stays on its provider, and models resolve to theirs", async () =
   expect(providerOf("gpt-6-luna")).toBe("openai");
   expect(providerOf("gpt-7-unlisted")).toBe("openai");
   expect(providerOf("claude-haiku-5-5")).toBe("anthropic");
-});
-
-test("a subagent runs on its parent's provider, and takes only its models", async () => {
-  const { core, bodies } = host();
-  const run = agent(core, project());
-  const subagent = (await import("../src/core/tools/misc")).subagent;
-  const context = { session: run.session, subagent: async () => ({ content: "ran" }) } as never;
-  expect((await subagent.run({ task: "t", description: "d", model: "haiku" }, context)).content).toContain(
-    "Unknown model",
-  );
-  expect((await subagent.run({ task: "t", description: "d", model: "luna" }, context)).content).toBe("ran");
-  expect(bodies()).toEqual([]);
 });

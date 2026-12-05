@@ -1,5 +1,6 @@
 // A stand-in for the Anthropic Messages API, for tests without credentials.
-// It streams a reply that calls read_file, then a final answer once the tool result arrives.
+// It streams a reply that reads package.json with the shell, then a final answer once the tool
+// result arrives.
 
 import { COMPACT_PROMPT } from "../src/core/agent/prompt";
 
@@ -305,23 +306,25 @@ export function startMockApi(port = 0, delay = DELAY) {
         const wantsPush = promptText.includes("push");
         const wantsWrite = promptText.includes("create the note");
         const wantsSubagent = promptText.includes("delegate this");
+        // A push leaves the sandbox, so it needs approval on every platform.
         const input = JSON.stringify(
           wantsPush
-            ? { command: promptText.includes("push slowly") ? "sleep 26.5" : "deploy-preview --dry-run" }
+            ? {
+                command: promptText.includes("push slowly") ? "sleep 26.5" : "deploy-preview --dry-run",
+                unsandboxed: true,
+              }
             : wantsWrite
-              ? { path: "note.txt", content: "from orbit" }
+              ? { path: "note.txt", edits: [{ old_string: "", new_string: "from orbit" }] }
               : wantsSubagent
                 ? {
-                    task: "the child task",
-                    description: "look around",
-                    ...(promptText.includes("on haiku") ? { model: "haiku" } : {}),
+                    command: `orb run agent 'the child task'${promptText.includes("on haiku") ? " --model haiku" : ""}`,
                   }
-                : { path: "package.json" },
+                : { command: "cat package.json" },
         );
         const broken = brokenToolInputs.remaining > 0;
         if (broken) brokenToolInputs.remaining -= 1;
         const sent = broken ? input.replace(':"', ':"\t') : input;
-        const toolName = wantsPush ? "shell" : wantsWrite ? "write_file" : wantsSubagent ? "subagent" : "read_file";
+        const toolName = wantsWrite ? "edit" : "shell";
         return sse(
           [
             { type: "message_start", message: message([], "") },

@@ -22,7 +22,8 @@ const record = (kept = 0, at = 5000): CompactionRecord => ({
   model: "claude-opus-5-5",
   at,
 });
-const session = () => Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "orbit-compact-"))), "anthropic");
+const session = () =>
+  Session.create(testCore, realpathSync(mkdtempSync(join(tmpdir(), "orbit-compact-"))), "anthropic");
 const summaryMessage = (summary = "Summary."): Message => ({
   role: "user",
   content: [{ type: "text", text: summaryText(summary) }],

@@ -14,39 +14,21 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { UndoStack } from "../src/core/agent/undo";
-import { Session } from "../src/core/sessions/session";
-import { editFile, readFile, writeFile } from "../src/core/tools/files";
+import { edit as editTool } from "../src/core/tools/files";
 import { shell } from "../src/core/tools/shell";
-import type { ToolContext } from "../src/core/tools/types";
 import { undoReport } from "../src/ui/undo";
-import { testCore } from "./core";
+import { toolContext } from "./core";
 
 function setup() {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "orbit-undo-")));
-  const readStamps = new Map<string, number>();
-  const undo = new UndoStack(readStamps);
-  const context: ToolContext = {
-    core: testCore,
-    cwd: dir,
-    session: Session.create(testCore, dir, "anthropic"),
-    signal: new AbortController().signal,
-    mcp: {} as never,
-    skills: () => [],
-    readStamps,
-    undo,
-    seenInstructions: new Set(),
-    ask: async () => null,
-    progress: () => {},
-    subagent: async () => ({ content: "" }),
-    interactive: false,
-  };
+  const context = toolContext(dir);
+  const undo = context.undo;
   const file = (name: string) => join(dir, name);
   const read = (name: string) => readFileSync(file(name), "utf8");
-  const edit = async (name: string, from: string, to: string) => {
-    await readFile.run({ path: name } as never, context);
-    return editFile.run({ path: name, edits: [{ old_string: from, new_string: to }] }, context);
-  };
-  const write = (name: string, content: string) => writeFile.run({ path: name, content }, context);
+  const edit = (name: string, from: string, to: string) =>
+    editTool.run({ path: name, edits: [{ old_string: from, new_string: to }] }, context);
+  // Creates the file, or replaces all of it.
+  const write = (name: string, content: string) => edit(name, "", content);
   return { dir, undo, context, file, read, edit, write };
 }
 
@@ -124,13 +106,11 @@ test("force overwrites a later change", async () => {
 });
 
 test("binary content and the file mode come back unchanged", async () => {
-  const { undo, file, context, write } = setup();
+  const { undo, file, write } = setup();
   const bytes = Buffer.from([0xff, 0xfe, 0x00, 0x80]);
   writeFileSync(file("a.bin"), bytes);
   chmodSync(file("a.bin"), 0o755);
   undo.beginTurn();
-  await readFile.run({ path: "a.bin" } as never, context);
-  context.readStamps.set(file("a.bin"), statSync(file("a.bin")).mtimeMs);
   await write("a.bin", "text");
   undo.undo();
   expect(readFileSync(file("a.bin"))).toEqual(bytes);
@@ -171,15 +151,16 @@ test("a failed write isn't tracked", async () => {
   expect(undo.undo()).toEqual({ kind: "empty" });
 });
 
-test("after an undo, the edit tools make the agent read the file again", async () => {
+test("after an undo, the next edit doesn't take the restored file for a change from outside", async () => {
   const { undo, file, context, edit } = setup();
   writeFileSync(file("a.ts"), "one");
   undo.beginTurn();
   await edit("a.ts", "one", "two");
+  expect(context.editStamps.size).toBe(1);
   undo.undo();
-  const result = await writeFile.run({ path: "a.ts", content: "three" }, context);
-  expect(result.isError).toBe(true);
-  expect(result.content).toBe("a.ts already exists. Read it before replacing it.");
+  expect(context.editStamps.size).toBe(0);
+  const result = await edit("a.ts", "one", "three");
+  expect(result.content).toBe("Edited a.ts.");
 });
 
 test("a turn that ran a shell command says so", async () => {
@@ -272,8 +253,7 @@ test("forgetting turns leaves the files as they are", async () => {
 });
 
 test("a turn that runs a command is marked, and reading its output is not a new run", async () => {
-  const { undo, file } = setup();
-  const context = { core: testCore, cwd: file(""), signal: new AbortController().signal, undo, progress() {} } as never;
+  const { undo, context } = setup();
   undo.beginTurn(7);
   await shell.run({ command: "true" }, context);
   expect(undo.summary(7).ranShell).toBe(true);

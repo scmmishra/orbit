@@ -158,18 +158,18 @@ export function startMockOpenAI() {
         say("Bun 1.4 is out."),
       ]);
     if (prompt.includes("broken arguments") && !answered)
-      return stream([think("Reading."), call(0, "read_file", null, '{"path":"package.json"')]);
+      return stream([think("Reading."), call(0, "shell", null, '{"command":"cat package.json"')]);
     if (answered) return stream([think("Done reading."), say("The package is called orbit.")]);
     if (prompt.includes("in parallel"))
       return stream([
         think("Reading both."),
-        call(0, "read_file", { path: "package.json" }),
-        call(1, "read_file", { path: "README.md" }),
+        call(0, "shell", { command: "cat package.json" }),
+        call(1, "shell", { command: "cat README.md" }),
       ]);
     return stream([
       think("Checking the package file."),
       say("I'll read the package file first."),
-      call(0, "read_file", { path: "package.json" }),
+      call(0, "shell", { command: "cat package.json" }),
     ]);
   }
 
