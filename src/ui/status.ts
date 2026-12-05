@@ -4,7 +4,7 @@ import type { TurnRecord } from "../core";
 // working, waiting on the user, finished or failed. Terminals that don't know the
 // sequence ignore it. https://www.superlogical.com/rex/docs/build/program-status
 
-export type ProgramStatus = "idle" | "working" | "done" | "error" | "blocked-permission" | "blocked-question" | "clear";
+export type ProgramStatus = "idle" | "working" | "done" | "error" | "blocked-permission" | "clear";
 
 const FIELDS: Record<Exclude<ProgramStatus, "clear">, string> = {
   idle: "state=idle",
@@ -12,7 +12,6 @@ const FIELDS: Record<Exclude<ProgramStatus, "clear">, string> = {
   done: "state=done",
   error: "state=error",
   "blocked-permission": "state=blocked:kind=permission",
-  "blocked-question": "state=blocked:kind=question",
 };
 
 // A shorter turn finishes while the user is still watching it.
@@ -20,7 +19,7 @@ const RING_AFTER_MS = 30_000;
 
 // The bell reaches terminals without OSC 7501. Waiting on the user always rings.
 export function shouldRing(status: ProgramStatus, unattendedMs: number) {
-  if (status === "blocked-permission" || status === "blocked-question") return true;
+  if (status === "blocked-permission") return true;
   return (status === "done" || status === "error") && unattendedMs >= RING_AFTER_MS;
 }
 

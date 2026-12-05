@@ -30,6 +30,10 @@ function corePaths(home: string) {
     mcpAuth: join(home, "mcp-auth"),
     shellEnv: join(home, "shell-env.json"),
     shellSnapshot: join(home, "shell-snapshot.sh"),
+    // Each session's kernel state, as files the model reads.
+    run: join(home, "run"),
+    // Package and build caches for sandboxed commands, one folder per project.
+    cache: join(home, "cache"),
   };
 }
 

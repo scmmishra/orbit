@@ -78,6 +78,8 @@ function parse(argv: string[]): Parsed {
 }
 
 async function main() {
+  // `orb` is the kernel's client. A command inside a session runs it, with its own flags.
+  if (process.argv[2] === "orb") return (await import("./core")).orb(process.argv.slice(3));
   const parsed = parse(process.argv.slice(2));
   if (parsed.flags.version || parsed.command === "version") return console.log(VERSION);
   if (parsed.flags.help || parsed.command === "help") return process.stdout.write(HELP);

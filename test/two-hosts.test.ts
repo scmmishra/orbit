@@ -61,7 +61,6 @@ function agent(core: Core, cwd: string, model = "claude-opus-5-5") {
       toolEnd() {},
       review() {},
       confirm: async () => "no",
-      question: async () => null,
       notice() {},
     },
     interactive: false,

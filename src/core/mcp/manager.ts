@@ -13,8 +13,8 @@ import { VERSION } from "../version";
 import { approvalOf, loadServers, transportOf, type ServerEntry } from "./config";
 
 // Connects MCP servers in the background. Their tools never enter the request's
-// tool list: the model finds them with capability_search and calls them with
-// mcp_call, so connecting a server doesn't change what Claude has cached.
+// tool list: the model lists and calls them with `orb call`, so connecting a server
+// doesn't change what Claude has cached.
 
 const MAX_FAILURES = 8;
 // A connection that drops sooner than this counts as a failure, so a server that accepts and

@@ -1,23 +1,24 @@
 import type { Effort, Settings } from "../settings";
 import type { Core } from "../host";
 import type { McpManager } from "../mcp/manager";
-import { approvalQuestion, Permissions } from "../permissions/permissions";
+import { Kernel, type AgentChoice, type AgentRun, type Task } from "../kernel/kernel";
+import { approvalQuestion, MCP_CALL, Permissions } from "../permissions/permissions";
 import { reviewAction, reviewContext } from "../permissions/reviewer";
 import {
+  kernelNote,
   Session,
   summaryText,
   type RewindPoint,
-  type SubagentInfo,
   type ToolRecord,
   type TurnRecord,
 } from "../sessions/session";
 import { findTool, toolDefinitions } from "../tools";
 import type { Skill } from "../skills";
-import { clip, type Question, type SubagentChoice, type ToolContext, type ToolOutput } from "../tools/types";
+import type { EditStamps, ToolContext, ToolOutput } from "../tools/types";
 import { keptCount, withSummaryRequest } from "./compaction";
 import { buildContext, prefetchGitStatus, type PrefetchedStatus } from "./context";
 import { msSince, now } from "../clock";
-import { advisorOf, apiModel, compactAt, emptyUsage, modelLabel } from "../providers/models";
+import { advisorOf, compactAt, emptyUsage, modelInfo, modelLabel, providerOf, resolveModel } from "../providers/models";
 import type { Conversation, ModelRequest } from "../providers/provider";
 import { PROVIDERS } from "../providers/registry";
 import {
@@ -28,22 +29,14 @@ import {
   type ToolCallBlock,
   type ToolResultBlock,
   type Usage,
+  type UserBlock,
 } from "../providers/types";
+import { EFFORTS } from "../settings";
 import { COMPACT_PROMPT, systemPrompt } from "./prompt";
 import { UndoStack, type UndoResult } from "./undo";
 
 // A call that ran, before it is recorded.
 type Executed = { output: ToolOutput; label: string; kind: string; review?: string; startedAt: number; ms: number };
-
-// Read-only calls started while the reply streams, by call id. They start only until the first
-// call that can't start early, so a read after a write still waits for the write. `saved` holds the
-// read stamps and instructions from before the first one started, to restore if they are dropped.
-type EarlyRuns = {
-  runs: Map<string, Promise<Executed>>;
-  controller: AbortController;
-  open: boolean;
-  saved: { stamps: Map<string, number>; seen: Set<string> } | null;
-};
 
 export type ConfirmAnswer = "once" | "always" | "no";
 
@@ -53,13 +46,11 @@ export type AgentEvents = {
   text(delta: string): void;
   textDone(): void;
   toolStart(id: string, label: string, kind: string): void;
-  // `subagent` is a subagent's progress. It replaces what the row had.
-  toolUpdate(id: string, label: string, note?: string, subagent?: SubagentInfo): void;
+  toolUpdate(id: string, label: string, note?: string): void;
   toolEnd(record: ToolRecord): void;
   review(id: string, state: "reviewing" | "approved" | "held", detail?: string): void;
   // `note` says why orbit asks when it isn't the usual approval, such as a reviewer's flag.
   confirm(label: string, subject: string, pattern: string, note?: string): Promise<ConfirmAnswer>;
-  question(question: Question): Promise<string | null>;
   notice(text: string, tone?: "info" | "warn" | "error"): void;
   // A request failed or was interrupted after it started tool calls, so those calls will
   // never run or end. The interface closes whatever is still open.
@@ -67,6 +58,8 @@ export type AgentEvents = {
   // A message the user typed to steer the running turn, taken once. The loop sends it with
   // the next tool results, so Claude reads it before its next step.
   steer?(): Steer | null;
+  // Whether such a message waits. The kernel ends an `orb wait` when one does.
+  steerPending?(): boolean;
 };
 
 export type Steer = { text: string; images: ImageBlock[] };
@@ -81,7 +74,8 @@ export type AgentOptions = {
   skills: () => Skill[];
   events: AgentEvents;
   interactive: boolean;
-  subagent?: boolean;
+  // A subagent's place in the kernel. The agent the user talks to makes the kernel itself.
+  task?: Task;
 };
 
 // A turn's spend so far. Requests are priced as they arrive, because the model and the rate card can differ between them.
@@ -96,12 +90,16 @@ function tallyUp(tally: Tally, usage: Usage, price: number | null) {
 const MAX_JSON_RETRIES = 2;
 const ERROR_NOTE_CHARS = 60;
 
+// What a tool call runs with, for the kernel requests its command makes while it runs.
+type Step = { prompt: string; signal: AbortSignal; callId: string };
+
 export class Agent {
-  readStamps = new Map<string, number>();
-  // Calls that started while the current reply streamed.
-  private early: EarlyRuns | null = null;
+  editStamps: EditStamps = new Map();
   seenInstructions = new Set<string>();
-  undo = new UndoStack(this.readStamps);
+  undo = new UndoStack(this.editStamps);
+  readonly task: Task;
+  // The tool call that is running. Calls run one at a time.
+  private step: Step | null = null;
   private lastContext = 0;
   // What the current request's stream has reported. Billed even if the request never finishes.
   private streamed: Spend | null = null;
@@ -112,6 +110,26 @@ export class Agent {
 
   constructor(private options: AgentOptions) {
     this.undo.startAt(options.session.transcript.length);
+    const { core, session, mcp, permissions } = options;
+    this.task =
+      options.task ?? new Kernel({ core, session, mcp, unlimited: () => permissions.mode === "full-access" }).root;
+    this.task.hooks = {
+      session,
+      approveMcp: (server, tool, args, signal) => this.approveMcp(server, tool, args, signal),
+      userWaiting: () => options.events.steerPending?.() ?? false,
+      contextShrank: (tokens) => (this.lastContext = Math.max(0, this.lastContext - Math.round(tokens))),
+      runAgent: (task, prompt, choice, signal, background, log) =>
+        this.runSubagent(task, prompt, choice, signal, background, log),
+    };
+  }
+
+  private get subagent() {
+    return this.options.task !== undefined;
+  }
+
+  // Closes the kernel's sockets and removes its temp files, when the session ends.
+  close() {
+    if (!this.subagent) this.task.kernel.shutdown();
   }
 
   get session() {
@@ -149,10 +167,10 @@ export class Agent {
     }
     const kept = keptCount(messages);
     session.append({ t: "compacted", summary: summaryText(text), kept, usage, cost, model, at: Date.now() });
-    // The summary doesn't hold file contents or instructions, so Claude has to read them again.
-    this.readStamps.clear();
+    // The summary doesn't hold instructions, so Claude has to read them again.
     this.seenInstructions.clear();
     this.lastContext = 0;
+    this.task.sync();
     return { summaryTokens: Math.round(text.length / 4), kept };
   }
 
@@ -167,9 +185,9 @@ export class Agent {
     }
     this.options.session.append({ t: "rewind", transcript: point.transcript, turns: point.turns });
     // Claude no longer has what it read in the dropped turns.
-    this.readStamps.clear();
     this.seenInstructions.clear();
     this.lastContext = 0;
+    this.task.sync();
     return files;
   }
 
@@ -190,9 +208,9 @@ export class Agent {
   // A request for this agent's conversation. Every request of a session sends the same system
   // prompt and tools, so a summary or a cache warm-up reads the cache the turns wrote.
   private modelRequest(model: string, effort: Effort, messages: ModelRequest["messages"]): ModelRequest {
-    const { subagent, session } = this.options;
-    const tools = toolDefinitions(session.provider, { subagent });
-    return { model, effort, system: systemPrompt(session.provider), tools, messages, subagent };
+    const { session } = this.options;
+    const system = systemPrompt(session.provider);
+    return { model, effort, system, tools: toolDefinitions(), messages, subagent: this.subagent };
   }
 
   // Compacts once the last request reached the point where this model compacts. During a turn it
@@ -234,7 +252,10 @@ export class Agent {
     this.lastContext ||= session.lastContextSize ?? 0;
     await this.compactIfFull(signal, false);
     const promptAt = session.transcript.length;
-    if (!this.options.subagent) this.undo.beginTurn(promptAt);
+    if (!this.subagent) this.undo.beginTurn(promptAt);
+    // What the watched files did while the agent was idle.
+    const idle = this.task.changes();
+    const notes: UserBlock[] = idle.length ? [{ type: "text", text: kernelNote(idle.join("\n\n")) }] : [];
     if (session.needsContext) {
       const context = await buildContext(
         this.options.cwd,
@@ -247,14 +268,17 @@ export class Agent {
       this.gitStatus = null;
       session.appendMessage({
         role: "user",
-        content: [{ type: "text", text: context }, { type: "text", text: prompt }, ...images],
+        content: [{ type: "text", text: context }, ...notes, { type: "text", text: prompt }, ...images],
       });
     } else {
       session.appendMessage({
         role: "user",
-        content: images.length ? [{ type: "text", text: prompt }, ...images] : prompt,
+        content: images.length || notes.length ? [...notes, { type: "text", text: prompt }, ...images] : prompt,
       });
     }
+
+    // The state files exist before the first command reads them.
+    this.task.sync();
 
     const finish = (ending: string) => {
       const turn: TurnRecord = {
@@ -272,7 +296,21 @@ export class Agent {
         costIsMinimum: tally.minimum || undefined,
       };
       session.append({ t: "turn", turn });
+      this.task.sync();
       return turn;
+    };
+    // The meter and what the watched files did during the step, as one block after its results.
+    const stepNotes = () => {
+      const window = modelInfo(model)?.context ?? 0;
+      const cost = session.spent + (tally.cost ?? 0);
+      const meter = this.task.meter({
+        turn: session.turns.length + 1,
+        context: context ?? 0,
+        window,
+        cost,
+        ms: msSince(clock),
+      });
+      return kernelNote([...this.task.changes(), meter].join("\n\n"));
     };
 
     let jsonRetries = 0;
@@ -283,19 +321,19 @@ export class Agent {
         break;
       }
       if (toolCount) await this.compactIfFull(signal, true);
+      const { budget } = this.task.rights;
+      if (budget !== null && this.task.spent >= budget) {
+        stop = "budget";
+        break;
+      }
       model = settings.model;
+      // The request caches everything it sends, so the cache then reaches the last entry.
+      const sent = session.entries.at(-1) ?? 0;
       let reply: Reply;
       try {
-        reply = await this.request(
-          model,
-          settings.effort,
-          signal,
-          () => {
-            firstTokenMs ??= msSince(clock);
-          },
-          prompt,
-          tally,
-        );
+        reply = await this.request(model, settings.effort, signal, () => {
+          firstTokenMs ??= msSince(clock);
+        });
         jsonRetries = 0;
       } catch (error) {
         events.toolsStopped?.();
@@ -316,28 +354,23 @@ export class Agent {
       }
 
       tallyUp(tally, reply.usage, reply.cost);
+      this.task.spent += reply.cost ?? 0;
+      this.task.cachedTo = sent;
       context = this.lastContext = reply.context;
       session.appendMessage(reply.message);
       stop = reply.stop;
 
-      if (stop === "pause_turn") {
-        await this.dropEarly();
-        continue;
-      }
+      if (stop === "pause_turn") continue;
       if (stop === "refusal") {
-        await this.dropEarly();
         events.notice(`${PROVIDERS[session.provider].name} declined this request.`, "warn");
         break;
       }
       const toolUses = reply.message.content.filter((block) => block.type === "tool_call");
       if (toolUses.length === 0) {
-        await this.dropEarly();
         if (stop === "max_tokens") events.notice("The reply hit the output limit and was cut off.", "warn");
         break;
       }
       if (stop === "max_tokens") {
-        // Calls that finished streaming are whole, but every call of a cut-off reply ends the same way.
-        await this.dropEarly();
         // A tool input cut off mid-way must not run. It is still a call, so it ends like one.
         const content = "The tool input was cut off by the output limit. Retry with smaller steps.";
         for (const use of toolUses) {
@@ -368,13 +401,18 @@ export class Agent {
       }
 
       toolCount += toolUses.length;
-      const results = await this.runTools(toolUses, prompt, signal, tally);
+      this.task.beginStep(toolUses.length);
+      const results = await this.runTools(toolUses, prompt, signal);
       // Text after the results is allowed, unless a server tool still waits for its result.
       const steer = signal.aborted || reply.resultsOnly ? null : (events.steer?.() ?? null);
-      session.appendMessage({
-        role: "user",
-        content: steer ? [...results, { type: "text", text: steer.text }, ...steer.images] : results,
-      });
+      const after: UserBlock[] = [
+        ...(steer ? [{ type: "text" as const, text: steer.text }, ...steer.images] : []),
+        ...(reply.resultsOnly ? [] : [{ type: "text" as const, text: stepNotes() }]),
+      ];
+      session.appendMessage({ role: "user", content: [...results, ...after] });
+      // A fold or a drop the step asked for applies now, with the step complete.
+      this.task.endStep(results.every((result) => !result.isError));
+      this.task.sync();
       if (signal.aborted) {
         stop = "interrupted";
         break;
@@ -395,82 +433,16 @@ export class Agent {
     tally.minimum = true;
   }
 
-  // Whether a call can start before its reply finishes: a read-only call with valid input that runs
-  // without asking. A question to the user waits for the reply, like any call that needs the user.
-  private canStartEarly(name: string, input: Record<string, unknown>) {
-    const tool = findTool(name);
-    if (!tool?.readOnly || name === "ask_user_question" || tool.validate(input)) return false;
-    return this.options.permissions.decide(tool, input).action === "run";
-  }
-
-  // The calls that started while the last reply streamed, for runTools to use. They are Claude's now.
-  private takeEarly() {
-    const runs = this.early?.runs ?? new Map<string, Promise<Executed>>();
-    this.early = null;
-    return runs;
-  }
-
-  // Stops the calls that started early and forgets them, for a reply whose calls won't run: one that
-  // failed, was cut off or made no calls. A dropped read can't have marked a file as read, or its
-  // folder's instructions as sent, since Claude never sees its result.
-  private async dropEarly() {
-    const early = this.early;
-    this.early = null;
-    if (!early?.runs.size) return;
-    early.controller.abort();
-    await Promise.allSettled(early.runs.values());
-    if (!early.saved) return;
-    // The undo stack and the tools hold these, so they change in place.
-    this.readStamps.clear();
-    for (const [file, stamp] of early.saved.stamps) this.readStamps.set(file, stamp);
-    this.seenInstructions.clear();
-    for (const path of early.saved.seen) this.seenInstructions.add(path);
-  }
-
-  // One streamed model request. Forwards text, progress notes and tool activity as they arrive, and
-  // starts read-only calls as soon as their input is complete.
-  private async request(
-    model: string,
-    effort: Effort,
-    signal: AbortSignal,
-    onFirstToken: () => void,
-    prompt: string,
-    tally: Tally,
-  ) {
+  // One streamed model request. Forwards text, progress notes and tool activity as they arrive.
+  private async request(model: string, effort: Effort, signal: AbortSignal, onFirstToken: () => void) {
     this.streamed = null;
-    await this.dropEarly();
-    const early: EarlyRuns = { runs: new Map(), controller: new AbortController(), open: true, saved: null };
-    this.early = early;
-    const runSignal = AbortSignal.any([signal, early.controller.signal]);
-    try {
-      return await this.streamReply(model, effort, signal, onFirstToken, (use) => {
-        if (!early.open) return;
-        if (!use || !this.canStartEarly(use.name, use.input as Record<string, unknown>)) {
-          early.open = false;
-          return;
-        }
-        early.saved ??= { stamps: new Map(this.readStamps), seen: new Set(this.seenInstructions) };
-        const run = this.execute(use, prompt, runSignal, tally);
-        // Awaited later by runTools or dropEarly. Until then, a failure must not count as unhandled.
-        run.catch(() => {});
-        early.runs.set(use.id, run);
-      });
-    } catch (error) {
-      await this.dropEarly();
-      throw error;
-    }
+    return this.streamReply(model, effort, signal, onFirstToken);
   }
 
-  private async streamReply(
-    model: string,
-    effort: Effort,
-    signal: AbortSignal,
-    onFirstToken: () => void,
-    onToolInput: (use: ToolCallBlock | null) => void,
-  ) {
-    const { events, session, subagent } = this.options;
+  private async streamReply(model: string, effort: Effort, signal: AbortSignal, onFirstToken: () => void) {
+    const { events, session } = this.options;
     const provider = await this.options.core.provider(session.provider);
-    if (!subagent) this.conversation ??= provider.conversation(() => session.revision);
+    if (!this.subagent) this.conversation ??= provider.conversation(() => session.revision);
     const request = { ...this.modelRequest(model, effort, session.messages), conversation: this.conversation };
     // The calls in this reply, by id.
     const calls = new Map<string, { name: string; server: boolean }>();
@@ -512,10 +484,7 @@ export class Agent {
         else if (preview.url) events.toolUpdate(event.id, `Fetching ${preview.url}`);
       } else if (event.type === "call_end") {
         const call = calls.get(event.id);
-        // The input is whole now. One that doesn't parse can't start early, and fails later.
-        if (call && !call.server)
-          onToolInput(event.input && { type: "tool_call", id: event.id, name: call.name, input: event.input });
-        else if (call && call.name !== "advisor") {
+        if (call?.server && call.name !== "advisor") {
           const record = serverToolRecord(event.id, call.name, event.input ?? {});
           session.append({ t: "tool", tool: record });
           events.toolEnd(record);
@@ -567,30 +536,10 @@ export class Agent {
     return record;
   }
 
-  // Runs tool calls: consecutive read-only calls in parallel, everything else in order. Calls
-  // that started while the reply streamed are the first read-only ones, so they join the first batch.
-  private async runTools(
-    uses: ToolCallBlock[],
-    prompt: string,
-    signal: AbortSignal,
-    tally: Tally,
-  ): Promise<ToolResultBlock[]> {
-    const early = this.takeEarly();
-    const results: ToolResultBlock[] = new Array(uses.length);
-    let index = 0;
-    while (index < uses.length) {
-      const batch: number[] = [];
-      while (index < uses.length && findTool(uses[index].name)?.readOnly && uses[index].name !== "ask_user_question")
-        batch.push(index++);
-      if (batch.length === 0) batch.push(index++);
-      await Promise.all(
-        batch.map(async (position) => {
-          const use = uses[position];
-          const executed = await (early.get(use.id) ?? this.execute(use, prompt, signal, tally));
-          results[position] = this.record(use, executed);
-        }),
-      );
-    }
+  // Runs tool calls in order. Each one can change what the next one reads.
+  private async runTools(uses: ToolCallBlock[], prompt: string, signal: AbortSignal): Promise<ToolResultBlock[]> {
+    const results: ToolResultBlock[] = [];
+    for (const use of uses) results.push(this.record(use, await this.execute(use, prompt, signal)));
     return results;
   }
 
@@ -615,18 +564,15 @@ export class Agent {
       note:
         output.note ??
         (output.isError && !review ? full.trim().split("\n")[0].slice(0, ERROR_NOTE_CHARS) || undefined : undefined),
-      subagent: output.subagent,
     };
     this.options.session.append({ t: "tool", tool: record });
     this.options.events.toolEnd(record);
-    const content = typeof output.content === "string" ? clip(output.content, use.id) : output.content;
-    return { type: "tool_result", callId: use.id, content, isError: output.isError || undefined };
+    return { type: "tool_result", callId: use.id, content: output.content, isError: output.isError || undefined };
   }
 
-  // Runs one call and says what happened, without recording it. A call started while the reply
-  // streams can still be dropped, so recording waits for `record()`.
-  private async execute(use: ToolCallBlock, prompt: string, signal: AbortSignal, tally: Tally): Promise<Executed> {
-    const { events, permissions, session } = this.options;
+  // Runs one call and says what happened, without recording it.
+  private async execute(use: ToolCallBlock, prompt: string, signal: AbortSignal): Promise<Executed> {
+    const { events, session } = this.options;
     const startedAt = Date.now();
     const clock = now();
     const tool = findTool(use.name);
@@ -659,162 +605,152 @@ export class Agent {
         kind,
       );
 
-    const decision = permissions.decide(tool, input);
-    let review: string | undefined;
-    if (decision.action === "deny") {
-      return finish(
-        {
-          content: `orbit refused this action because of ${decision.reason}. Tell the user, and don't try to work around it.`,
-          isError: true,
-        },
-        label,
-        kind,
-        "denied",
-      );
-    }
-    // A flagged review asks the user, like an action that needs approval. Only an
-    // interrupt or a non-interactive run keeps it held.
-    let ask = decision.action === "ask";
-    let note: string | undefined;
-    if (decision.action === "review") {
-      events.review(use.id, "reviewing");
-      const verdict = await reviewAction(
-        this.options.core,
-        session.provider,
-        tool.name,
-        input,
-        prompt,
-        signal,
-        reviewContext(session.transcript, prompt),
-      );
-      if (!verdict.approved) {
-        events.review(use.id, "held", `${verdict.reviewer}: ${verdict.reason ?? "held"}`);
-        if (!this.options.interactive || signal.aborted) {
-          return finish(
-            {
-              content: `orbit held this action: ${verdict.reviewer} reviewed it and ${verdict.reason ?? "did not approve it"}. Tell the user what you wanted to do and why.`,
-              isError: true,
-            },
-            label,
-            kind,
-            `held by ${verdict.reviewer}`,
-          );
-        }
-        ask = true;
-        note = `not cleared by ${verdict.reviewer}${verdict.reason ? `: ${verdict.reason}` : ""}`;
-      } else {
-        events.review(use.id, "approved", verdict.reviewer);
-        review = `approved by ${verdict.reviewer}`;
-      }
-    }
-    if (ask) {
-      if (!this.options.interactive) {
-        return finish(
-          {
-            content:
-              "This action needs the user's approval, and orbit is running non-interactively. Report what you wanted to do instead.",
-            isError: true,
-          },
-          label,
-          kind,
-          "needs approval",
-        );
-      }
-      const answer = await events.confirm(
-        approvalQuestion(tool, input),
-        decision.subject,
-        Permissions.grantPattern(tool, decision.subject),
-        note,
-      );
-      if (answer === "no")
-        return finish(
-          { content: "The user declined this action. Ask how they want to proceed.", isError: true },
-          label,
-          kind,
-          "declined",
-        );
-      if (answer === "always") permissions.grant(tool.name, Permissions.grantPattern(tool, decision.subject));
-      review = answer === "always" ? "allowed always" : "allowed once";
-    }
+    const approval = await this.approve(tool, input, { prompt, signal, callId: use.id });
+    if (approval.refusal) return finish({ content: approval.refusal, isError: true }, label, kind, approval.review);
+    const review = approval.review;
 
     const context: ToolContext = {
       core: this.options.core,
       cwd: this.options.cwd,
       session,
       signal,
-      mcp: this.options.mcp,
-      skills: this.options.skills,
-      readStamps: this.readStamps,
+      task: this.task,
+      editStamps: this.editStamps,
       undo: this.undo,
       seenInstructions: this.seenInstructions,
-      ask: (question) => events.question(question),
       progress: (note) => events.toolUpdate(use.id, label, note),
-      subagent: (task, description, childSignal, choice) => this.runSubagent(task, childSignal, use.id, tally, choice),
-      interactive: this.options.interactive,
     };
     let output: ToolOutput;
+    this.step = { prompt, signal, callId: use.id };
     try {
       output = await tool.run(input, context);
     } catch (error) {
       output = { content: `${tool.name} failed: ${(error as Error).message}`, isError: true };
+    } finally {
+      this.step = null;
     }
     return finish(output, safeLabel(tool, input, true), kind, review);
   }
 
+  // Decides whether an action may run: by the user's rules and the mode, then by the reviewer or
+  // the user when it crosses the sandbox. `refusal` is what the model reads when it may not.
+  private async approve(
+    tool: { name: string },
+    input: unknown,
+    { prompt, signal, callId }: Step,
+  ): Promise<{ refusal?: string; review?: string }> {
+    const { events, permissions, session } = this.options;
+    const decision = permissions.decide(tool, input);
+    if (decision.action === "run") return {};
+    if (decision.action === "deny") {
+      return {
+        refusal: `orbit refused this action because of ${decision.reason}. Tell the user, and don't try to work around it.`,
+        review: "denied",
+      };
+    }
+    // A flagged review asks the user, like an action that needs approval. Only an
+    // interrupt or a non-interactive run keeps it held.
+    let note: string | undefined;
+    if (decision.action === "review") {
+      events.review(callId, "reviewing");
+      const verdict = await reviewAction(
+        this.options.core,
+        session.provider,
+        tool.name,
+        input as Record<string, unknown>,
+        prompt,
+        signal,
+        reviewContext(session.transcript, prompt),
+      );
+      if (verdict.approved) {
+        events.review(callId, "approved", verdict.reviewer);
+        return { review: `approved by ${verdict.reviewer}` };
+      }
+      events.review(callId, "held", `${verdict.reviewer}: ${verdict.reason ?? "held"}`);
+      if (!this.options.interactive || signal.aborted) {
+        return {
+          refusal: `orbit held this action: ${verdict.reviewer} reviewed it and ${verdict.reason ?? "did not approve it"}. Tell the user what you wanted to do and why.`,
+          review: `held by ${verdict.reviewer}`,
+        };
+      }
+      note = `not cleared by ${verdict.reviewer}${verdict.reason ? `: ${verdict.reason}` : ""}`;
+    }
+    if (!this.options.interactive) {
+      return {
+        refusal:
+          "This action needs the user's approval, and orbit is running non-interactively. Report what you wanted to do instead.",
+        review: "needs approval",
+      };
+    }
+    const pattern = Permissions.grantPattern(tool, decision.subject);
+    const answer = await events.confirm(approvalQuestion(tool, input), decision.subject, pattern, note);
+    if (answer === "no")
+      return { refusal: "The user declined this action. Ask how they want to proceed.", review: "declined" };
+    if (answer === "always") permissions.grant(tool.name, pattern);
+    return { review: answer === "always" ? "allowed always" : "allowed once" };
+  }
+
+  // An MCP call leaves the machine, so it meets the rules like a tool call. The command that
+  // asked for it is the running tool call.
+  private async approveMcp(server: string, tool: string, args: Record<string, unknown>, signal: AbortSignal) {
+    if (!this.step) return "no tool call is running, so nothing can approve this call";
+    const input = { server, tool, arguments: args };
+    const { refusal } = await this.approve(MCP_CALL, input, { ...this.step, signal });
+    return refusal ?? null;
+  }
+
+  // Runs a subagent: a fresh context in its own task, with the rights the kernel gave that task.
+  // `log` gets one line per tool call, for the agent's output file.
   private async runSubagent(
-    task: string,
+    task: Task,
+    prompt: string,
+    choice: AgentChoice,
     signal: AbortSignal,
-    parentId: string,
-    tally: Tally,
-    choice: SubagentChoice = {},
-  ): Promise<ToolOutput> {
-    const child = new Session(this.options.core, `${this.session.id}-sub`, this.options.cwd, this.session.provider);
+    background: boolean,
+    log: (line: string) => void,
+  ): Promise<AgentRun> {
+    const child = new Session(this.options.core, `${this.session.id}-sub`, task.rights.cwd, this.session.provider);
     child.ephemeral = true;
     const own = this.options.settings;
-    const settings = { ...own, model: choice.model ?? own.model, effort: (choice.effort as Effort) ?? own.effort };
-    // A subagent works without the advisor, so a pair's subagent runs on the pair's executor.
-    const info: SubagentInfo = {
-      model: apiModel(settings.model),
-      chosen: settings.model !== own.model,
-      effort: settings.effort !== own.effort ? settings.effort : undefined,
-      calls: 0,
-      startedAt: Date.now(),
-    };
+    const provider = this.session.provider;
+    // A subagent works without the advisor, so it takes a single model of its parent's provider.
+    const model = choice.model ? resolveModel(choice.model) : own.model;
+    if (choice.model && (providerOf(model) !== provider || advisorOf(model) || !modelInfo(model)))
+      throw new Error(`${choice.model} isn't a model a subagent of this session can run on.`);
+    if (choice.effort && !(EFFORTS as readonly string[]).includes(choice.effort))
+      throw new Error(`Unknown effort ${choice.effort}. Use one of these: ${EFFORTS.join(", ")}.`);
+    const settings = { model, effort: (choice.effort as Effort) ?? own.effort };
     let text = "";
     const parent = this.options.events;
-    const report = () => parent.toolUpdate(parentId, "", undefined, { ...info });
-    report();
     const agent = new Agent({
       ...this.options,
+      cwd: task.rights.cwd,
       session: child,
-      subagent: true,
+      task,
       settings,
+      // Nobody watches a background agent, so an action that needs approval is refused.
+      interactive: this.options.interactive && !background,
       events: {
         thinking: () => {},
         text: (delta) => (text += delta),
         textDone: () => (text += "\n"),
         toolStart: () => {},
         toolUpdate: () => {},
-        toolEnd: () => {
-          info.calls += 1;
-          report();
-        },
+        toolEnd: (record) =>
+          log(`${record.isError ? "✗" : "✓"} ${record.label}${record.note ? `  ${record.note}` : ""}`),
         review: () => {},
         confirm: (label, subject, pattern, note) => parent.confirm(`subagent: ${label}`, subject, pattern, note),
-        question: async () => null,
         notice: () => {},
       },
     });
     agent.undo = this.undo;
-    let turn: TurnRecord;
-    try {
-      turn = await agent.runTurn(task, signal);
-    } finally {
-      const spent = child.turns.at(-1);
-      if (spent) tallyUp(tally, spent.usage, spent.cost);
-      if (spent?.costIsMinimum) tally.minimum = true;
-      // The subagent's summaries are paid for too, and its session isn't saved anywhere.
-      for (const record of [...child.compactions, ...child.spends]) tallyUp(tally, record.usage, record.cost);
+    const turn = await agent.runTurn(prompt, signal);
+    const usage = emptyUsage();
+    let cost: number | null = 0;
+    // The subagent's summaries are paid for too, and its session isn't saved anywhere.
+    for (const record of [...child.turns, ...child.compactions, ...child.spends]) {
+      for (const key of Object.keys(usage) as (keyof Usage)[]) usage[key] += record.usage[key];
+      cost = cost === null || record.cost === null ? null : cost + record.cost;
     }
     const last = child.messages.at(-1);
     const finalText =
@@ -822,9 +758,11 @@ export class Agent {
         ? last.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n")
         : text;
     return {
-      content: finalText.trim() || "The subagent finished without an answer.",
-      isError: turn.stop === "interrupted",
-      subagent: info,
+      text: finalText.trim() || `The agent finished without an answer (${turn.stop}).`,
+      failed: turn.stop === "interrupted" || turn.stop === "budget",
+      usage,
+      cost,
+      model,
     };
   }
 }

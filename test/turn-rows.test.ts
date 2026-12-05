@@ -148,7 +148,6 @@ async function runScripted(scripts: Event[][]) {
     toolEnd: (record) => void ends.push(record),
     review() {},
     confirm: async () => "no",
-    question: async () => null,
     notice() {},
     toolsStopped: () => void stopped++,
   };

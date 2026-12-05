@@ -1,15 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, extname, isAbsolute, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { nestedInstructions } from "../agent/context";
 import { snapshotFile } from "../agent/undo";
 import type { ImageBlock } from "../providers/types";
 import { checkFields, fieldOf, type Tool, type ToolContext } from "./types";
 
-const DEFAULT_READ_LINES = 2000;
-const MAX_LINE_CHARS = 2000;
 const MAX_IMAGE_EDGE = 1568;
 export const MAX_IMAGE_BYTES = 3_500_000;
-const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 const MEDIA_TYPES: Partial<Record<Bun.Image.Format, "image/png" | "image/jpeg" | "image/gif" | "image/webp">> = {
   png: "image/png",
   jpeg: "image/jpeg",
@@ -50,97 +47,6 @@ function withNestedInstructions(context: ToolContext, path: string, text: string
   return notes.length ? `${text}\n\n${notes.join("\n\n")}` : text;
 }
 
-const LARGE_FILE_BYTES = 256 * 1024;
-const HEAD_WINDOW_LINES = 5000;
-const FIRST_READ_BYTES = 64 * 1024;
-
-const numberLines = (lines: string[], start: number, end: number) =>
-  lines
-    .slice(start - 1, end)
-    .map(
-      (line, index) =>
-        `${String(start + index).padStart(6)}\t${line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line}`,
-    )
-    .join("\n");
-
-// Reads the start of a file until at least `needed` complete lines are in, doubling the
-// read each time. `complete` is true when the whole file was read.
-async function readHead(file: string, size: number, needed: number) {
-  let bytes = Math.min(size, FIRST_READ_BYTES);
-  while (true) {
-    const lines = (await Bun.file(file).slice(0, bytes).text()).split("\n");
-    if (bytes >= size) return { lines, complete: true };
-    // The last piece may be cut off mid-line or mid-character.
-    lines.pop();
-    if (lines.length > needed) return { lines, complete: false };
-    bytes = Math.min(size, bytes * 2);
-  }
-}
-
-export const readFile: Tool<{ path: string; offset?: number; limit?: number }> = {
-  name: "read_file",
-  description:
-    "Read a file. Text comes back with line numbers. Images (png, jpg, gif, webp) come back as images you can see. Use offset and limit for large files.",
-  schema: {
-    type: "object",
-    properties: {
-      path: { type: "string", description: "File path, relative to the project folder or absolute." },
-      offset: { type: "number", description: "First line to read, starting at 1." },
-      limit: { type: "number", description: `Number of lines to read. Default ${DEFAULT_READ_LINES}.` },
-    },
-    required: ["path"],
-    additionalProperties: false,
-  },
-  kind: "read",
-  readOnly: true,
-  label: (input, done) => `${done ? "Read" : "Reading"} ${input.path}`,
-  validate: (input) => checkFields(input, { path: "string", offset: "number?", limit: "number?" }),
-  async run(input, context) {
-    const file = absolute(context.cwd, input.path);
-    // One stat answers "does it exist", "is it a folder" and "how big".
-    const stat = statSync(file, { throwIfNoEntry: false });
-    if (!stat) return { content: `No file at ${input.path}.`, isError: true };
-    if (stat.isDirectory()) return { content: `${input.path} is a folder. Use shell to list it.`, isError: true };
-    const isImage = IMAGE_EXTENSIONS.has(extname(file).toLowerCase());
-    if (isImage) {
-      context.readStamps.set(file, stat.mtimeMs);
-      const { block, width, height, large } = await encodeImage(file, stat.size);
-      return {
-        content: [block],
-        full: `[image ${input.path}, ${width}×${height}${large ? `, sent as ${MAX_IMAGE_EDGE}px webp` : ""}]`,
-        note: `${width}×${height}${large ? " → resized" : ""}`,
-      };
-    }
-    context.readStamps.set(file, stat.mtimeMs);
-    const start = Math.max(1, input.offset ?? 1);
-    const wanted = start - 1 + (input.limit ?? DEFAULT_READ_LINES);
-    // A big file with the window near the top: read the bytes it needs, not all 20 MB.
-    if (stat.size > LARGE_FILE_BYTES && wanted <= HEAD_WINDOW_LINES) {
-      const head = await readHead(file, stat.size, wanted);
-      const last = Math.min(head.lines.length, wanted);
-      const text = numberLines(head.lines, start, last);
-      const more = head.complete
-        ? last < head.lines.length
-          ? `\n\n[${head.lines.length - last} more lines. Continue with offset ${last + 1}.]`
-          : ""
-        : `\n\n[More lines follow. Continue with offset ${last + 1}.]`;
-      return {
-        content: withNestedInstructions(context, file, (text || "(empty file)") + more),
-        note: `${Math.max(0, last - start + 1)} lines`,
-      };
-    }
-    const text = await Bun.file(file).text();
-    const lines = text.split("\n");
-    const end = Math.min(lines.length, wanted);
-    const numbered = numberLines(lines, start, end);
-    const more = end < lines.length ? `\n\n[${lines.length - end} more lines. Continue with offset ${end + 1}.]` : "";
-    return {
-      content: withNestedInstructions(context, file, (numbered || "(empty file)") + more),
-      note: `${end - start + 1} lines`,
-    };
-  },
-};
-
 // A unified-style diff of one replacement, with a little context.
 // One replacement as a hunk. Line numbers come from the text around it in each version.
 function replacementDiff(before: string, after: string, span: Span, afterIndex: number) {
@@ -162,79 +68,61 @@ function replacementDiff(before: string, after: string, span: Span, afterIndex: 
   return { lines: out, added: newLines.length, removed: oldLines.length };
 }
 
-export const writeFile: Tool<{ path: string; content: string }> = {
-  name: "write_file",
-  description:
-    "Create a file, or replace a whole file you have already read. Prefer edit_file for changes to existing files.",
-  schema: {
-    type: "object",
-    properties: {
-      path: { type: "string" },
-      content: { type: "string", description: "The complete file contents." },
-    },
-    required: ["path", "content"],
-    additionalProperties: false,
-  },
-  kind: "write",
-  label: (input, done) => `${done ? "Wrote" : "Writing"} ${input.path}`,
-  validate: (input) => checkFields(input, { path: "string", content: "string" }),
-  async run(input, context) {
-    const file = absolute(context.cwd, input.path);
-    const exists = existsSync(file);
-    if (exists && !context.readStamps.has(file)) {
-      return { content: `${input.path} already exists. Read it before replacing it.`, isError: true };
-    }
-    if (exists && context.readStamps.get(file) !== mtime(file)) {
-      return { content: `${input.path} changed since you last read it. Read it again first.`, isError: true };
-    }
-    const before = exists ? readFileSync(file, "utf8") : "";
-    const previous = snapshotFile(file);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, input.content);
-    context.undo.record(file, previous);
-    context.readStamps.set(file, mtime(file));
-    const added = input.content.split("\n").length;
-    const removed = exists ? before.split("\n").length : 0;
-    const diff = input.content
-      .split("\n")
-      .map((line, index) => `+ ${index + 1} ${line}`)
-      .join("\n");
-    return {
-      content: withNestedInstructions(
-        context,
-        file,
-        `${exists ? "Replaced" : "Created"} ${input.path} (${added} lines).`,
-      ),
-      diff,
-      added,
-      removed,
-    };
-  },
-};
-
 type Edit = { old_string: string; new_string: string };
 // A range of the original file and the text that replaces it.
 type Span = { start: number; end: number; text: string };
 
 // Where one edit applies in the file, or why it can't.
 function locate(before: string, edit: Edit, path: string): Span | string {
-  if (edit.old_string === "") return "old_string is empty.";
+  if (edit.old_string === "") return "old_string is empty. Only a single edit may have an empty old_string.";
   if (edit.old_string === edit.new_string) return "old_string and new_string are the same.";
   const start = before.indexOf(edit.old_string);
-  if (start === -1) return `old_string was not found in ${path}. Check whitespace and read the file again.`;
+  if (start === -1) return `old_string was not found in ${path}. Check whitespace and look at the file again.`;
   const count = before.split(edit.old_string).length - 1;
   if (count > 1) return `old_string appears ${count} times in ${path}. Add surrounding lines to make it unique.`;
   return { start, end: start + edit.old_string.length, text: edit.new_string };
 }
 
-export const editFile: Tool<{ path: string; edits: Edit[] }> = {
-  name: "edit_file",
+// Creates the file, or replaces all of it.
+function writeWhole(input: { path: string }, content: string, file: string, context: ToolContext, changed: string) {
+  const exists = existsSync(file);
+  const before = exists ? readFileSync(file, "utf8") : "";
+  const previous = snapshotFile(file);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, content);
+  wrote(file, previous, context);
+  const added = content.split("\n").length;
+  return {
+    content: withNestedInstructions(
+      context,
+      file,
+      `${exists ? "Replaced" : "Created"} ${input.path} (${added} lines).${changed}`,
+    ),
+    diff: content
+      .split("\n")
+      .map((line, index) => `+ ${index + 1} ${line}`)
+      .join("\n"),
+    added,
+    removed: exists ? before.split("\n").length : 0,
+  };
+}
+
+// After every write: the undo stack, the stamp that shows a later change from outside, and the
+// file's watch, which must not report the tool's own write.
+function wrote(file: string, previous: ReturnType<typeof snapshotFile>, context: ToolContext) {
+  context.undo.record(file, previous);
+  context.editStamps.set(file, { mtime: mtime(file), entry: context.task.entry });
+  context.task.noteEdit(file);
+}
+
+export const edit: Tool<{ path: string; edits: Edit[] }> = {
+  name: "edit",
   description:
-    "Replace exact text in a file. Put every change to one file in one call. Each old_string must match the file exactly, including whitespace, and must be unique. Each edit matches against the original file, so edits can't overlap or build on each other. If one edit fails, the file stays unchanged.",
+    "Change a file by replacing exact text. Put every change to one file in one call. Each old_string must match the file exactly, including whitespace, and must be unique. Each edit matches against the original file, so edits can't overlap or build on each other. If one edit fails, the file stays unchanged. To create a file, or to replace a whole file, send one edit with an empty old_string and the full contents as new_string.",
   schema: {
     type: "object",
     properties: {
-      path: { type: "string" },
+      path: { type: "string", description: "File path, relative to the working folder or absolute." },
       edits: {
         type: "array",
         description: "The replacements to make.",
@@ -242,7 +130,7 @@ export const editFile: Tool<{ path: string; edits: Edit[] }> = {
         items: {
           type: "object",
           properties: {
-            old_string: { type: "string", description: "Exact text to replace." },
+            old_string: { type: "string", description: "Exact text to replace. Empty to write the whole file." },
             new_string: { type: "string", description: "Replacement text." },
           },
           required: ["old_string", "new_string"],
@@ -268,9 +156,21 @@ export const editFile: Tool<{ path: string; edits: Edit[] }> = {
   },
   async run(input, context) {
     const file = absolute(context.cwd, input.path);
-    if (!existsSync(file)) return { content: `No file at ${input.path}. Use write_file to create it.`, isError: true };
-    // old_string shows Claude knows the text, so a plain edit needs no read. write_file does.
-    const current = context.readStamps.get(file) === mtime(file);
+    const refusal = context.task.writeRefusal(file);
+    if (refusal) return { content: `orbit can't write ${input.path}: ${refusal}.`, isError: true };
+    // The model has no read tool, so the kernel only knows the file as its own last write left it.
+    const stamp = context.editStamps.get(file);
+    const changed =
+      stamp && existsSync(file) && stamp.mtime !== mtime(file)
+        ? ` This file changed outside since entry ${stamp.entry}.`
+        : "";
+    const whole = input.edits.length === 1 && input.edits[0].old_string === "";
+    if (whole) return writeWhole(input, input.edits[0].new_string, file, context, changed);
+    if (!existsSync(file))
+      return {
+        content: `No file at ${input.path}. Send one edit with an empty old_string to create it.`,
+        isError: true,
+      };
     const before = readFileSync(file, "utf8");
     const spans: Span[] = [];
     for (const [index, edit] of input.edits.entries()) {
@@ -296,13 +196,11 @@ export const editFile: Tool<{ path: string; edits: Edit[] }> = {
     after += before.slice(position);
     const previous = snapshotFile(file);
     writeFileSync(file, after);
-    context.undo.record(file, previous);
-    // Without a current read, this edit doesn't show Claude knows the rest of the file.
-    if (current) context.readStamps.set(file, mtime(file));
+    wrote(file, previous, context);
     const hunks = spans.map((span, index) => replacementDiff(before, after, span, starts[index]));
     const places = spans.length > 1 ? ` (${spans.length} places)` : "";
     return {
-      content: withNestedInstructions(context, file, `Edited ${input.path}${places}.`),
+      content: withNestedInstructions(context, file, `Edited ${input.path}${places}.${changed}`),
       diff: hunks.flatMap((hunk) => hunk.lines).join("\n"),
       added: hunks.reduce((sum, hunk) => sum + hunk.added, 0),
       removed: hunks.reduce((sum, hunk) => sum + hunk.removed, 0),

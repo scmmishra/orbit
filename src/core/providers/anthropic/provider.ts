@@ -414,7 +414,7 @@ export class AnthropicProvider implements Provider {
     const status = error instanceof Sdk.APIError ? error.status : undefined;
     const detail = (error as { error?: { error?: { message?: string } } }).error?.error?.message;
     // A tool input that isn't valid JSON, such as one with a raw tab inside a string. Strict tools
-    // should not produce one, but `mcp_call` isn't strict. The SDK parses each input when its block
+    // should not produce one, but a tool may not be strict. The SDK parses each input when its block
     // ends, and wraps the SyntaxError in an error that only names it in text.
     const kind =
       error instanceof Sdk.APIUserAbortError

@@ -20,7 +20,6 @@ export {
 // The agent and its turns.
 export { Agent, type AgentEvents, type AgentOptions, type ConfirmAnswer, type Steer } from "./agent/loop";
 export type { UndoResult } from "./agent/undo";
-export type { Question } from "./tools/types";
 export { gitBranch } from "./agent/context";
 export {
   advisorOf,
@@ -63,7 +62,6 @@ export {
   type CompactionRecord,
   type RewindPoint,
   type SpendRecord,
-  type SubagentInfo,
   type ToolRecord,
   type TurnRecord,
 } from "./sessions/session";
@@ -79,6 +77,9 @@ export {
   sessionFiles,
   sessionNamedIn,
 } from "./sessions/lookup";
+
+// `orb`, the command a process runs to reach the kernel of its session.
+export { orb } from "./kernel/client";
 
 // Permissions, skills and MCP servers.
 export { Permissions, ruleProblems } from "./permissions/permissions";

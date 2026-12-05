@@ -16,7 +16,7 @@ const MAX_TURNS = 20;
 export type FileSnapshot = { content: Buffer; mode: number };
 
 type TrackedFile = {
-  // The path the tool wrote to, which is the key of its read stamp.
+  // The path the tool wrote to, which is the key of its edit stamp.
   file: string;
   // What the file held before the turn first changed it. Null means the turn created it.
   previous: FileSnapshot | null;
@@ -62,7 +62,8 @@ export class UndoStack {
   // Turns before this one have no snapshots, such as turns from before a resume.
   private floor = 0;
 
-  constructor(private readStamps = new Map<string, number>()) {}
+  // `editStamps` is what the edit tool knows of each file it wrote. A restored file is no longer that.
+  constructor(private editStamps = new Map<string, unknown>()) {}
 
   startAt(id: number) {
     this.floor = id;
@@ -150,8 +151,7 @@ export class UndoStack {
       ranShell: turns.some((turn) => turn.ranShell),
     };
     for (const [path, { file, previous }] of entries) {
-      // A timestamp alone can't show the change, because a coarse clock may give the restore the same one.
-      this.readStamps.delete(file);
+      this.editStamps.delete(file);
       try {
         restore(path, previous);
         (previous ? result.restored : result.deleted).push(path);

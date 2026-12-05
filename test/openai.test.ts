@@ -48,7 +48,6 @@ function agent(core: Core, cwd: string, session = Session.create(core, cwd, "ope
     toolEnd() {},
     review() {},
     confirm: async () => "no",
-    question: async () => null,
     notice: (text) => notices.push(text),
   };
   const agent = new Agent({

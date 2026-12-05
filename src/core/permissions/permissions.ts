@@ -2,14 +2,21 @@ import { homedir } from "node:os";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { isObject, type JsonObject } from "../fs";
 import { isRuleValue, RULE_VALUES, type PermissionMode, type PermissionRules, type RuleValue } from "../settings";
-import { TOOLS } from "../tools";
+import { SANDBOX_AVAILABLE } from "../kernel/sandbox";
 import { parseCommand } from "./shell-command";
-import { fieldOf, type Tool } from "../tools/types";
+import { fieldOf } from "../tools/types";
 
-// Decides whether a tool call runs, asks the user, or goes to the reviewer.
-//   ask:          every action that changes something asks first
-//   auto:         routine work runs; other actions are reviewed by a model
-//   full-access:  everything runs
+// Decides whether an action runs, asks the user, or goes to the reviewer. The sandbox is the
+// boundary: a command inside it and an edit inside the project run without a question. The modes
+// decide what happens to an action that crosses it, such as a command outside the sandbox, an
+// edit outside the project or an MCP call.
+//   ask:          the user approves it first
+//   auto:         routine commands run; other actions are reviewed by a model
+//   full-access:  everything runs, and commands run without the sandbox
+
+// What the rules name. `mcp_call` is not a tool: the kernel asks for it when a process runs `orb call`.
+type Named = { name: string };
+export const MCP_CALL: Named = { name: "mcp_call" };
 
 export type Decision = { action: "run" | "ask" | "review" | "deny"; reason?: string; subject: string };
 
@@ -191,7 +198,7 @@ function typedText(input: unknown) {
 }
 
 // The text rules match against: the command, the file path, or "server.tool".
-export function subjectOf(tool: Tool, input: unknown): string {
+export function subjectOf(tool: Named, input: unknown): string {
   const field = (key: string) => fieldOf(input, key);
   const action = field("action");
   if (tool.name === "shell") {
@@ -238,8 +245,8 @@ export function ruleFor(rules: PermissionRules, toolName: string, subject: strin
   return result;
 }
 
-// What a rule can name: one tool, or "*" for all of them.
-const RULE_TOOLS = new Set(["*", ...TOOLS.map((tool) => tool.name)]);
+// What a rule can name: a tool, MCP calls, or "*" for all of them.
+const RULE_TOOLS = new Set(["*", "shell", "edit", MCP_CALL.name]);
 
 // What's wrong with a set of rules, such as the `permission` group of a settings file. A rule
 // that names no tool or has a mistyped value matches nothing, so a deny would silently stop working.
@@ -287,15 +294,13 @@ function shellRule(rules: PermissionRules, line: string): RuleValue | null {
 }
 
 // The question an approval prompt asks, such as "Run git push origin main?".
-export function approvalQuestion(tool: Tool, input: unknown) {
+export function approvalQuestion(tool: Named, input: unknown) {
   const subject = subjectOf(tool, input);
   switch (tool.name) {
     case "shell":
-      return `Run ${subject}?`;
-    case "edit_file":
+      return `Run ${subject}${fieldOf(input, "unsandboxed") === true ? " outside the sandbox" : ""}?`;
+    case "edit":
       return `Edit ${subject}?`;
-    case "write_file":
-      return `Write ${subject}?`;
     case "mcp_call":
       return `Call ${subject}?`;
     default:
@@ -319,7 +324,7 @@ export class Permissions {
 
   // The pattern an "always allow" answer saves: the command's program, or the whole tool.
   // The program is the one past `time`, `env` and safe variables, never the wrapper.
-  static grantPattern(tool: Tool, subject: string) {
+  static grantPattern(tool: Named, subject: string) {
     if (tool.name === "shell") {
       const parsed = parseCommand(subject)?.[0];
       const unwrapped = parsed && unwrap(parsed);
@@ -341,7 +346,7 @@ export class Permissions {
     return commands !== null && commands.length > 0 && commands.every((words) => matches(unwrap(words).join(" ")));
   }
 
-  decide(tool: Tool, input: unknown): Decision {
+  decide(tool: Named, input: unknown): Decision {
     const subject = subjectOf(tool, input);
     const action = fieldOf(input, "action");
     const runsCommand = tool.name === "shell" && (action ?? "run") === "run";
@@ -355,27 +360,30 @@ export class Permissions {
           ? pathRule(this.rules, tool.name, this.cwd, subject)
           : ruleFor(this.rules, tool.name, subject);
     if (rule === "deny") return { action: "deny", subject, reason: "a deny rule in the user's permission settings" };
-    if (tool.readOnly) return { action: "run", subject };
     if (rule === "allow") return { action: "run", subject };
     if (this.granted(tool.name, subject, runsCommand)) return { action: "run", subject };
     if (this.mode === "full-access") return { action: "run", subject };
-    if (rule === "ask" || this.mode === "ask") return { action: "ask", subject };
-    // auto mode
-    if (tool.name === "subagent") return { action: "run", subject };
-    if (tool.name === "write_file" || tool.name === "edit_file") {
+    if (rule === "ask") return { action: "ask", subject };
+    if (tool.name === "shell") {
+      // Input to a process, or stopping one, stays inside what that process may already do.
+      if (!runsCommand) return { action: "run", subject };
+      if (SANDBOX_AVAILABLE && fieldOf(input, "unsandboxed") !== true) return { action: "run", subject };
+      if (this.mode === "ask") return { action: "ask", subject };
+      return commandIsRoutine(subject, this.cwd)
+        ? { action: "run", subject }
+        : { action: "review", subject, reason: "unrecognized command" };
+    }
+    if (tool.name === "edit") {
+      // An edit in the project is reversible, and the user sees it in the diff.
       if (insideProject(this.cwd, subject) && !SENSITIVE_PATH.test(subject)) return { action: "run", subject };
+      if (this.mode === "ask") return { action: "ask", subject };
       return {
         action: "review",
         subject,
         reason: insideProject(this.cwd, subject) ? "sensitive file" : "outside the project",
       };
     }
-    if (tool.name === "shell") {
-      if (action === "interact" || action === "stop") return { action: "run", subject };
-      return commandIsRoutine(subject, this.cwd)
-        ? { action: "run", subject }
-        : { action: "review", subject, reason: "unrecognized command" };
-    }
-    return { action: "review", subject, reason: tool.name === "mcp_call" ? "MCP tool call" : "not routine" };
+    if (this.mode === "ask") return { action: "ask", subject };
+    return { action: "review", subject, reason: "MCP tool call" };
   }
 }

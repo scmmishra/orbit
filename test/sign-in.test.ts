@@ -200,7 +200,6 @@ test("a turn on a ChatGPT sign-in sends the refreshed token", async () => {
       toolEnd() {},
       review() {},
       confirm: async () => "no",
-      question: async () => null,
       notice() {},
     },
     interactive: false,

@@ -15,7 +15,7 @@ export const testCredential = async (): Promise<Credential> => ({
 // A model request with orbit's system prompt and tools, as the loop sends one on Anthropic.
 export const modelRequest = (fields: Pick<ModelRequest, "model" | "effort" | "messages"> & Partial<ModelRequest>) => ({
   system: systemPrompt("anthropic"),
-  tools: toolDefinitions("anthropic", { subagent: fields.subagent }),
+  tools: toolDefinitions(),
   ...fields,
 });
 

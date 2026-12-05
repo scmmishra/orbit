@@ -38,12 +38,13 @@ export const MAX_OUTPUT_TOKENS = 64_000;
 // For a model orbit doesn't know: where orbit compacts, the Anthropic API's old default.
 export const DEFAULT_COMPACT_AT = 150_000;
 
-// Where a conversation compacts on this model: 80% of the window left after the longest reply,
-// about 749k tokens of 1M.
+// Where orbit compacts a conversation on this model: 95% of the window left after the longest
+// reply, about 889k tokens of 1M. The model folds its own context before that, and the meter
+// shows it the size. This is only for a context that still fills up.
 export function compactAt(id: string) {
   const info = MODELS[id] ?? MODELS[apiModel(id)];
   if (!info) return DEFAULT_COMPACT_AT;
-  return Math.round((info.context - MAX_OUTPUT_TOKENS) * 0.8);
+  return Math.round((info.context - MAX_OUTPUT_TOKENS) * 0.95);
 }
 
 // A model's short name. For a model no provider lists, its id without the provider's prefix.

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import type { Core } from "./host";
 
-// Skills are folders with a SKILL.md. The context lists them, and the skill tool reads one.
+// Skills are folders with a SKILL.md. The context lists them with their folders, and the model reads one.
 
 export type Skill = { name: string; description: string; dir: string };
 

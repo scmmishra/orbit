@@ -1,68 +1,52 @@
 import type { UndoStack } from "../agent/undo";
-import type { ProviderId } from "../providers/registry";
 import type { ImageBlock, TextBlock, ToolSchema } from "../providers/types";
-import type { Session, SubagentInfo } from "../sessions/session";
+import type { Session } from "../sessions/session";
 import type { Core } from "../host";
-import type { McpManager } from "../mcp/manager";
-import type { Skill } from "../skills";
+import type { Task } from "../kernel/kernel";
 
 export type ToolResultContent = string | (TextBlock | ImageBlock)[];
 
 export type ToolOutput = {
   content: ToolResultContent;
   isError?: boolean;
-  // Full text kept in the session file for ctrl+o and read_tool_result.
+  // Full text kept in the session file for ctrl+o.
   full?: string;
   diff?: string;
   added?: number;
   removed?: number;
   // Short outcome appended to the transcript line, such as "12 matches".
   note?: string;
-  subagent?: SubagentInfo;
 };
 
-// A model and an effort the subagent call picked. Each one left out is the parent's.
-export type SubagentChoice = { model?: string; effort?: string };
-
-export type Question = { question: string; options: { label: string; description?: string }[]; multiple?: boolean };
+// What each file looked like after the edit tool last wrote it, and the entry that wrote it. A
+// different file at the next edit means something else changed it.
+export type EditStamps = Map<string, { mtime: number; entry: number }>;
 
 export type ToolContext = {
   core: Core;
   cwd: string;
   session: Session;
   signal: AbortSignal;
-  mcp: McpManager;
-  skills: () => Skill[];
-  // Modification time of each file when the model last read it.
-  readStamps: Map<string, number>;
+  // The calling agent's place in the kernel: its rights, processes and watches.
+  task: Task;
+  editStamps: EditStamps;
   undo: UndoStack;
   seenInstructions: Set<string>;
-  ask: (question: Question) => Promise<string | null>;
   progress: (text: string) => void;
-  subagent: (task: string, description: string, signal: AbortSignal, choice?: SubagentChoice) => Promise<ToolOutput>;
-  interactive: boolean;
 };
 
-// Categories for the folded summary line: "3 tool calls  1 read  2 commands".
-export type ToolKind =
-  "read" | "search" | "edit" | "write" | "command" | "web" | "subagent" | "skill" | "mcp" | "question" | "result";
+// Categories for the folded summary line: "3 tool calls  1 edit  2 commands".
+export type ToolKind = "edit" | "command";
 
 // `Input` is the shape `validate` lets through. Tools with different inputs share one list
 // of `Tool`, whose input is `unknown`. `label` and `run` are methods because TypeScript
 // lets a method in that list take a narrower input.
 export type Tool<Input = unknown> = {
   name: string;
-  // A tool that differs between providers, such as subagent with its models, describes itself
-  // for the session's provider.
-  description: string | ((provider: ProviderId) => string);
+  description: string;
   // Every object in it sets `additionalProperties: false`, which strict sampling requires.
-  schema: ToolSchema | ((provider: ProviderId) => ToolSchema);
-  // Strict sampling keeps the input valid against `schema`, so the model can't write broken JSON.
-  // Default true. A tool sets it to false when its schema can't be strict.
-  strict?: boolean;
+  schema: ToolSchema;
   kind: ToolKind;
-  // Runs without permission checks in every mode.
-  readOnly?: boolean;
   // Present-tense label while running and past-tense label once done. It also draws the
   // input still streaming in, so a field can be missing.
   label(input: Input, done: boolean): string;
@@ -101,11 +85,11 @@ export function checkFields(
 
 export const MAX_RESULT_CHARS = 30_000;
 
-// Keeps the head and tail of long output and says how to read the rest.
-export function clip(text: string, toolUseId: string, max = MAX_RESULT_CHARS) {
+// Keeps the head and tail of long output and says where the rest is.
+export function clip(text: string, rest: string, max = MAX_RESULT_CHARS) {
   if (text.length <= max) return text;
   const head = text.slice(0, Math.floor(max * 0.6));
   const tail = text.slice(-Math.floor(max * 0.35));
   const omitted = text.length - head.length - tail.length;
-  return `${head}\n\n[… ${omitted} characters omitted. Read them with read_tool_result id="${toolUseId}" and an offset.]\n\n${tail}`;
+  return `${head}\n\n[… ${omitted} characters omitted. ${rest}]\n\n${tail}`;
 }
