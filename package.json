@@ -17,7 +17,7 @@
     "build:aot": "bun scripts/build.ts --aot",
     "bench": "bun benchmarks/run.ts",
     "bench:check": "bun run build && bun benchmarks/run.ts --check",
-    "bench:tools": "bun benchmarks/tools.ts",
+    "smoke": "bun scripts/smoke.ts",
     "typecheck": "bun check",
     "fmt": "bun fmt --no-script src test scripts benchmarks",
     "test": "bun test"

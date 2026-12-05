@@ -1,8 +1,10 @@
 import { kill, type Running } from "./processes";
-import { checkFields, fieldOf, type Tool } from "./types";
+import { join } from "node:path";
+import { checkFields, clip, fieldOf, type Tool, type ToolContext } from "./types";
 
 // Runs commands in a pseudo-terminal, through the user's shell. A command still running after its
-// wait goes on in the background, and later calls read its output, write to it or stop it.
+// wait goes on in the background, and later calls read its output, write to it or stop it. The
+// kernel starts each command, so it runs with the calling agent's rights.
 
 const DEFAULT_WAIT_MS = 120_000;
 
@@ -42,12 +44,14 @@ function takeOutput(running: Running) {
   return fresh;
 }
 
-function report(running: Running, fresh: string) {
+// The new output, with the file that holds all of it when the output is long or still growing.
+function report(running: Running, fresh: string, context: ToolContext) {
+  const out = join(context.task.dir, "proc", running.id, "out");
   const status =
     running.exitCode === null
-      ? `[Still running as process ${running.id}. Use action "interact" with id "${running.id}" to read more output or send input, or "stop" to end it.]`
+      ? `[Still running as process ${running.id}. Its output goes to ${out}. Use action "interact" with id "${running.id}" to send input, or "stop" to end it.]`
       : `[Exit code ${running.exitCode}]`;
-  return `${fresh.trimEnd() || "(no output)"}\n\n${status}`;
+  return `${clip(fresh.trimEnd() || "(no output)", `All of it is in ${out}`)}\n\n${status}`;
 }
 
 type ShellInput = {
@@ -56,12 +60,15 @@ type ShellInput = {
   id?: string;
   input?: string;
   wait_ms?: number;
+  unsandboxed?: boolean;
 };
 
 export const shell: Tool<ShellInput> = {
   name: "shell",
   description: [
-    "Run commands in the user's shell, in the project folder.",
+    "Run commands in the user's shell, in the working folder.",
+    "A command runs in a sandbox: it can write only the working folder and its temp folder, and it can't read credential files.",
+    "Set unsandboxed to run a command that needs more, such as a push or an install outside the project. The user approves it first.",
     'action "run" (default) starts command and waits until it exits or wait_ms passes (default 120000).',
     "A command still running after wait_ms keeps running in the background: use a short wait_ms for dev servers and watchers.",
     'action "interact" reads new output from a running process and optionally writes input to its stdin.',
@@ -76,6 +83,7 @@ export const shell: Tool<ShellInput> = {
       id: { type: "string", description: 'Process id from an earlier "run", for "interact" and "stop".' },
       input: { type: "string", description: 'Text to write to stdin, for "interact". Include "\\n" to press Enter.' },
       wait_ms: { type: "number", description: "How long to wait for output, in milliseconds." },
+      unsandboxed: { type: "boolean", description: 'Run outside the sandbox, for action "run".' },
     },
     additionalProperties: false,
   },
@@ -92,6 +100,7 @@ export const shell: Tool<ShellInput> = {
       id: "string?",
       input: "string?",
       wait_ms: "number?",
+      unsandboxed: "boolean?",
     });
     if (error) return error;
     // checkFields made action a string, when present.
@@ -104,28 +113,29 @@ export const shell: Tool<ShellInput> = {
     const action = input.action ?? "run";
     if (action === "run") {
       context.undo.noteShell();
-      const running = await context.core.processes.start(input.command!, context.cwd);
+      const running = await context.task.start(input.command!, { unsandboxed: input.unsandboxed });
       const limit = Math.max(500, input.wait_ms ?? DEFAULT_WAIT_MS);
       const done = await exitedWithin(running, limit, context.signal);
       if (context.signal.aborted && !done) kill(running);
       const fresh = takeOutput(running);
       const failed = running.exitCode !== null && running.exitCode !== 0;
       return {
-        content: report(running, fresh),
+        content: report(running, fresh, context),
         full: `$ ${running.command}\n${running.output}`,
         isError: failed,
         note: running.exitCode === null ? `running as ${running.id}` : failed ? `exit ${running.exitCode}` : undefined,
       };
     }
-    const running = context.core.processes.get(input.id!);
+    // A process belongs to the agent that started it, or to one of that agent's subagents.
+    const running = context.task.reaches(input.id!) ? context.core.processes.get(input.id!) : undefined;
     if (!running) return { content: `No process with id ${input.id}.`, isError: true };
     if (action === "stop") {
       kill(running);
       await exitedWithin(running, 3000, context.signal);
-      return { content: report(running, takeOutput(running)) };
+      return { content: report(running, takeOutput(running), context) };
     }
     if (input.input && running.exitCode === null) running.terminal.write(input.input);
     await exitedWithin(running, Math.max(100, input.wait_ms ?? 1500), context.signal);
-    return { content: report(running, takeOutput(running)) };
+    return { content: report(running, takeOutput(running), context) };
   },
 };

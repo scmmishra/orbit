@@ -34,9 +34,15 @@ const chunks = (text: string) => text.match(/[\s\S]{1,12}/g) ?? [];
 export const failure = (status: number, message: string, details: Step[] = [], headers: Record<string, string> = {}) =>
   Response.json({ error: { code: status, message, status: "ERROR", details } }, { status, headers });
 
+const textOf = (step: Step) => (step.content as Step[]).map((part) => part.text ?? "").join("");
+// The kernel's note after a step's results: the meter and watch reports. The user didn't type it.
+const isKernelNote = (step: Step) => step.type === "user_input" && textOf(step).startsWith("<orb>");
+// The conversation as the user and the model made it, without the kernel's notes.
+const withoutNotes = (input: Step[]) => input.filter((step) => !isKernelNote(step));
+
 const lastUserText = (input: Step[]) => {
-  const step = input.findLast((item) => item.type === "user_input");
-  return step ? (step.content as Step[]).map((part) => part.text ?? "").join("") : "";
+  const step = withoutNotes(input).findLast((item) => item.type === "user_input");
+  return step ? textOf(step) : "";
 };
 
 export function startMockGoogle() {
@@ -109,7 +115,7 @@ export function startMockGoogle() {
   function reply(body: GoogleBody) {
     const n = ++count;
     const prompt = lastUserText(body.input);
-    const answered = body.input.at(-1)?.type === "function_result";
+    const answered = withoutNotes(body.input).at(-1)?.type === "function_result";
     const think = (text: string): Step => ({
       type: "thought",
       summary: [{ type: "text", text }],
@@ -153,25 +159,25 @@ export function startMockGoogle() {
         say("Bun 1.4 is out."),
       ]);
     if (prompt.includes("broken arguments") && !answered)
-      return stream([think("Reading."), call(0, "read_file", null, '{"path":"package.json"')]);
+      return stream([think("Reading."), call(0, "shell", null, '{"command":"cat package.json"')]);
     if (answered) return stream([think("Done reading."), say("The package is called orbit.")]);
     if (prompt.includes("in parallel"))
       return stream([
         think("Reading both."),
-        call(0, "read_file", { path: "package.json" }),
-        call(1, "read_file", { path: "README.md" }),
+        call(0, "shell", { command: "cat package.json" }),
+        call(1, "shell", { command: "cat README.md" }),
       ]);
     if (prompt.includes("without ids"))
       return stream([
         think("Reading both."),
-        { type: "function_call", name: "read_file", arguments: { path: "package.json" } },
-        { type: "function_call", id: "same", name: "read_file", arguments: { path: "README.md" } },
-        { type: "function_call", id: "same", name: "read_file", arguments: { path: "package.json" } },
+        { type: "function_call", name: "shell", arguments: { command: "cat package.json" } },
+        { type: "function_call", id: "same", name: "shell", arguments: { command: "cat README.md" } },
+        { type: "function_call", id: "same", name: "shell", arguments: { command: "cat package.json" } },
       ]);
     return stream([
       think("Checking the package file."),
       say("I'll read the package file first."),
-      call(0, "read_file", { path: "package.json" }),
+      call(0, "shell", { command: "cat package.json" }),
     ]);
   }
 

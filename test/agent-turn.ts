@@ -24,7 +24,6 @@ const agent = new Agent({
     toolEnd() {},
     review() {},
     confirm: async () => "no",
-    question: async () => null,
     notice() {},
   },
   interactive: false,

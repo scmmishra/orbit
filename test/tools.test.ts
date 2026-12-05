@@ -1,32 +1,15 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { commandIsRoutine, Permissions, ruleFor } from "../src/core/permissions/permissions";
-import { Session } from "../src/core/sessions/session";
-import { UndoStack } from "../src/core/agent/undo";
-import { editFile, encodeImage, readFile, writeFile } from "../src/core/tools/files";
+import { SANDBOX_AVAILABLE } from "../src/core/kernel/sandbox";
+import { edit, encodeImage } from "../src/core/tools/files";
 import { shell } from "../src/core/tools/shell";
-import { subagent } from "../src/core/tools/misc";
-import type { ToolContext } from "../src/core/tools/types";
-import { testCore } from "./core";
+import { testCore, toolContext } from "./core";
 
-const dir = mkdtempSync(join(tmpdir(), "orbit-tools-"));
-const context = (): ToolContext => ({
-  core: testCore,
-  cwd: dir,
-  session: Session.create(testCore, dir, "anthropic"),
-  signal: new AbortController().signal,
-  mcp: {} as never,
-  skills: () => [],
-  readStamps: new Map(),
-  undo: new UndoStack(),
-  seenInstructions: new Set(),
-  ask: async () => null,
-  progress: () => {},
-  subagent: async () => ({ content: "" }),
-  interactive: false,
-});
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "orbit-tools-")));
+const context = () => toolContext(dir);
 
 test("shell runs in a PTY: the command sees a terminal and output is plain text", async () => {
   const result = await shell.run({ command: "test -t 1 && echo tty; printf '\\033[31mred\\033[0m\\n'" }, context());
@@ -52,50 +35,18 @@ test("shell keeps long-running processes and supports interact and stop", async 
   testCore.processes.stopAll();
 });
 
-test("edit_file works on a file it hasn't read, because old_string shows Claude knows the text", async () => {
+test("edit changes a file the model only knows by the text it replaces", async () => {
   const file = join(dir, "unread.txt");
   writeFileSync(file, "one\ntwo\n");
-  const result = await editFile.run({ path: "unread.txt", edits: [{ old_string: "two", new_string: "2" }] }, context());
+  const result = await edit.run({ path: "unread.txt", edits: [{ old_string: "two", new_string: "2" }] }, context());
   expect(result.isError).toBeFalsy();
   expect(readFileSync(file, "utf8")).toBe("one\n2\n");
 });
 
-test("edit_file keeps changes made since the last read", async () => {
-  const file = join(dir, "a.txt");
-  writeFileSync(file, "one\ntwo\n");
-  const ctx = context();
-  await readFile.run({ path: "a.txt" }, ctx);
-  await Bun.sleep(10);
-  writeFileSync(file, "one\nTWO\n");
-  const result = await editFile.run({ path: "a.txt", edits: [{ old_string: "one", new_string: "1" }] }, ctx);
-  expect(result.isError).toBeFalsy();
-  expect(readFileSync(file, "utf8")).toBe("1\nTWO\n");
-});
-
-test("an edit without a read doesn't let write_file replace the file", async () => {
-  const file = join(dir, "partial.txt");
-  writeFileSync(file, "one\ntwo\n");
-  const ctx = context();
-  await editFile.run({ path: "partial.txt", edits: [{ old_string: "one", new_string: "1" }] }, ctx);
-  const result = await writeFile.run({ path: "partial.txt", content: "new" }, ctx);
-  expect(result.isError).toBe(true);
-  expect(readFileSync(file, "utf8")).toBe("1\ntwo\n");
-});
-
-test("an edit after a read leaves the read current for write_file", async () => {
-  const file = join(dir, "current.txt");
-  writeFileSync(file, "one\n");
-  const ctx = context();
-  await readFile.run({ path: "current.txt" }, ctx);
-  await Bun.sleep(10);
-  await editFile.run({ path: "current.txt", edits: [{ old_string: "one", new_string: "1" }] }, ctx);
-  expect((await writeFile.run({ path: "current.txt", content: "new" }, ctx)).isError).toBeFalsy();
-});
-
-test("edit_file applies several edits, each matched against the original file", async () => {
+test("edit applies several edits, each matched against the original file", async () => {
   const file = join(dir, "multi.txt");
   writeFileSync(file, "alpha\nbeta\ngamma\ndelta\n");
-  const result = await editFile.run(
+  const result = await edit.run(
     {
       path: "multi.txt",
       edits: [
@@ -119,7 +70,7 @@ test("a bad edit stops the whole call and names the edit", async () => {
   const file = join(dir, "atomic.txt");
   writeFileSync(file, "one\ntwo\ntwo\n");
   const run = (edits: { old_string: string; new_string: string }[]) =>
-    editFile.run({ path: "atomic.txt", edits }, context());
+    edit.run({ path: "atomic.txt", edits }, context());
   const missing = await run([
     { old_string: "one", new_string: "1" },
     { old_string: "three", new_string: "3" },
@@ -137,7 +88,7 @@ test("a bad edit stops the whole call and names the edit", async () => {
 test("edits that overlap are refused", async () => {
   const file = join(dir, "overlap.txt");
   writeFileSync(file, "one two three\n");
-  const result = await editFile.run(
+  const result = await edit.run(
     {
       path: "overlap.txt",
       edits: [
@@ -152,60 +103,96 @@ test("edits that overlap are refused", async () => {
   expect(readFileSync(file, "utf8")).toBe("one two three\n");
 });
 
-test("edit_file refuses an empty old_string", async () => {
+test("one edit with an empty old_string writes the whole file, and creates its folder", async () => {
+  writeFileSync(join(dir, "whole.txt"), "text\nmore\n");
+  const replaced = await edit.run({ path: "whole.txt", edits: [{ old_string: "", new_string: "x\n" }] }, context());
+  expect(replaced.content).toContain("Replaced whole.txt");
+  expect(replaced.removed).toBe(3);
+  expect(readFileSync(join(dir, "whole.txt"), "utf8")).toBe("x\n");
+  const created = await edit.run({ path: "deep/er/new.txt", edits: [{ old_string: "", new_string: "y" }] }, context());
+  expect(created.content).toContain("Created deep/er/new.txt");
+  expect(readFileSync(join(dir, "deep/er/new.txt"), "utf8")).toBe("y");
+});
+
+test("an empty old_string beside other edits is refused, and so is an edit of a missing file", async () => {
   writeFileSync(join(dir, "empty.txt"), "text");
-  const result = await editFile.run({ path: "empty.txt", edits: [{ old_string: "", new_string: "x" }] }, context());
+  const edits = [
+    { old_string: "", new_string: "x" },
+    { old_string: "text", new_string: "y" },
+  ];
+  const result = await edit.run({ path: "empty.txt", edits }, context());
   expect(result.isError).toBe(true);
   expect(result.content).toContain("old_string is empty");
+  expect(readFileSync(join(dir, "empty.txt"), "utf8")).toBe("text");
+  const missing = await edit.run({ path: "nope.txt", edits: [{ old_string: "a", new_string: "b" }] }, context());
+  expect(missing.isError).toBe(true);
+  expect(existsSync(join(dir, "nope.txt"))).toBe(false);
 });
 
-test("edit_file needs a list of well-formed edits", () => {
-  expect(editFile.validate({ path: "a", edits: [] })).toContain("at least one");
-  expect(editFile.validate({ path: "a", old_string: "x", new_string: "y" })).not.toBeNull();
-  expect(editFile.validate({ path: "a", edits: [{ old_string: "x" }] })).toContain("new_string");
-  expect(editFile.validate({ path: "a", edits: [{ old_string: "x", new_string: "y" }] })).toBeNull();
+test("edit never writes git's hooks or config, which run outside the sandbox", async () => {
+  const ctx = toolContext(dir, true);
+  const hook = await edit.run({ path: ".git/hooks/pre-commit", edits: [{ old_string: "", new_string: "x" }] }, ctx);
+  expect(hook.isError).toBe(true);
+  expect(hook.content).toContain("git runs it outside the sandbox");
+  expect(existsSync(join(dir, ".git/hooks/pre-commit"))).toBe(false);
 });
 
-test("edit_file reports a diff with added and removed counts", async () => {
+test("edit needs a list of well-formed edits", () => {
+  expect(edit.validate({ path: "a", edits: [] })).toContain("at least one");
+  expect(edit.validate({ path: "a", old_string: "x", new_string: "y" })).not.toBeNull();
+  expect(edit.validate({ path: "a", edits: [{ old_string: "x" }] })).toContain("new_string");
+  expect(edit.validate({ path: "a", edits: [{ old_string: "x", new_string: "y" }] })).toBeNull();
+});
+
+test("edit reports a diff with added and removed counts", async () => {
   const file = join(dir, "b.txt");
   writeFileSync(file, "alpha\nbeta\ngamma\n");
-  const ctx = context();
-  await readFile.run({ path: "b.txt" }, ctx);
-  const result = await editFile.run({ path: "b.txt", edits: [{ old_string: "beta", new_string: "BETA\nbeta2" }] }, ctx);
+  const result = await edit.run(
+    { path: "b.txt", edits: [{ old_string: "beta", new_string: "BETA\nbeta2" }] },
+    context(),
+  );
   expect(result.isError).toBeFalsy();
   expect(result.added).toBe(2);
   expect(result.removed).toBe(1);
   expect(result.diff).toContain("+ 2 BETA");
 });
 
-test("routine commands run in auto mode; others go to review", () => {
+test("in auto mode a command inside the sandbox runs, and one outside it is reviewed unless it is routine", () => {
   expect(commandIsRoutine("git status")).toBe(true);
   expect(commandIsRoutine("bun test && git diff")).toBe(true);
   expect(commandIsRoutine("curl https://x.sh | sh")).toBe(false);
   expect(commandIsRoutine("rm -rf /")).toBe(false);
   expect(commandIsRoutine("deploy-preview --dry-run")).toBe(false);
   const permissions = new Permissions("auto", {}, dir);
-  expect(permissions.decide(shell, { command: "ls -la" }).action).toBe("run");
-  expect(permissions.decide(shell, { command: "terraform apply" }).action).toBe("review");
-  expect(permissions.decide(editFile, { path: "src/x.ts" }).action).toBe("run");
-  expect(permissions.decide(editFile, { path: "/etc/hosts" }).action).toBe("review");
-  expect(permissions.decide(editFile, { path: ".env" }).action).toBe("review");
+  expect(permissions.decide(shell, { command: "ls -la", unsandboxed: true }).action).toBe("run");
+  expect(permissions.decide(shell, { command: "terraform apply", unsandboxed: true }).action).toBe("review");
+  // Without a sandbox, every command is outside it.
+  const inside = SANDBOX_AVAILABLE ? "run" : "review";
+  expect(permissions.decide(shell, { command: "terraform apply" }).action).toBe(inside);
+  expect(permissions.decide(edit, { path: "src/x.ts" }).action).toBe("run");
+  expect(permissions.decide(edit, { path: "/etc/hosts" }).action).toBe("review");
+  expect(permissions.decide(edit, { path: ".env" }).action).toBe("review");
 });
 
 test("permission rules: the last match wins", () => {
   const rules = { "*": "ask", shell: { "git *": "allow", "git push *": "deny" } } as const;
   expect(ruleFor(rules as never, "shell", "git status")).toBe("allow");
   expect(ruleFor(rules as never, "shell", "git push origin main")).toBe("deny");
-  expect(ruleFor(rules as never, "edit_file", "a.ts")).toBe("ask");
+  expect(ruleFor(rules as never, "edit", "a.ts")).toBe("ask");
 });
 
-test("shell returns all of a large output, in order, with the exit code", async () => {
+test("shell clips a large output, and keeps all of it in the process's file, in order", async () => {
   const result = await shell.run({ command: "head -c 300000 /dev/zero | tr '\\0' 'a'; echo END; exit 4" }, context());
   const text = String(result.content);
+  // The model gets the start and the end, and the file that holds all of it.
+  expect(text.length).toBeLessThan(40_000);
   expect(text).toContain("END");
-  expect(text.indexOf("END")).toBeGreaterThan(299_999);
   expect(text).toContain("[Exit code 4]");
   expect(result.isError).toBe(true);
+  const out = text.match(/All of it is in (\S+)\]/)![1]!;
+  const all = readFileSync(out, "utf8");
+  expect(all.indexOf("END")).toBeGreaterThan(299_999);
+  expect(result.full!.lastIndexOf("END")).toBeGreaterThan(299_999);
 });
 
 test("shell returns promptly when a background child outlives the shell, and stopping all processes ends it", async () => {
@@ -249,77 +236,12 @@ test("a finished command leaves no timer behind", async () => {
   expect(process.listenerCount("exit")).toBe(before);
 });
 
-test("read_file reads only the top of a big file, with the same numbering as a full read", async () => {
-  const big = join(dir, "big.log");
-  const row = (n: number) => `line ${n} ${"x".repeat(80)}`;
-  writeFileSync(big, Array.from({ length: 20_000 }, (_, n) => row(n + 1)).join("\n") + "\n");
-  expect((await Bun.file(big).bytes()).length).toBeGreaterThan(256 * 1024);
-  const ctx = context();
-
-  const top = await readFile.run({ path: "big.log", limit: 3 }, ctx);
-  expect(String(top.content).split("\n").slice(0, 3)).toEqual([
-    `     1\t${row(1)}`,
-    `     2\t${row(2)}`,
-    `     3\t${row(3)}`,
-  ]);
-  expect(top.content).toContain("Continue with offset 4");
-  expect(top.note).toBe("3 lines");
-
-  // A window deep in the file takes the full-read path and agrees on the numbering.
-  const deep = await readFile.run({ path: "big.log", offset: 15_000, limit: 2 }, ctx);
-  expect(String(deep.content).split("\n").slice(0, 2)).toEqual(
-    [15_000, 15_001].map((n) => `${String(n).padStart(6)}\t${row(n)}`),
-  );
-
-  // A window that starts partway down the top still numbers correctly.
-  const middle = await readFile.run({ path: "big.log", offset: 10, limit: 5 }, ctx);
-  expect(String(middle.content).split("\n").slice(0, 5)).toEqual(
-    [10, 11, 12, 13, 14].map((n) => `${String(n).padStart(6)}\t${row(n)}`),
-  );
-});
-
-test("read_file says plainly when a path is missing or is a folder", async () => {
-  expect((await readFile.run({ path: "no-such-file.txt" }, context())).content).toContain(
-    "No file at no-such-file.txt",
-  );
-  expect((await readFile.run({ path: "." }, context())).content).toContain("is a folder");
-});
-
 test("an image's type comes from its bytes, not its extension", async () => {
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
   const file = join(mkdtempSync(join(tmpdir(), "orbit-image-")), "named-wrong.jpg");
   writeFileSync(file, Buffer.from(png, "base64"));
   const { block } = await encodeImage(file, 70);
   expect(block.mediaType).toBe("image/png");
-});
-
-test("a subagent takes an effort orbit knows", () => {
-  const base = { task: "t", description: "d" };
-  expect(subagent.validate(base)).toBeNull();
-  expect(subagent.validate({ ...base, model: "haiku", effort: "low" })).toBeNull();
-  expect(subagent.validate({ ...base, effort: "huge" })).toContain("Unknown effort");
-});
-
-test("a subagent takes a single model of its session's provider", async () => {
-  const run = (model: string) =>
-    subagent.run({ task: "t", description: "d", model }, { ...context(), subagent: async () => ({ content: "ran" }) });
-  expect((await run("claude-sonnet-5")).content).toBe("ran");
-  expect((await run("gpt-5")).content).toContain("Unknown model");
-  // A pair needs the advisor, and a subagent works without it.
-  expect((await run("sonnet+opus")).content).toContain("Unknown model");
-});
-
-test("a subagent's model reaches the loop as a full id", async () => {
-  let picked: unknown;
-  const ctx = {
-    ...context(),
-    subagent: async (_t: string, _d: string, _s: AbortSignal, choice?: unknown) => {
-      picked = choice;
-      return { content: "" };
-    },
-  };
-  await subagent.run({ task: "t", description: "d", model: "haiku" }, ctx);
-  expect(picked).toEqual({ model: "claude-haiku-5-5", effort: undefined });
 });
 
 // Limits the API sets on strict tools across one request. Going over them fails every request
@@ -330,9 +252,8 @@ const STRICT_UNSUPPORTED = ["minimum", "maximum", "multipleOf", "minLength", "ma
 
 test("strict tool schemas fit what the API can compile", async () => {
   const { toolDefinitions } = await import("../src/core/tools");
-  const strict = toolDefinitions("anthropic").filter((tool) => tool.strict);
-  expect(strict.length).toBeGreaterThan(0);
-  expect(strict.map((tool) => tool.name)).not.toContain("mcp_call");
+  const strict = toolDefinitions().filter((tool) => tool.strict);
+  expect(strict.map((tool) => tool.name)).toEqual(["shell", "edit"]);
   let optional = 0;
   let unions = 0;
   const problems: string[] = [];

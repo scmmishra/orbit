@@ -34,7 +34,6 @@ import {
   type Effort,
   type PermissionMode,
   type ImageBlock,
-  type Question,
   type Skill,
   type Steer,
   type TurnRecord,
@@ -184,6 +183,7 @@ export class App {
       this.mcp = new McpManager(this.core, session.cwd);
     }
     this.permissions = new Permissions(this.settings.permission_mode, this.settings.permission, session.cwd);
+    this.agent?.close();
     this.agent = new Agent({
       core: this.core,
       cwd: session.cwd,
@@ -207,12 +207,11 @@ export class App {
       text: (delta) => view()?.text(delta),
       textDone: () => view()?.textDone(),
       toolStart: (id, label, kind) => view()?.toolStart(id, label, kind),
-      toolUpdate: (id, label, note, subagent) => view()?.toolUpdate(id, label, note, subagent),
+      toolUpdate: (id, label, note) => view()?.toolUpdate(id, label, note),
       toolEnd: (record) => view()?.toolEnd(record),
       review: (id, state, detail) => view()?.review(id, state, detail),
       confirm: (label, subject, pattern, note) =>
         view()?.confirm(label, subject, pattern, note) ?? Promise.resolve("no"),
-      question: (question: Question) => view()?.question(question) ?? Promise.resolve(null),
       notice: (text, tone) => view()?.notice(text, tone),
       toolsStopped: () => view()?.toolsStopped(),
       steer: () => {
@@ -223,6 +222,7 @@ export class App {
         this.screen.refresh();
         return steer;
       },
+      steerPending: () => this.steering !== null,
     };
   }
 
@@ -974,6 +974,7 @@ export class App {
     this.screen.status("clear");
     this.keyboard.stop();
     await this.core.processes.stopAll();
+    this.agent.close();
     void this.mcp?.closeAll();
     if (!quiet && !this.session.isEmpty)
       process.stdout.write(

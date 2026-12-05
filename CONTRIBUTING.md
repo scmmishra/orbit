@@ -10,7 +10,6 @@ bun run build:watch  # rebuild dist/orbit when src or prompts change
 bun run build:aot    # dist/orbit compiled to machine code; needs Bun canary
 bun run bench        # start, resume and first-token benchmarks
 bun run bench:check  # build, then fail if start or resume is over budget
-bun run bench:tools  # each tool on its own, outside the agent loop
 ```
 
 CI runs the type check, the tests and a build on macOS and Linux for every push and pull request. It also installs that build with `install.sh`.
@@ -36,7 +35,7 @@ A provider is one model API: Anthropic's Messages API, OpenAI's Responses API or
 - `models.ts` reads every provider's model table: labels, prices, long-prompt rates, context windows and pairs. Each model belongs to one provider. `providerOf()` finds it from the table, then from the prefix, else it is Anthropic's.
 - `sse.ts` reads a server-sent event stream, and `oauth.ts` holds PKCE, a random state, a token request and a token's claims. A provider that needs them imports them from there.
 - A provider's folder is the only place that imports its SDK. Features only one API has, such as Anthropic's advisor and prompt caching, stay in its folder. A provider maps its server tools to orbit's names (`web_search`, `web_fetch`, `advisor`) and keeps any other in an opaque block. The OpenAI and Google folders use `fetch` and no SDK. `http.ts` holds what they share: retries before a reply starts, and reading a reply's events as JSON.
-- The system prompt and the tool definitions depend on the provider: `systemPrompt(provider)` names only the web tools it has, and `toolDefinitions(provider)` offers the subagent only its models. Anthropic's are the same as before OpenAI was added.
+- The system prompt depends on the provider: `systemPrompt(provider)` names only the web tools it has. The tool definitions are the same for every provider.
 - The host gives a credential for a provider id. The provider asks for it before each request and makes a new client when it changes. `connect()` loads the client and opens the connection while the user types.
 - A sign-in is split in two. The provider's `signIn()` knows the protocol: the authorize URL, the code exchange and the refresh. It does no terminal I/O and stores nothing. The host opens the browser, takes the redirect, keeps the tokens in the keychain or a private file, and refreshes them before they expire. The host's half is `src/commands/login.ts` and `PlanTokens` in `src/auth.ts`. A sign-in that ships no OAuth client, such as Google's, takes the host's through `signIn(client)`. `SignInTokens.native` holds what only the sign-in reads, such as the key Google binds its tokens to.
 - `HOSTS` in `src/auth.ts` is what the host knows per provider: the variable that holds its key, its login command, its plan sign-in if it has one, where its credential comes from and the credential itself. `orbit login`, `orbit logout`, `orbit doctor` and the error messages read it. A new provider is one entry there.

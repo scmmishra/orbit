@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { approvalQuestion, commandIsRoutine, Permissions } from "../src/core/permissions/permissions";
+import { approvalQuestion, commandIsRoutine, MCP_CALL, Permissions } from "../src/core/permissions/permissions";
 import { parseCommand } from "../src/core/permissions/shell-command";
-import { readFile, writeFile } from "../src/core/tools/files";
+import { SANDBOX_AVAILABLE } from "../src/core/kernel/sandbox";
+import { edit } from "../src/core/tools/files";
 import { shell } from "../src/core/tools/shell";
 
 test("a plain command becomes its words", () => {
@@ -324,7 +325,42 @@ test.each([
 });
 
 const gitRules = { shell: { "git *": "allow", "git push *": "deny" } } as never;
-const action = (permissions: Permissions, command: string) => permissions.decide(shell, { command }).action;
+// The rules and the modes decide about a command that leaves the sandbox, so these commands do.
+const action = (permissions: Permissions, command: string) =>
+  permissions.decide(shell, { command, unsandboxed: true }).action;
+
+test("a command inside the sandbox runs in every mode, unless a rule says otherwise", () => {
+  // Without a sandbox, a command meets the mode like one that leaves it.
+  const inside = (mode: "ask" | "auto", outside: "ask" | "review") =>
+    expect(new Permissions(mode, {}, "/tmp/project").decide(shell, { command: "rm -rf dist" }).action).toBe(
+      SANDBOX_AVAILABLE ? "run" : outside,
+    );
+  inside("ask", "ask");
+  inside("auto", "review");
+  const ruled = new Permissions("auto", { shell: { "rm *": "ask", "git push *": "deny" } } as never, "/tmp/project");
+  expect(ruled.decide(shell, { command: "rm -rf dist" }).action).toBe("ask");
+  expect(ruled.decide(shell, { command: "git push" }).action).toBe("deny");
+});
+
+test("an edit in the project runs in every mode, and one outside it meets the mode", () => {
+  const asking = new Permissions("ask", {}, "/tmp/project");
+  expect(asking.decide(edit, { path: "src/a.ts" }).action).toBe("run");
+  expect(asking.decide(edit, { path: "/etc/hosts" }).action).toBe("ask");
+  expect(asking.decide(edit, { path: ".env" }).action).toBe("ask");
+  expect(new Permissions("full-access", {}, "/tmp/project").decide(edit, { path: "/etc/hosts" }).action).toBe("run");
+});
+
+test("an MCP call meets the mode and the rules for mcp_call", () => {
+  const call = { server: "github", tool: "create_issue", arguments: {} };
+  expect(new Permissions("ask", {}, "/tmp/project").decide(MCP_CALL, call).action).toBe("ask");
+  expect(new Permissions("auto", {}, "/tmp/project").decide(MCP_CALL, call)).toMatchObject({
+    action: "review",
+    subject: "github.create_issue",
+  });
+  const allowed = new Permissions("ask", { mcp_call: { "github.*": "allow" } } as never, "/tmp/project");
+  expect(allowed.decide(MCP_CALL, call).action).toBe("run");
+  expect(approvalQuestion(MCP_CALL, call)).toBe("Call github.create_issue?");
+});
 
 test("a deny rule applies to every command in a chain", () => {
   const permissions = new Permissions("auto", gitRules, "/tmp/project");
@@ -445,20 +481,12 @@ test("an always-allow answer on a wrapped command covers the program, not the wr
   expect(action(permissions, "time rm -rf src")).toBe("ask");
 });
 
-test("a deny rule applies to read-only tools, and other rules leave them alone", () => {
-  const denied = new Permissions("auto", { read_file: { "*.env": "deny" } } as never, "/tmp/project");
-  expect(denied.decide(readFile, { path: "prod.env" }).action).toBe("deny");
-  expect(denied.decide(readFile, { path: "a.ts" }).action).toBe("run");
-  const asking = new Permissions("auto", { "*": "ask" } as never, "/tmp/project");
-  expect(asking.decide(readFile, { path: "a.ts" }).action).toBe("run");
-});
-
 test("a file rule matches the path however the model writes it", () => {
   const rules = { "*": { "src/generated/*": "deny" } } as never;
   const permissions = new Permissions("full-access", rules, "/tmp/project");
   for (const path of ["src/generated/a.ts", "./src/generated/a.ts", "/tmp/project/src/generated/a.ts"])
-    expect(permissions.decide(readFile, { path }).action).toBe("deny");
-  expect(permissions.decide(readFile, { path: "/tmp/other/src/generated/a.ts" }).action).toBe("run");
+    expect(permissions.decide(edit, { path }).action).toBe("deny");
+  expect(permissions.decide(edit, { path: "/tmp/other/src/generated/a.ts" }).action).toBe("run");
 });
 
 test("text typed into a running process goes through deny and ask rules, not review", () => {
@@ -474,13 +502,14 @@ test("the approval prompt shows the text typed into a process", () => {
   const input = { action: "interact", id: "3", input: "git push\n" };
   expect(approvalQuestion(shell, input)).toBe(`Run interact 3 "git push\\n"?`);
   expect(approvalQuestion(shell, { action: "interact", id: "3" })).toBe("Run interact 3?");
+  expect(approvalQuestion(shell, { command: "git push", unsandboxed: true })).toBe("Run git push outside the sandbox?");
 });
 
 test.each([".env", ".ENV", ".Env.local", ".git/config", ".GIT/hooks/pre-commit", ".mcp.json", "sub/.MCP.json"])(
   "writing %s in auto mode is reviewed as a sensitive file",
   (path) => {
     const permissions = new Permissions("auto", {}, "/tmp/project");
-    expect(permissions.decide(writeFile, { path })).toMatchObject({ action: "review", reason: "sensitive file" });
+    expect(permissions.decide(edit, { path })).toMatchObject({ action: "review", reason: "sensitive file" });
   },
 );
 

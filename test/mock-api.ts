@@ -1,5 +1,6 @@
 // A stand-in for the Anthropic Messages API, for tests without credentials.
-// It streams a reply that calls read_file, then a final answer once the tool result arrives.
+// It streams a reply that reads package.json with the shell, then a final answer once the tool
+// result arrives.
 
 import { COMPACT_PROMPT } from "../src/core/agent/prompt";
 
@@ -232,7 +233,13 @@ export function startMockApi(port = 0, delay = DELAY) {
       if (body.max_tokens === 0) {
         return Response.json(message([], "max_tokens"));
       }
-      const promptText = JSON.stringify(body.messages.filter((item) => item.role === "user").at(-1)?.content ?? "");
+      // What the user sent last, without orbit's own blocks. The context block lists the skills
+      // of whoever runs the tests, and their words must not pick the reply.
+      const sent = body.messages.filter((item) => item.role === "user").at(-1)?.content ?? "";
+      const typed = Array.isArray(sent)
+        ? (sent as { type: string; text?: string }[]).filter((block) => !/^<(context|orb)>/.test(block.text ?? ""))
+        : sent;
+      const promptText = JSON.stringify(typed);
       // An advisor call: the executor asks, the advice arrives whole, and usage then reports the
       // advisor's tokens in iterations. "stall" stops the stream during the advisor's pause.
       if (promptText.includes("consult the advisor")) {
@@ -305,23 +312,25 @@ export function startMockApi(port = 0, delay = DELAY) {
         const wantsPush = promptText.includes("push");
         const wantsWrite = promptText.includes("create the note");
         const wantsSubagent = promptText.includes("delegate this");
+        // A push leaves the sandbox, so it needs approval on every platform.
         const input = JSON.stringify(
           wantsPush
-            ? { command: promptText.includes("push slowly") ? "sleep 26.5" : "deploy-preview --dry-run" }
+            ? {
+                command: promptText.includes("push slowly") ? "sleep 26.5" : "deploy-preview --dry-run",
+                unsandboxed: true,
+              }
             : wantsWrite
-              ? { path: "note.txt", content: "from orbit" }
+              ? { path: "note.txt", edits: [{ old_string: "", new_string: "from orbit" }] }
               : wantsSubagent
                 ? {
-                    task: "the child task",
-                    description: "look around",
-                    ...(promptText.includes("on haiku") ? { model: "haiku" } : {}),
+                    command: `orb run agent 'the child task'${promptText.includes("on haiku") ? " --model haiku" : ""}`,
                   }
-                : { path: "package.json" },
+                : { command: "cat package.json" },
         );
         const broken = brokenToolInputs.remaining > 0;
         if (broken) brokenToolInputs.remaining -= 1;
         const sent = broken ? input.replace(':"', ':"\t') : input;
-        const toolName = wantsPush ? "shell" : wantsWrite ? "write_file" : wantsSubagent ? "subagent" : "read_file";
+        const toolName = wantsWrite ? "edit" : "shell";
         return sse(
           [
             { type: "message_start", message: message([], "") },

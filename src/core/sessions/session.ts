@@ -5,7 +5,7 @@ import { VERSION } from "../version";
 import type { Core } from "../host";
 import { providerOf } from "../providers/models";
 import { PROVIDERS, type ProviderId } from "../providers/registry";
-import type { Message, Spend, ToolResultBlock, Usage } from "../providers/types";
+import type { Message, Spend, ToolResultBlock, Usage, UserBlock } from "../providers/types";
 import { realFolder, sessionFile } from "./lookup";
 
 // A session is an append-only JSONL file. Message records hold orbit's messages as they were
@@ -33,20 +33,6 @@ export type ToolRecord = {
   ms: number;
   review?: string;
   note?: string;
-  subagent?: SubagentInfo;
-};
-
-// What a subagent's row shows next to its description.
-export type SubagentInfo = {
-  // The model the subagent runs on.
-  model: string;
-  // The call picked the model. Otherwise the subagent uses the parent's model.
-  chosen: boolean;
-  // Set only when it differs from the parent's effort.
-  effort?: string;
-  calls: number;
-  // When the subagent started work. A call can wait for the calls before it.
-  startedAt: number;
 };
 
 export type TurnRecord = {
@@ -104,6 +90,11 @@ export type SessionRecord =
   | ({ t: "compacted" } & CompactionRecord)
   | ({ t: "spend" } & SpendRecord)
   | { t: "rewind"; transcript: number; turns: number }
+  // The model folded its context: `result` replaces every entry after `after`. The record
+  // follows the results of the step that asked for it.
+  | { t: "fold"; after: number; result: string }
+  // The model dropped these entries from its context.
+  | { t: "drop"; ids: number[] }
   | { t: "name"; name: string };
 
 // The text that stands in for the messages a compaction summarized. The note tells Claude how
@@ -125,6 +116,11 @@ export function withoutThinking(message: Message): Message {
   return { ...message, content: content.length ? content : [{ type: "text", text: NO_TEXT }] };
 }
 
+const holdsResults = (message: Message) =>
+  message.role === "user" &&
+  typeof message.content !== "string" &&
+  message.content.some((block) => block.type === "tool_result");
+
 // The <context> block orbit sends with the first prompt.
 const holdsContext = (message: Message) =>
   message.role === "user" &&
@@ -135,13 +131,18 @@ const holdsContext = (message: Message) =>
 // sessions have it. The user didn't type it.
 export const CONTINUE_PROMPT = "Continue with the task.";
 
+// A text block the kernel adds to a user message: watch reports and the meter. The user didn't type it.
+export const KERNEL_NOTE = "<orb>";
+export const kernelNote = (text: string) => `${KERNEL_NOTE}\n${text}\n</orb>`;
+const fromOrbit = (text: string) => text.startsWith("<context>") || text.startsWith(KERNEL_NOTE);
+
 // The text a person typed, or null for tool results and orbit's own messages.
 export function promptText(message: Message) {
   if (message.role !== "user") return null;
   if (typeof message.content === "string") return message.content === CONTINUE_PROMPT ? null : message.content;
   if (message.content.some((block) => block.type === "tool_result")) return null;
   return message.content
-    .flatMap((block) => (block.type === "text" && !block.text.startsWith("<context>") ? [block.text] : []))
+    .flatMap((block) => (block.type === "text" && !fromOrbit(block.text) ? [block.text] : []))
     .join("\n");
 }
 
@@ -150,7 +151,9 @@ export function promptText(message: Message) {
 export function steerText(message: Message) {
   if (message.role !== "user" || typeof message.content === "string") return null;
   if (!message.content.some((block) => block.type === "tool_result")) return null;
-  const text = message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+  const text = message.content
+    .flatMap((block) => (block.type === "text" && !fromOrbit(block.text) ? [block.text] : []))
+    .join("\n");
   return text || null;
 }
 
@@ -214,6 +217,12 @@ export class Session {
   private legacy = false;
   // Every message of the session, for showing it again on resume.
   transcript: Message[] = [];
+  // Where each of `messages` sits in the transcript. A compaction's summary has -1. A fold or a
+  // drop takes messages out of the middle, so `messages` is not always the transcript's end.
+  origin: number[] = [];
+  // The entry each transcript message belongs to. An entry is one step: a prompt, or a reply with
+  // the results of its tool calls. The model names entries by these ids.
+  entryIds: number[] = [];
   compactions: CompactionRecord[] = [];
   spends: SpendRecord[] = [];
   // Turns a rewind dropped. Their cost still counts.
@@ -279,21 +288,29 @@ export class Session {
     this.records.push(record);
     if (record.t === "rewind") {
       this.revision += 1;
-      this.messages.length -= this.transcript.length - record.transcript;
+      while (this.origin.length && this.origin.at(-1)! >= record.transcript) {
+        this.origin.pop();
+        this.messages.pop();
+      }
       this.transcript.length = record.transcript;
+      this.entryIds.length = record.transcript;
       this.rewound.push(...this.turns.splice(record.turns));
     }
+    if (record.t === "fold") this.fold(record.after, record.result);
+    if (record.t === "drop") this.drop(record.ids);
     if (record.t === "spend") this.spends.push(record);
     if (record.t === "compacted") {
       this.revision += 1;
       this.compactions.push(record);
       this.summarized = true;
       if (record.summary !== undefined) {
-        const kept = this.messages.slice(Math.max(0, this.messages.length - (record.kept ?? 0)));
-        this.messages = [summaryMessage(record.summary), ...kept.map(withoutThinking)];
+        const start = Math.max(0, this.messages.length - (record.kept ?? 0));
+        this.messages = [summaryMessage(record.summary), ...this.messages.slice(start).map(withoutThinking)];
+        this.origin = [-1, ...this.origin.slice(start)];
         this.legacy = false;
       } else {
         this.messages = [summaryMessage(summaryText(legacy.summary(record.message)))];
+        this.origin = [-1];
         this.legacy = true;
       }
     }
@@ -305,8 +322,9 @@ export class Session {
         // The API compacted the conversation during this reply. The reply goes on after its summary.
         this.revision += 1;
         this.messages = [summaryMessage(summaryText(compaction.summary)), withoutThinking(compaction.reply)];
+        this.origin = [-1, this.transcript.length];
         this.summarized = this.legacy = true;
-        this.transcript.push(message);
+        this.record(message);
       }
     } else if (record.t === "tool") this.tools.set(record.tool.id, record.tool);
     else if (record.t === "turn") {
@@ -317,8 +335,78 @@ export class Session {
 
   private add(message: Message) {
     this.messages.push(message);
-    this.transcript.push(message);
+    this.origin.push(this.transcript.length);
+    this.record(message);
     this.title ||= promptText(message) ?? "";
+  }
+
+  // Adds a message to the transcript. Tool results join the entry of the reply they answer.
+  private record(message: Message) {
+    const last = this.entryIds.at(-1) ?? 0;
+    const answers = holdsResults(message) && this.transcript.at(-1)?.role === "assistant";
+    this.entryIds.push(answers ? last : last + 1);
+    this.transcript.push(message);
+  }
+
+  // The entry of each message that is sent. A compaction's summary is entry 0.
+  get entries() {
+    return this.origin.map((at) => (at < 0 ? 0 : this.entryIds[at]));
+  }
+
+  // What a fold after entry `after` replaces, when the step that asks for it starts at `step` in
+  // `messages`. `from` is the first message it removes. A range that starts with a prompt keeps
+  // that prompt, so a user message still follows the reply before it. Null when nothing folds.
+  foldRange(after: number, step: number) {
+    const entries = this.entries;
+    let from = entries.findIndex((entry) => entry > after);
+    if (from < 0 || from >= step) return null;
+    if (this.messages[from].role === "user" && !holdsResults(this.messages[from])) from += 1;
+    if (from >= step) return null;
+    return { from, first: entries[from], last: entries[step - 1], removed: this.messages.slice(from, step) };
+  }
+
+  // Replaces every entry after `after` with the step that asked for the fold: its call, and
+  // `result` as the call's result. The step is the last two messages.
+  private fold(after: number, result: string) {
+    const step = this.messages.length - 2;
+    const range = this.foldRange(after, step);
+    const [call, results] = this.messages.slice(step);
+    if (!range || call?.role !== "assistant" || results?.role !== "user" || typeof results.content === "string") return;
+    let replaced = false;
+    const content = results.content.map((block): UserBlock => {
+      if (block.type !== "tool_result" || replaced) return block;
+      replaced = true;
+      return { ...block, content: result };
+    });
+    this.revision += 1;
+    // The call's thinking was tied to the entries the fold removed.
+    this.messages.splice(range.from, this.messages.length, withoutThinking(call), { role: "user", content });
+    this.origin.splice(range.from, step - range.from);
+  }
+
+  // The entries a drop may remove: steps with tool calls, before the last one. Removing a reply
+  // with its results leaves a user message before an assistant one, so the roles still alternate.
+  droppable(ids: number[]) {
+    const entries = this.entries;
+    const current = entries.at(-1);
+    return ids.filter((id) => {
+      const at = entries.indexOf(id);
+      return id !== current && at >= 0 && this.messages[at].role === "assistant" && entries[at + 1] === id;
+    });
+  }
+
+  private drop(ids: number[]) {
+    const gone = new Set(this.droppable(ids));
+    const entries = this.entries;
+    const first = entries.findIndex((entry) => gone.has(entry));
+    if (first < 0) return;
+    this.revision += 1;
+    const keep = entries.map((entry) => !gone.has(entry));
+    // Thinking after the first dropped entry was tied to it.
+    this.messages = this.messages.flatMap((message, at) =>
+      keep[at] ? [at > first ? withoutThinking(message) : message] : [],
+    );
+    this.origin = this.origin.filter((_, at) => keep[at]);
   }
 
   private sink: Bun.FileSink | null = null;
@@ -418,14 +506,14 @@ export class Session {
 
   // Prompts in what is sent, oldest first. A compaction summarized the earlier ones.
   get rewindPoints() {
-    const sent = this.messages.length - (this.summarized ? 1 : 0);
+    const sent = new Set(this.origin);
     const points: RewindPoint[] = [];
     let prompt = 0;
     const turnOfPrompt = this.turnFinder();
     this.transcript.forEach((message, index) => {
       const text = promptText(message);
       if (text === null) return;
-      if (index >= this.transcript.length - sent) {
+      if (sent.has(index)) {
         points.push({
           text,
           transcript: index,

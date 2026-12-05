@@ -55,7 +55,7 @@ test("a flagged action asks the user with the reviewer's reason, and a no reache
   await Bun.sleep(50);
   terminal.write("\r");
   await until("blocked-permission");
-  await onScreen("? Run deploy-preview --dry-run?");
+  await onScreen("? Run deploy-preview --dry-run outside the sandbox?");
   await onScreen("  not cleared by haiku: the reviewer's reason");
   terminal.write("n");
   await until("done");

@@ -2,7 +2,6 @@ import {
   Agent,
   discoverSkills,
   McpManager,
-  modelLabel,
   Permissions,
   type AgentEvents,
   type Core,
@@ -38,15 +37,10 @@ export async function runAsk(core: Core, prompt: string, settings: OrbitSettings
     },
     toolUpdate: () => {},
     toolEnd: (record) => {
-      const agent = record.subagent;
-      const note = agent
-        ? `${modelLabel(agent.model)} · ${agent.calls} tool ${agent.calls === 1 ? "call" : "calls"}`
-        : record.note;
-      progress(`${record.isError ? "✗" : "✓"} ${record.label}${note ? `  ${note}` : ""}`);
+      progress(`${record.isError ? "✗" : "✓"} ${record.label}${record.note ? `  ${record.note}` : ""}`);
     },
     review: () => {},
     confirm: async () => "no",
-    question: async () => null,
     notice: (text) => progress(text),
   };
   const agent = new Agent({
@@ -89,6 +83,7 @@ export async function runAsk(core: Core, prompt: string, settings: OrbitSettings
     code = 1;
   }
   await core.processes.stopAll();
+  agent.close();
   await mcp.closeAll();
   process.exit(code);
 }

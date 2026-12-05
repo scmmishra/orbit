@@ -1,8 +1,8 @@
 import type { ShellEnv } from "./shell-env";
 
-// The commands the shell tool started for one host, each in its own pseudo-terminal. A command
-// still running after its wait stays here, so a later call can read its output, write to it or
-// stop it. Every agent of the host shares them, so a subagent's dev server outlives the subagent.
+// The commands one host started, each in its own pseudo-terminal. A command still running after
+// its wait stays here, so a later call can read its output, write to it or stop it. Every agent
+// of the host shares them, so a subagent's dev server outlives the subagent.
 
 const IGNORE_HUP = "trap '' HUP";
 const MAX_BUFFER = 2_000_000;
@@ -22,6 +22,17 @@ export type Running = {
   exitCode: number | null;
   exited: Promise<void>;
   startedAt: number;
+  // Gets each piece of output as it arrives.
+  onOutput?: (text: string) => void;
+};
+
+export type StartOptions = {
+  // Variables to add to the command's environment.
+  env?: Record<string, string>;
+  // A folder to put first on the command's PATH.
+  path?: string;
+  // Changes the program and arguments that run the command, such as to run them in a sandbox.
+  wrap?: (argv: string[]) => string[];
 };
 
 // Terminal output, as plain text: no escape codes, and progress bars redrawn
@@ -79,10 +90,12 @@ export class Processes {
   // The Terminal is built here and passed in as an object. Bun's inline
   // `terminal: { ... }` option makes every spawn wait about 16 ms for the PTY to
   // close; a Terminal object costs 0.4 ms to build and spawns as fast as pipes.
-  async start(command: string, cwd: string): Promise<Running> {
+  async start(command: string, cwd: string, options: StartOptions = {}): Promise<Running> {
     const { shell, script, env: userEnv } = await this.shellEnv.prepare(command);
     const env = {
       ...userEnv,
+      ...options.env,
+      ...(options.path && { PATH: `${options.path}:${userEnv.PATH ?? ""}` }),
       AI_AGENT: "orbit",
       PAGER: "cat",
       GIT_PAGER: "cat",
@@ -91,7 +104,7 @@ export class Processes {
     };
     const decoder = new TextDecoder();
     const running = {
-      id: String(this.nextId++),
+      id: this.newId(),
       command,
       output: "",
       read: 0,
@@ -100,6 +113,7 @@ export class Processes {
       startedAt: Date.now(),
     } as Running;
     const append = (text: string) => {
+      running.onOutput?.(text);
       running.output += text;
       if (running.output.length > MAX_BUFFER) {
         const cut = running.output.length - MAX_BUFFER;
@@ -120,7 +134,8 @@ export class Processes {
       // background children from it, so `npm run dev &` would die with the shell. The trap
       // makes the children ignore SIGHUP. It has to run inside the user's shell: zsh restores
       // SIGHUP for its children when it starts with the signal already ignored. stop uses SIGTERM.
-      running.proc = Bun.spawn([shell, "-c", `${IGNORE_HUP}\n${script}`], { cwd, env, terminal, detached: true });
+      const argv = [shell, "-c", `${IGNORE_HUP}\n${script}`];
+      running.proc = Bun.spawn(options.wrap?.(argv) ?? argv, { cwd, env, terminal, detached: true });
     } catch (error) {
       terminal.close();
       running.output = (error as Error).message;
@@ -147,6 +162,11 @@ export class Processes {
 
   get(id: string) {
     return this.running.get(id);
+  }
+
+  // An id for something that isn't a command but sits beside them, such as an agent.
+  newId() {
+    return String(this.nextId++);
   }
 
   // The host exits right after this, so no timer would be left to send SIGKILL.

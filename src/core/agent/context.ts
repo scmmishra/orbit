@@ -149,11 +149,11 @@ export async function buildContext(
       );
   }
   if (skills.length) {
-    lines.push("\nskills (read one with the skill tool when it matches the task):");
-    for (const skill of skills) lines.push(`- ${skill.name}: ${skill.description}`);
+    lines.push("\nskills (read a skill's SKILL.md when it matches the task):");
+    for (const skill of skills) lines.push(`- ${skill.name} (${tildePath(skill.dir)}): ${skill.description}`);
   }
   if (mcpServers.length)
-    lines.push(`\nmcp servers: ${mcpServers.join(", ")} (find their tools with capability_search)`);
+    lines.push(`\nmcp servers: ${mcpServers.join(", ")} (list a server's tools with orb call <server>)`);
   lines.push("</context>");
   return lines.join("\n");
 }

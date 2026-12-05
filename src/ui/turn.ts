@@ -7,26 +7,10 @@ import {
   now,
   type AgentEvents,
   type ConfirmAnswer,
-  type Question,
-  type SubagentInfo,
   type ToolRecord,
   type TurnRecord,
 } from "../core";
-import {
-  columns,
-  duration,
-  homePath,
-  money,
-  pad,
-  spinnerFrame,
-  spread,
-  style,
-  term,
-  tokens,
-  truncate,
-  width,
-  wrapLine,
-} from "./ansi";
+import { columns, duration, homePath, money, spinnerFrame, spread, style, term, tokens, width, wrapLine } from "./ansi";
 import { MarkdownStream } from "./markdown";
 import type { Key, LiveFrame, Screen } from "./screen";
 
@@ -88,18 +72,10 @@ export function wrappedPromptLines(prompt: string) {
 }
 
 const KIND_NAMES: Record<string, [string, string]> = {
-  read: ["read", "reads"],
-  search: ["search", "searches"],
   edit: ["edit", "edits"],
-  write: ["write", "writes"],
   command: ["command", "commands"],
   web: ["web search", "web searches"],
   advisor: ["advisor call", "advisor calls"],
-  subagent: ["subagent", "subagents"],
-  skill: ["skill", "skills"],
-  mcp: ["MCP call", "MCP calls"],
-  question: ["question", "questions"],
-  result: ["stored result", "stored results"],
 };
 
 // A tool run shows at most this many calls. ctrl+o shows the rest.
@@ -118,17 +94,14 @@ type Row = {
   removed?: number;
   startedAt: number;
   ms?: number;
-  // The file a read, write or edit worked on. Its row links to it.
+  // The file an edit worked on. Its row links to it.
   path?: string;
-  subagent?: SubagentInfo;
 };
-
-const FILE_TOOLS = new Set(["read_file", "write_file", "edit_file"]);
 
 // The file a tool record worked on, as the tool was given it.
 export function toolFile(record: Pick<ToolRecord, "name" | "input">) {
   const path = (record.input as { path?: unknown } | null)?.path;
-  return FILE_TOOLS.has(record.name) && typeof path === "string" && path ? path : undefined;
+  return record.name === "edit" && typeof path === "string" && path ? path : undefined;
 }
 
 // A file:// URL with the host, as ls --hyperlink writes them, so a terminal can tell a file
@@ -152,9 +125,8 @@ function linkPath(label: string, path: string | undefined, cwd: () => string) {
 const isHeld = (row: Pick<Row, "review">) =>
   row.review?.startsWith("held") || row.review === "declined" || row.review === "denied";
 
-// "5 tool calls · 2 reads · 1 edit · 2 commands · 1 failed". Line counts show on each edit's row.
-// A run of only subagents reads "3 subagents · 2 running".
-function summary(rows: Pick<Row, "kind" | "isError" | "review" | "done" | "subagent">[]) {
+// "5 tool calls · 1 edit · 4 commands · 1 failed". Line counts show on each edit's row.
+function summary(rows: Pick<Row, "kind" | "isError" | "review">[]) {
   const counts = new Map<string, number>();
   let failed = 0;
   let held = 0;
@@ -171,107 +143,9 @@ function summary(rows: Pick<Row, "kind" | "isError" | "review" | "done" | "subag
       return style.muted(`${count} ${count === 1 ? one : many}`);
     });
   const total = rows.length;
-  if (counts.size === 1 && counts.has("subagent")) {
-    parts.length = 0;
-    const running = rows.filter((row) => row.done === false && row.subagent).length;
-    if (running) parts.push(style.muted(`${running} running`));
-  }
   if (held) parts.push(style.orange(`${held} held`));
   else if (failed) parts.push(style.red(`${failed} failed`));
-  const head = counts.size === 1 && counts.has("subagent") ? KIND_NAMES.subagent : ["tool call", "tool calls"];
-  return [style.muted(`${total} ${total === 1 ? head[0] : head[1]}`), ...parts].join(dot);
-}
-
-// Rows from before the structured subagent rows have the description in a label like this.
-const SUBAGENT_LABEL = /^Subagent(?: finished)?: /;
-
-// The parts of a subagent's row, styled. `model` is the model and the effort, if it differs.
-function subagentCells(row: Row) {
-  const info = row.subagent;
-  const running = row.done === false && info !== undefined;
-  const waiting = row.done === false && info === undefined;
-  const mark = running
-    ? style.brand(spinnerFrame())
-    : waiting
-      ? style.faint("·")
-      : isHeld(row)
-        ? style.orange("✗")
-        : row.isError
-          ? style.red("✗")
-          : style.green("✓");
-  const text = firstLine(row.label.replace(SUBAGENT_LABEL, "")) || "…";
-  const paint =
-    row.done === false ? (value: string) => value : isHeld(row) ? style.orange : row.isError ? style.red : style.muted;
-  const model = info ? (info.chosen ? modelLabel(info.model) : style.muted(modelLabel(info.model))) : "";
-  const effort = info?.effort ? style.muted(info.effort) : "";
-  const calls = waiting
-    ? "waiting"
-    : info
-      ? info.calls
-        ? `${info.calls} ${info.calls === 1 ? "call" : "calls"}`
-        : running
-          ? "starting"
-          : "no calls"
-      : // An older row keeps its count in the note.
-        (row.note ?? "");
-  const ms = running ? Date.now() - info.startedAt : row.done !== false ? row.ms : undefined;
-  const extra = [
-    row.reviewing ? style.orange("reviewing") : "",
-    info && row.note ? style.muted(row.note) : "",
-    row.review ? style.muted(row.review) : "",
-  ].filter(Boolean);
-  return {
-    mark,
-    text,
-    paint,
-    model,
-    effort,
-    calls: calls ? style.muted(calls) : "",
-    time: ms ? style.muted(duration(ms)) : "",
-    extra: extra.join("  "),
-  };
-}
-
-// Subagent rows as aligned columns: mark, description, model and effort, then calls and time.
-// When the widest row doesn't fit, the time goes first, then the calls, then the effort.
-// Then the description is cut. The model stays.
-function subagentLines(rows: Row[]) {
-  const cells = rows.map(subagentCells);
-  const room = columns() - 3;
-  const show = { time: true, calls: true, effort: true };
-  const modelCell = (cell: (typeof cells)[number]) =>
-    show.effort && cell.effort ? `${cell.model} ${cell.effort}` : cell.model;
-  const tail = (cell: (typeof cells)[number]) =>
-    [show.calls ? cell.calls : "", show.time ? cell.time : ""].filter(Boolean).join(style.muted(" · "));
-  const widest = (measure: (cell: (typeof cells)[number]) => number) => Math.max(0, ...cells.map(measure));
-  let textWidth = widest((cell) => width(cell.text));
-  const lineWidth = () => {
-    const modelWidth = widest((cell) => width(modelCell(cell)));
-    return widest(
-      (cell) =>
-        2 +
-        textWidth +
-        (modelWidth ? 2 + modelWidth : 0) +
-        (tail(cell) ? 2 + width(tail(cell)) : 0) +
-        (cell.extra ? 2 + width(cell.extra) : 0),
-    );
-  };
-  for (const part of ["time", "calls", "effort"] as const) {
-    if (lineWidth() <= room) break;
-    show[part] = false;
-  }
-  const over = lineWidth() - room;
-  if (over > 0) textWidth = Math.max(8, textWidth - over);
-  const modelWidth = widest((cell) => width(modelCell(cell)));
-  return cells.map((cell) => {
-    const parts = [
-      `${cell.mark} ${cell.paint(pad(truncate(cell.text, textWidth), textWidth))}`,
-      ...(modelWidth ? [pad(modelCell(cell), modelWidth)] : []),
-      tail(cell),
-      cell.extra,
-    ];
-    return parts.filter(Boolean).join("  ").trimEnd();
-  });
+  return [style.muted(`${total} ${total === 1 ? "tool call" : "tool calls"}`), ...parts].join(dot);
 }
 
 // A label can be a whole script. A row shows its first line.
@@ -312,16 +186,13 @@ export function toolTree(rows: Row[] | ToolRecord[], clock?: string) {
   const hidden = Math.max(0, items.length - MAX_TREE_ROWS);
   const shown = hidden ? items.slice(-(MAX_TREE_ROWS - 1)) : items;
   if (hidden) lines.push(style.muted(`├ … ${hidden + 1} earlier, ctrl+o shows all`));
-  // A subagent row has its own clock.
-  const lastRunning = items.findLast((row) => row.done === false && row.kind !== "subagent");
-  const agents = shown.filter((row) => row.kind === "subagent");
-  const agentLines = new Map(subagentLines(agents).map((line, index) => [agents[index], line]));
+  const lastRunning = items.findLast((row) => row.done === false);
   // Read once per tree, and only when a row links a file.
   let folder: string | undefined;
   const cwd = () => (folder ??= process.cwd());
   shown.forEach((row, index) => {
     const branch = style.muted(index === shown.length - 1 ? "└ " : "├ ");
-    lines.push(`${branch}${agentLines.get(row) ?? rowText(row, row === lastRunning && clock ? clock : "", cwd)}`);
+    lines.push(`${branch}${rowText(row, row === lastRunning && clock ? clock : "", cwd)}`);
   });
   return lines;
 }
@@ -335,23 +206,14 @@ export function footerLine(turn: Pick<TurnRecord, "ms" | "cost" | "stop" | "usag
 
 // ---------------------------------------------------------------------------
 
-type Prompt =
-  | {
-      type: "confirm";
-      label: string;
-      subject: string;
-      pattern: string;
-      note?: string;
-      resolve: (answer: ConfirmAnswer) => void;
-    }
-  | {
-      type: "question";
-      question: Question;
-      selected: number;
-      chosen: Set<number>;
-      custom: string | null;
-      resolve: (answer: string | null) => void;
-    };
+// The approval the turn waits on.
+type Prompt = {
+  label: string;
+  subject: string;
+  pattern: string;
+  note?: string;
+  resolve: (answer: ConfirmAnswer) => void;
+};
 
 // Renders one turn as it streams, and implements the agent's event interface.
 export class TurnView implements AgentEvents {
@@ -403,70 +265,20 @@ export class TurnView implements AgentEvents {
   handleKey(key: Key): boolean {
     const prompt = this.prompt;
     if (!prompt) return false;
-    if (prompt.type === "confirm") {
-      const answer: ConfirmAnswer | null =
-        key.text === "y" || key.name === "enter"
-          ? "once"
-          : key.text === "a"
-            ? "always"
-            : key.text === "n" || key.name === "escape"
-              ? "no"
-              : null;
-      if (!answer) return true;
-      this.prompt = null;
-      this.answered();
-      prompt.resolve(answer);
-      this.screen.refresh();
-      return true;
-    }
-    const options = prompt.question.options;
-    if (prompt.custom !== null) {
-      if (key.name === "enter") {
-        const text = prompt.custom.trim();
-        const answers = [...this.picked(prompt), ...(text ? [text] : [])];
-        if (!answers.length) return true;
-        this.answer(prompt, answers.join(", "));
-      } else if (key.name === "escape") prompt.custom = null;
-      else if (key.name === "backspace") prompt.custom = prompt.custom.slice(0, -1);
-      else if (key.text) prompt.custom += key.text;
-      this.screen.refresh();
-      return true;
-    }
-    const count = options.length + 1;
-    if (key.name === "up") prompt.selected = (prompt.selected - 1 + count) % count;
-    else if (key.name === "down" || key.name === "tab") prompt.selected = (prompt.selected + 1) % count;
-    else if (key.name === "escape") this.answer(prompt, null);
-    else if (key.text && /^[1-9]$/.test(key.text) && Number(key.text) <= options.length) {
-      prompt.selected = Number(key.text) - 1;
-      if (!prompt.question.multiple) this.answer(prompt, options[prompt.selected].label);
-    } else if (key.text === " " && prompt.question.multiple && prompt.selected < options.length) {
-      if (prompt.chosen.has(prompt.selected)) prompt.chosen.delete(prompt.selected);
-      else prompt.chosen.add(prompt.selected);
-    } else if (key.name === "enter") {
-      if (prompt.selected === options.length) prompt.custom = "";
-      else if (prompt.question.multiple) {
-        const picked = prompt.chosen.size ? this.picked(prompt) : [options[prompt.selected].label];
-        this.answer(prompt, picked.join(", "));
-      } else this.answer(prompt, options[prompt.selected].label);
-    } else if (key.text && key.name === "char") prompt.custom = key.text;
-    this.screen.refresh();
-    return true;
-  }
-
-  // The options checked so far, in the order of the list.
-  private picked(prompt: Extract<Prompt, { type: "question" }>) {
-    return [...prompt.chosen].sort((a, b) => a - b).map((index) => prompt.question.options[index].label);
-  }
-
-  private answer(prompt: Extract<Prompt, { type: "question" }>, answer: string | null) {
+    const answer: ConfirmAnswer | null =
+      key.text === "y" || key.name === "enter"
+        ? "once"
+        : key.text === "a"
+          ? "always"
+          : key.text === "n" || key.name === "escape"
+            ? "no"
+            : null;
+    if (!answer) return true;
     this.prompt = null;
-    this.screen.commit([
-      "",
-      `${style.accent("?")} ${style.bold(prompt.question.question)}`,
-      `  ${answer === null ? style.faint("dismissed") : style.green(answer)}`,
-    ]);
     this.answered();
     prompt.resolve(answer);
+    this.screen.refresh();
+    return true;
   }
 
   private commitText(lines: string[]) {
@@ -504,7 +316,7 @@ export class TurnView implements AgentEvents {
     // While a prompt waits for an answer, it stands in for the row it asks about.
     const shown = this.prompt ? this.rows.filter((row) => row.done) : this.rows;
     if (shown.length) lines.push(...toolTree(shown, style.muted(duration(msSince(this.startedAt)))));
-    if (this.prompt?.type === "confirm") {
+    if (this.prompt) {
       const dot = style.faint(" · ");
       // The command wraps rather than being cut, since it's what the user approves.
       const wrapped = (text: string) => text.split("\n").flatMap((line) => wrapLine(line, columns() - 3));
@@ -516,29 +328,6 @@ export class TurnView implements AgentEvents {
       lines.push(
         `  ${style.accent("y")} ${style.muted("yes, once")}${dot}${style.accent("a")} ${style.muted(`always allow ${this.prompt.pattern} this session`)}${dot}${style.accent("n")} ${style.muted("no")}`,
       );
-      return lines;
-    }
-    if (this.prompt?.type === "question") {
-      const prompt = this.prompt;
-      lines.push("", `${style.accent("?")} ${style.bold(prompt.question.question)}`);
-      prompt.question.options.forEach((option, index) => {
-        const active = index === prompt.selected;
-        const mark = prompt.question.multiple ? (prompt.chosen.has(index) ? style.green("■ ") : style.faint("□ ")) : "";
-        const label = active
-          ? style.accent(`› ${index + 1} ${option.label}`)
-          : `  ${style.muted(`${index + 1}`)} ${option.label}`;
-        lines.push(`  ${mark}${label}${option.description ? `  ${style.faint(option.description)}` : ""}`);
-      });
-      const otherActive = prompt.selected === prompt.question.options.length;
-      if (prompt.custom !== null) lines.push(`  ${style.accent("› ")}${prompt.custom}${style.inverse(" ")}`);
-      else lines.push(`  ${otherActive ? style.accent("› Type my own answer") : style.faint("  Type my own answer")}`);
-      const keys =
-        prompt.custom !== null
-          ? "enter send · esc back to the list"
-          : prompt.question.multiple
-            ? "↑↓ move · space pick · enter send · esc dismiss"
-            : "↑↓ move · enter pick · esc dismiss";
-      lines.push("", `  ${style.faint(keys)}`);
       return lines;
     }
     // While a tool runs, its own row carries the spinner and the clock.
@@ -581,12 +370,11 @@ export class TurnView implements AgentEvents {
     this.screen.refresh();
   }
 
-  toolUpdate(id: string, label: string, note?: string, subagent?: SubagentInfo) {
+  toolUpdate(id: string, label: string, note?: string) {
     const row = this.rows.find((item) => item.id === id);
     if (!row) return;
     if (label) row.label = label;
     if (note !== undefined) row.note = note === "done" ? undefined : note;
-    if (subagent) row.subagent = subagent;
     this.screen.refresh();
   }
 
@@ -608,7 +396,6 @@ export class TurnView implements AgentEvents {
       removed: record.removed,
       path: toolFile(record),
       ms: record.ms,
-      subagent: record.subagent ?? row.subagent,
     });
     this.screen.refresh();
   }
@@ -634,23 +421,8 @@ export class TurnView implements AgentEvents {
 
   confirm(label: string, subject: string, pattern: string, note?: string): Promise<ConfirmAnswer> {
     return new Promise((resolve) => {
-      this.prompt = { type: "confirm", label, subject, pattern, note, resolve };
+      this.prompt = { label, subject, pattern, note, resolve };
       this.screen.status("blocked-permission");
-      this.screen.refresh();
-    });
-  }
-
-  question(question: Question): Promise<string | null> {
-    return new Promise((resolve) => {
-      this.prompt = {
-        type: "question",
-        question,
-        selected: 0,
-        chosen: new Set(),
-        custom: question.options.length ? null : "",
-        resolve,
-      };
-      this.screen.status("blocked-question");
       this.screen.refresh();
     });
   }

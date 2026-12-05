@@ -5,11 +5,21 @@ import { join } from "node:path";
 
 const shellModule = join(import.meta.dir, "../src/core/tools/shell.ts");
 const hostModule = join(import.meta.dir, "../src/core/host.ts");
+const kernelModule = join(import.meta.dir, "../src/core/kernel/kernel.ts");
+const sessionModule = join(import.meta.dir, "../src/core/sessions/session.ts");
+// What the shell tool runs with: a kernel for the folder, with the sandbox off.
+const CONTEXT = `
+const { Kernel } = await import(${JSON.stringify(kernelModule)});
+const { Session } = await import(${JSON.stringify(sessionModule)});
+const session = Session.create(core, process.cwd(), "anthropic");
+const task = new Kernel({ core, session, mcp: {}, unlimited: () => true }).root;
+const context = { core, cwd: process.cwd(), session, task, signal: new AbortController().signal, undo: { noteShell() {} }, progress() {} };
+`;
 const SCRIPT = `
 const { shell } = await import(${JSON.stringify(shellModule)});
 const { Core } = await import(${JSON.stringify(hostModule)});
 const core = new Core({ home: process.env.ORBIT_HOME, credential: () => Promise.reject(new Error("no model calls")) });
-const context = { core, cwd: process.cwd(), signal: new AbortController().signal, undo: { noteShell() {} }, progress() {} };
+${CONTEXT}
 const result = await shell.run({ command: process.env.TEST_COMMAND }, context);
 console.log(result.content);
 core.processes.stopAll();
@@ -24,7 +34,15 @@ function setup(shell: string, startup: Record<string, string>) {
   const run = async (command: string, env: Record<string, string> = {}) => {
     const proc = Bun.spawn(["bun", "-e", SCRIPT], {
       cwd: home,
-      env: { ...process.env, HOME: home, SHELL: shell, ORBIT_HOME: orbit, TEST_COMMAND: command, ZDOTDIR: home, ...env },
+      env: {
+        ...process.env,
+        HOME: home,
+        SHELL: shell,
+        ORBIT_HOME: orbit,
+        TEST_COMMAND: command,
+        ZDOTDIR: home,
+        ...env,
+      },
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -192,7 +210,7 @@ test("stopping all processes also kills a command that ignores SIGTERM", async (
 const { shell } = await import(${JSON.stringify(shellModule)});
 const { Core } = await import(${JSON.stringify(hostModule)});
 const core = new Core({ home: process.env.ORBIT_HOME, credential: () => Promise.reject(new Error("no model calls")) });
-const context = { core, cwd: process.cwd(), signal: new AbortController().signal, undo: { noteShell() {} }, progress() {} };
+${CONTEXT}
 const { content } = await shell.run({ command: "trap '' TERM; echo pid=$$; sleep 25.5", wait_ms: 500 }, context);
 const pid = Number(content.match(/pid=(\\d+)/)[1]);
 await core.processes.stopAll();

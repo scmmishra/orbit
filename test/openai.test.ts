@@ -48,7 +48,6 @@ function agent(core: Core, cwd: string, session = Session.create(core, cwd, "ope
     toolEnd() {},
     review() {},
     confirm: async () => "no",
-    question: async () => null,
     notice: (text) => notices.push(text),
   };
   const agent = new Agent({
@@ -86,14 +85,10 @@ test("a plain reply runs on OpenAI with orbit's prompt and tools, and costs Open
   expect(body.instructions).toContain("Use web_search only for facts");
   expect(body.instructions).not.toContain("web_fetch");
   const tools = body.tools!.map((tool) => tool.name ?? tool.type);
-  expect(tools).toEqual([...toolDefinitions("openai").map((tool) => tool.name), "web_search"]);
+  expect(tools).toEqual([...toolDefinitions().map((tool) => tool.name), "web_search"]);
   // A tool with optional fields can't be strict on this API.
-  const readFile = body.tools!.find((tool) => tool.name === "read_file")!;
-  expect(readFile.strict).toBe(false);
-  // The subagent tool offers only OpenAI's models.
-  const subagent = body.tools!.find((tool) => tool.name === "subagent")!;
-  expect(subagent.description).toContain("use luna for a simple search");
-  expect(JSON.stringify(subagent.parameters)).not.toContain("haiku");
+  const shell = body.tools!.find((tool) => tool.name === "shell")!;
+  expect(shell.strict).toBe(false);
   // input_tokens counts the cache reads and writes, so they come off it.
   const counted = { input: 120, output: 40, cacheRead: 2000, cacheWrite: 300, webSearches: 0 };
   expect(turn.usage).toEqual(counted);
@@ -109,8 +104,10 @@ test("a tool call runs, and its result goes back with the reasoning unchanged", 
   expect(turn.tools).toBe(1);
   const [first, second] = bodies();
   expect(kinds(first)).toEqual(["user"]);
-  expect(kinds(second)).toEqual(["user", "reasoning", "message", "function_call", "function_call_output"]);
-  const output = second.input.at(-1)!;
+  // The kernel's note, with the meter, follows the result as a user item.
+  expect(kinds(second)).toEqual(["user", "reasoning", "message", "function_call", "function_call_output", "user"]);
+  expect(JSON.stringify(second.input.at(-1))).toContain("<orb>");
+  const output = second.input.at(-2)!;
   expect(output.call_id).toBe(second.input[3].call_id);
   expect(output.output).toContain('"name": "orbit"');
   // The mock refuses a reasoning item that changed, so the second request proves it came back whole.
@@ -123,7 +120,7 @@ test("a tool call runs, and its result goes back with the reasoning unchanged", 
   expect(second.input[3]).toMatchObject({
     type: "function_call",
     id: expect.stringMatching(/^fc_/),
-    name: "read_file",
+    name: "shell",
   });
   expect(second.prompt_cache_key).toBe(first.prompt_cache_key!);
 });
@@ -336,6 +333,7 @@ test("a session resumed on OpenAI sends its saved reasoning back unchanged", asy
     "message",
     "function_call",
     "function_call_output",
+    "user",
     "reasoning",
     "message",
     "user",
@@ -363,16 +361,4 @@ test("a session stays on its provider, and models resolve to theirs", async () =
   expect(providerOf("gpt-6-luna")).toBe("openai");
   expect(providerOf("gpt-7-unlisted")).toBe("openai");
   expect(providerOf("claude-haiku-5-5")).toBe("anthropic");
-});
-
-test("a subagent runs on its parent's provider, and takes only its models", async () => {
-  const { core, bodies } = host();
-  const run = agent(core, project());
-  const subagent = (await import("../src/core/tools/misc")).subagent;
-  const context = { session: run.session, subagent: async () => ({ content: "ran" }) } as never;
-  expect((await subagent.run({ task: "t", description: "d", model: "haiku" }, context)).content).toContain(
-    "Unknown model",
-  );
-  expect((await subagent.run({ task: "t", description: "d", model: "luna" }, context)).content).toBe("ran");
-  expect(bodies()).toEqual([]);
 });
