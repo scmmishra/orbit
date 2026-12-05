@@ -277,8 +277,18 @@ export class Agent {
       });
     }
 
+    // The meter's line, which also goes to $ORB/meter.
+    const meter = () =>
+      this.task.meter({
+        turn: session.turns.length + 1,
+        context: context ?? this.lastContext,
+        window: modelInfo(model)?.context ?? 0,
+        cost: session.spent + (tally.cost ?? 0),
+        ms: msSince(clock),
+      });
     // The state files exist before the first command reads them.
     this.task.sync();
+    meter();
 
     const finish = (ending: string) => {
       const turn: TurnRecord = {
@@ -300,18 +310,7 @@ export class Agent {
       return turn;
     };
     // The meter and what the watched files did during the step, as one block after its results.
-    const stepNotes = () => {
-      const window = modelInfo(model)?.context ?? 0;
-      const cost = session.spent + (tally.cost ?? 0);
-      const meter = this.task.meter({
-        turn: session.turns.length + 1,
-        context: context ?? 0,
-        window,
-        cost,
-        ms: msSince(clock),
-      });
-      return kernelNote([...this.task.changes(), meter].join("\n\n"));
-    };
+    const stepNotes = () => kernelNote([...this.task.changes(), meter()].join("\n\n"));
 
     let jsonRetries = 0;
 

@@ -133,20 +133,27 @@ test("the model gets two tools", async () => {
 });
 
 test("each step ends with the meter, and each entry is a file", async () => {
-  const { bodies, orb } = await run(project(), [sh("echo hello")]);
+  const { bodies, orb } = await run(project(), [sh("echo hello; cat $ORB/meter")]);
+  // The meter file exists before the first step ends.
+  expect(lastUser(bodies[1]!)).toContain("[turn 1, entry 1 |");
   expect(lastUser(bodies[1]!)).toMatch(/<orb>\n\[turn 1, entry 2 \| context .* \| \$\d+\.\d\d \| \d+s\]\n<\/orb>/);
   expect(readdirSync(join(orb, "context")).sort()).toEqual(["1.md", "2.md", "3.md"]);
   expect(readFileSync(join(orb, "context", "2.md"), "utf8")).toContain("hello");
   const [proc] = readdirSync(join(orb, "proc"));
   expect(readFileSync(join(orb, "proc", proc!, "status"), "utf8").trim()).toBe("exited 0");
   expect(readFileSync(join(orb, "proc", proc!, "out"), "utf8")).toContain("hello");
-  expect(readFileSync(join(orb, "rights"), "utf8")).toContain("write: allow");
+  // The test runs with full access, so nothing is sandboxed.
+  expect(readFileSync(join(orb, "rights"), "utf8")).toContain(
+    "write: allow\nnet: internet\nmcp: all\nbudget: none\nsandbox: off",
+  );
 });
 
 test("a command reaches the kernel with orb", async () => {
-  const { bodies, ends } = await run(project(), [sh("orb help")]);
+  const { bodies, ends } = await run(project(), [sh("orb help"), sh("orb context list")]);
   expect(ends[0]!.isError).toBe(false);
   expect(lastUser(bodies[1]!)).toContain("orb context fold <id> <result>");
+  // A command the kernel doesn't have says where the answer is.
+  expect(lastUser(bodies[2]!)).toContain("To read your context, list the files in");
 });
 
 test("a fold replaces the entries after an id with one result", async () => {
@@ -254,7 +261,7 @@ test.skipIf(!SANDBOX_AVAILABLE)(
     const cwd = project();
     Bun.spawnSync(["git", "init", "-q", cwd]);
     const outside = join(project(), "leak.txt");
-    const { ends, bodies } = await run(
+    const { ends, bodies, orb } = await run(
       cwd,
       [
         sh("echo in > inside.txt && cat <<EOF > heredoc.txt\nhi\nEOF"),
@@ -270,6 +277,8 @@ test.skipIf(!SANDBOX_AVAILABLE)(
     expect(readFileSync(join(cwd, "heredoc.txt"), "utf8")).toBe("hi\n");
     expect(existsSync(outside)).toBe(false);
     expect(existsSync(join(cwd, ".git", "hooks", "pre-commit"))).toBe(false);
+    // The rights file says why.
+    expect(readFileSync(join(orb, "rights"), "utf8")).toContain("write denied in: .git/hooks and .git/config");
     // Leaving the sandbox needs approval, and nobody is there to give it.
     expect(lastUser(bodies[5]!)).toContain("needs the user's approval");
   },

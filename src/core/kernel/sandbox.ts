@@ -67,15 +67,6 @@ export function narrow(parent: Rights, flags: Narrowing, agent: boolean, spent =
   };
 }
 
-export const describeRights = (rights: Rights) =>
-  [
-    `cwd: ${rights.cwd}`,
-    `write: ${rights.write ? "allow" : "deny"}`,
-    `net: ${rights.net}`,
-    `mcp: ${rights.mcp === "all" ? "all" : rights.mcp.join(", ") || "none"}`,
-    `budget: ${rights.budget === null ? "none" : `$${rights.budget.toFixed(2)}`}`,
-  ].join("\n");
-
 // Files that hold credentials. A command prints what it reads into the context, and the context
 // can leave the machine later, so a sandboxed process can't read these.
 const SECRET_PATHS = [
@@ -97,6 +88,28 @@ const gitGuards = (gitDir: string) => [
 ];
 
 const quote = (path: string) => `"${path.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+
+// The rights as the text of $ORB/rights, with the sandbox's own rules, so a process can read why
+// a write or a read was refused. `limited` is a subagent, which can never leave the sandbox.
+export function describeRights(rights: Rights, sandboxed: boolean, limited: boolean) {
+  const lines = [
+    `cwd: ${rights.cwd}`,
+    `write: ${rights.write ? "allow" : "deny"}`,
+    `net: ${rights.net}`,
+    `mcp: ${rights.mcp === "all" ? "all" : rights.mcp.join(", ") || "none"}`,
+    `budget: ${rights.budget === null ? "none" : `$${rights.budget.toFixed(2)}`}`,
+    `sandbox: ${sandboxed ? "on" : "off"}`,
+  ];
+  if (!sandboxed) return lines.join("\n");
+  const writable = rights.write ? `${rights.cwd}, $TMPDIR and the package caches` : "$TMPDIR";
+  return [
+    ...lines,
+    `write allowed in: ${writable}`,
+    "write denied in: .git/hooks and .git/config, because git runs them outside the sandbox",
+    `read denied in: ${SECRET_PATHS.map((path) => `~/${path}`).join(", ")} and orbit's own home`,
+    `outside the sandbox: ${limited ? "never" : "a shell call with unsandboxed, after the user approves it"}`,
+  ].join("\n");
+}
 
 // The main repository's .git folder when `cwd` is a git worktree, where .git is a file.
 function worktreeGitDir(cwd: string) {

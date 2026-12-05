@@ -374,7 +374,8 @@ export class Task {
       write(join(context, `${id}.md`), messages.map(messageText).join("\n"));
       this.written.set(id, messages.length);
     }
-    write(join(this.dir, "rights"), describeRights(this.rights));
+    const sandboxed = SANDBOX_AVAILABLE && (this.limited || !this.kernel.host.unlimited());
+    write(join(this.dir, "rights"), describeRights(this.rights, sandboxed, this.limited));
   }
 
   // What changed in the watched files since the last report, for the next step.
@@ -496,7 +497,9 @@ export class Task {
   private context(args: string[]): Reply {
     const { session } = this.hooks;
     const [action, ...rest] = args;
-    if (action !== "fold" && action !== "drop") return fail("context takes fold or drop");
+    // Reading needs no command: the entries are files.
+    if (action !== "fold" && action !== "drop")
+      return fail(`context takes fold or drop. To read your context, list the files in ${join(this.dir, "context")}.`);
     // The command changes the entries its own step sits on, so nothing else may run beside it.
     if (this.stepCalls !== 1) return fail(`context ${action} must be the only tool call of its step`);
     if (action === "fold") {

@@ -70,6 +70,7 @@ const CASES: Case[] = [
     checks: [
       ["the command reached the kernel", said("orb context fold <id> <result>")],
       ["the rights file says it may write", said("write: allow")],
+      ["the meter file exists before the first step ends", (run) => !run.transcript.includes("meter: No such file")],
       ["a meter line follows each step", said(/<orb>\n(.*\n)*\[turn 1, entry \d+ \|/)],
     ],
   },
