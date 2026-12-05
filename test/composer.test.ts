@@ -792,12 +792,13 @@ test("the selected row is marked on the screen, without relying on colour", asyn
 const SHIFT_TAB = "\x1b[Z";
 
 test("shift+tab cycles the permission mode and leaves the input alone", async () => {
-  const orbit = await startOrbit({ args: ["--permission-mode", "ask"] });
+  // The cycle ends on auto, where the turn's command runs with or without a sandbox.
+  const orbit = await startOrbit({ args: ["--permission-mode", "auto"] });
   await orbit.type("draft");
   await orbit.type(SHIFT_TAB);
-  await orbit.seen("auto ·");
-  await orbit.type(SHIFT_TAB);
   await orbit.seen("full-access ·");
+  await orbit.type(SHIFT_TAB);
+  await orbit.seen("ask ·");
   await orbit.type(SHIFT_TAB);
   await orbit.type(ENTER);
   await orbit.turns(1);
